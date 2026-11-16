@@ -5,8 +5,8 @@ import {m} from 'malevic';
 // so each place can tint them; <img> would render them black.
 export type GlyphName = (
     'adjustments' | 'back' | 'brightness' | 'chevron-down' | 'chevron-up' |
-    'colors' | 'contrast' | 'dropper' | 'font' | 'grayscale' | 'layers' |
-    'mode' | 'reset' | 'scheme' | 'sepia'
+    'colors' | 'contrast' | 'dropper' | 'font' | 'layers' | 'mode' | 'plus' |
+    'reset' | 'saturation' | 'scheme' | 'sepia'
 );
 
 export function Glyph(props: {name: GlyphName; class?: string}) {

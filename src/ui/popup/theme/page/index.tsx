@@ -12,20 +12,19 @@ import {
     Contrast,
     ExportTheme,
     FontPicker,
-    Grayscale,
-    ImmediateModify,
     Mode,
     ResetButton,
+    Saturation,
     Scheme,
     Scrollbar,
     SelectionColorEditor,
     Sepia,
     StateColours,
-    StyleSystemControls,
     TextColor,
     TextStroke,
     UseFont,
 } from '../controls';
+import {getPaletteChange} from '../palette';
 import {getCurrentThemePreset} from '../utils';
 
 import Collapsible from './collapsible-panel';
@@ -58,9 +57,9 @@ function MainGroup({theme, change}: ThemeGroupProps) {
                 value={theme.sepia}
                 onChange={(v) => change({sepia: v})}
             />
-            <Grayscale
-                value={theme.grayscale}
-                onChange={(v) => change({grayscale: v})}
+            <Saturation
+                value={100 - theme.grayscale}
+                onChange={(v) => change({grayscale: 100 - v})}
             />
             {theme.engine === ThemeEngine.dynamicTheme && theme.mode === 1 ? (
                 // MyEyes!: only the Dynamic engine in dark mode uses it (utils/state-colours)
@@ -93,10 +92,11 @@ function ColorsGroup({theme, change, colorSchemes}: ColorsGroupProps) {
             return {id: value, content: value};
         });
 
-    function onColorSchemeChange(newColor: string) {
-        change({[csProp]: newColor});
-        change({[bgProp]: currentSchemeColors[newColor].backgroundColor});
-        change({[fgProp]: currentSchemeColors[newColor].textColor});
+    function onColorSchemeChange(name: string) {
+        const palette = getPaletteChange(isDarkScheme, name, colorSchemes);
+        if (palette) {
+            change(palette);
+        }
     }
 
     return (
@@ -161,14 +161,6 @@ function FontGroup({theme, fonts, viewProps, change}: FontGroupsProps) {
             <TextStroke
                 value={theme.textStroke}
                 onChange={(textStroke) => change({textStroke})}
-            />
-            <StyleSystemControls
-                value={theme.styleSystemControls}
-                onChange={(styleSystemControls) => change({styleSystemControls})}
-            />
-            <ImmediateModify
-                value={theme.immediateModify}
-                onChange={(immediateModify) => change({immediateModify})}
             />
             {canExportTheme ? <ExportTheme {...viewProps} /> : null}
         </Array>

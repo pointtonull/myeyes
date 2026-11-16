@@ -28,7 +28,7 @@ import {MODES, modeFor} from './modes';
 // MyEyes! theme menus (see utils/named-themes for the model):
 // - ThemeMenu: the "Theme" card — which named theme this site uses, plus
 //   Save / Save as… / Revert when the site has unsaved (forked) changes.
-// - DefaultMenu: "Default for new sites" — an engine, or a named theme from
+// - DefaultMenu: "Default" (for new sites) — an engine, or a named theme from
 //   the Themes submenu.
 
 function MenuItem(props: {checked?: boolean; icon?: Malevic.Child; label: string; muted?: boolean; onclick: () => void}) {
@@ -64,7 +64,7 @@ interface ThemeMenuStore {
     draftName: string;
 }
 
-export function ThemeMenu(props: ViewProps & {onAdvanced: () => void}) {
+export function ThemeMenu(props: ViewProps) {
     const context = getContext();
     const store: ThemeMenuStore = context.store;
     const {settings, activeTab} = props.data;
@@ -173,12 +173,6 @@ export function ThemeMenu(props: ViewProps & {onAdvanced: () => void}) {
                         <MenuItem label="＋ New theme from this site…" muted onclick={startSaveAs} />
                     )}
                 </div>
-                <div class="me-menu__section">
-                    <MenuItem label="More theme options…" muted onclick={() => {
-                        close();
-                        props.onAdvanced();
-                    }} />
-                </div>
             </div>
         </Array>
     ) : null;
@@ -281,9 +275,9 @@ export function DefaultMenu(props: ViewProps) {
     ) : null;
 
     return (
-        <div class="me-default">
+        <div class="me-default" title="Default for new sites">
             <span class="me-default__home"><KitIcon name="home" /></span>
-            <span class="me-default__label">Default for new sites</span>
+            <span class="me-default__label">Default</span>
             <div class="me-default__anchor">
                 <button
                     class={{'me-default__value': true, 'me-default__value--open': store.open}}

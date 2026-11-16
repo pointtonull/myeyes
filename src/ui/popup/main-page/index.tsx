@@ -8,6 +8,7 @@ import type {SiteEnableMode} from '../../../utils/site-enable';
 import {getURLHostOrProtocol, isURLEnabled} from '../../../utils/url';
 import {Slider} from '../../controls';
 import {formatPercent} from '../theme/controls/format';
+import {Glyph} from '../theme/glyph';
 import {getCurrentThemePreset} from '../theme/utils';
 
 import {keyHint} from './key-hint';
@@ -133,6 +134,19 @@ function Sliders(props: {theme: any; change: (t: any) => void}) {
     );
 }
 
+// "+" on the divider between the sliders and Reset: more of the same, i.e. the
+// Advanced Tweaks page (the four sliders' bigger sibling), not a theme choice.
+function MoreButton(props: {onclick: () => void}) {
+    return (
+        <span class="me-tune__split">
+            <span class="me-tune__divider" />
+            <button class="me-more" title="Advanced tweaks" aria-label="Advanced tweaks" onclick={props.onclick}>
+                <Glyph name="plus" />
+            </button>
+        </span>
+    );
+}
+
 const ENHANCE_BUSY_MS = 3500;
 
 function AiActions(props: ViewProps) {
@@ -189,12 +203,12 @@ export default function MainPage(props: MainPageProps) {
             <section class="m-section me-modes-section">
                 <div class="me-modes">
                     <ModeCards {...props} />
-                    <ThemeMenu {...props} onAdvanced={props.onThemeNavClick} />
+                    <ThemeMenu {...props} />
                 </div>
             </section>
             <section class="m-section me-tune">
                 <Sliders theme={preset.theme} change={preset.change} />
-                <span class="me-tune__divider" />
+                <MoreButton onclick={props.onThemeNavClick} />
                 <ResetButton {...props} />
             </section>
             <section class="m-section me-ai-section">
