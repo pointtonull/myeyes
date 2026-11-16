@@ -16,8 +16,8 @@ HTTP so the popup renders as a plain page, and let FoxMCP shoot it full-res.
         --click "text=New theme" --name save_as   # "text=…" clicks the button containing …
     # keyboard and pointer steps, for controls that are not buttons; edits to
     # settings are applied and shown (the mock plays the background's part)
-    python3 tools/preview_popup.py --scenario named --click .me-card--theme \
-        --click "text=More theme options" --click "key:.hue-range__handle--to|End" \
+    python3 tools/preview_popup.py --scenario named --click .me-more \
+        --click "key:.hue-range__handle--to|End" \
         --click "drag:.hue-range__handle--from|-60" --name hue_range
 
 Needs: a debug build (build/debug/firefox), the running FoxMCP Firefox, Pillow
@@ -56,8 +56,15 @@ THEME = {
     "lightColorScheme": "Default", "darkColorScheme": "Default", "immediateModify": False,
 }
 COLORSCHEME = {
-    "light": {"Default": {"backgroundColor": "#dcdad7", "textColor": "#181a1b"}},
-    "dark": {"Default": {"backgroundColor": "#181a1b", "textColor": "#e8e6e3"}},
+    "light": {
+        "Default": {"backgroundColor": "#dcdad7", "textColor": "#181a1b"},
+        "Catppuccin": {"backgroundColor": "#eff1f5", "textColor": "#4c4f69"},
+    },
+    "dark": {
+        "Default": {"backgroundColor": "#181a1b", "textColor": "#e8e6e3"},
+        "Catppuccin": {"backgroundColor": "#1e1e2e", "textColor": "#cdd6f4"},
+        "Deep Ocean": {"backgroundColor": "#00222b", "textColor": "#a9b4b4"},
+    },
 }
 SETTINGS = {
     "schemeVersion": 0, "enabled": True, "fetchNews": False, "theme": THEME,
