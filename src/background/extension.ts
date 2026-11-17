@@ -18,6 +18,8 @@ import {nextDefaultTheme, nextSiteTheme, resolveSiteTheme} from '../utils/named-
 import type {OSDMessage} from '../utils/osd-message';
 import {defaultThemeOSD, extensionToggleOSD, pdfToggleOSD, siteEnableOSD, siteThemeOSD} from '../utils/osd-message';
 import {getSiteEnableMode, isSiteDarkened, setSiteEnableMode, toggleSiteEnable} from '../utils/site-enable';
+import {isDarkening, toolbarIconState} from '../utils/toolbar-icon';
+import type {PageFacts, ToolbarIconState} from '../utils/toolbar-icon';
 import {siteFixCSS} from '../utils/site-fixes';
 import {isURLInList, getURLHostOrProtocol, isURLEnabled, isPDF} from '../utils/url';
 
@@ -93,6 +95,7 @@ export class Extension {
         TabManager.init({
             getConnectionMessage: Extension.getConnectionMessage,
             getTabMessage: Extension.getTabMessage,
+            getToolbarIconState: Extension.getToolbarIconState,
             onColorSchemeChange: Extension.onColorSchemeChange,
             waitUntilReady: Extension.waitUntilReady,
         });
@@ -753,11 +756,9 @@ export class Extension {
     //
 
     private static onAppToggle() {
-        if (Extension.isExtensionSwitchedOn()) {
-            IconManager.setIcon({isActive: true, colorScheme: UserStorage.settings.theme.mode ? 'dark' : 'light'});
-        } else {
-            IconManager.setIcon({isActive: false, colorScheme: UserStorage.settings.theme.mode ? 'dark' : 'light'});
-        }
+        // the default icon for tabs MyEyes has not said anything about (new tab,
+        // protected pages): on = nothing to convert, off = disabled
+        IconManager.setIcon({state: Extension.isExtensionSwitchedOn() ? IconManager.DEFAULT_STATE : 'disabled_bright'});
 
         if (UserStorage.settings.changeBrowserTheme) {
             if (Extension.isExtensionSwitchedOn() && Extension.autoState !== 'scheme-light') {
@@ -774,7 +775,7 @@ export class Extension {
         TabManager.sendMessage(onlyUpdateActiveTab);
         Extension.saveUserSettings();
         Extension.reportChanges();
-        IconManager.setIcon({colorScheme: UserStorage.settings.theme.mode ? 'dark' : 'light'});
+        IconManager.setIcon({});
         Extension.stateManager!.saveState();
     }
 
@@ -818,13 +819,32 @@ export class Extension {
         };
     }
 
+    /**
+     * MyEyes!: what decides whether a page is darkened, and which toolbar icon
+     * it gets (utils/toolbar-icon).
+     */
+    private static pageFacts(tabURL: string, detectedDark: boolean): PageFacts {
+        const settings = UserStorage.settings;
+        const tabInfo = Extension.getTabInfo(tabURL);
+        return {
+            switchedOn: Extension.isExtensionSwitchedOn(),
+            siteMode: getSiteEnableMode(settings, tabURL),
+            urlEnabled: isURLEnabled(tabURL, settings, tabInfo),
+            detectedDark,
+            inDarkList: Boolean(tabInfo.isInDarkList),
+        };
+    }
+
+    private static getToolbarIconState = (tabURL: string, detectedDark: boolean): ToolbarIconState => {
+        return toolbarIconState(Extension.pageFacts(tabURL, detectedDark));
+    };
+
     private static getTabMessage = (tabURL: string, url: string, isTopFrame: boolean, topFrameHasDarkTheme?: boolean): TabData => {
         const settings = UserStorage.settings;
         const tabInfo = Extension.getTabInfo(tabURL);
         // MyEyes!: "already dark" now also reaches top frames (settings broadcasts), but Enabled
-        // means "darken even if already dark", so it overrides
-        const leaveDark = Boolean(topFrameHasDarkTheme) && getSiteEnableMode(settings, tabURL) !== 'enabled';
-        if (Extension.isExtensionSwitchedOn() && isURLEnabled(tabURL, settings, tabInfo) && !leaveDark) {
+        // means "darken even if already dark", so it overrides (isDarkening)
+        if (isDarkening(Extension.pageFacts(tabURL, Boolean(topFrameHasDarkTheme)))) {
             // MyEyes!: one resolver for fork → custom → pinned named theme → default theme
             const site = resolveSiteTheme(settings, tabURL);
             let theme = site.theme;
