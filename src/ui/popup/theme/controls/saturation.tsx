@@ -10,7 +10,7 @@ import ThemeControl from './theme-control';
 // pass and receive `100 - grayscale` and convert at the boundary.
 export default function Saturation(props: {value: number; onChange: (v: number) => void}) {
     return (
-        <ThemeControl label="Saturation" icon="saturation">
+        <ThemeControl label="Saturation" kitIcon="saturation">
             <Slider
                 value={props.value}
                 min={0}
