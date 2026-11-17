@@ -23,6 +23,13 @@ HTTP so the popup renders as a plain page, and let FoxMCP shoot it full-res.
 Needs: a debug build (build/debug/firefox), the running FoxMCP Firefox, Pillow
 (run with ~/.virtualenvs/p3/bin/python), and ~/bin/foxmcp.screenshot.
 
+No focus stealing: the page is shot from a BACKGROUND tab, so your Firefox tab
+and window are left alone (checked: the active tab never changes during a run).
+Firefox clamps a background tab's timers to >= 1 s, so the page's own mock and
+click steps hop through a MessageChannel instead of setTimeout. `--active`
+shoots from an active tab (it flips your current tab for a few seconds) and is
+only a fallback if a page ever fails to paint in the background.
+
 Anyone else (no FoxMCP): `--serve` — or simply no ~/bin/foxmcp.screenshot —
 skips the capture, serves the same page and prints its URL; open that in any
 browser (or hand it to an agent's browser tool) and screenshot the popup, then
@@ -174,42 +181,62 @@ function meClickTarget(sel) {{
   }}
   return document.querySelector(sel);
 }}
-window.addEventListener('load', function() {{
-  CLICKS.forEach(function(sel, i) {{
-    setTimeout(function() {{
-      // "key:SELECTOR|Key" focuses SELECTOR and sends it a keydown for Key
-      // (bubbling, like a real key press), e.g. "key:.dropdown__selected|Enter"
-      if (sel.indexOf('key:') === 0) {{
-        var parts = sel.slice(4).split('|');
-        var target = document.querySelector(parts[0]);
-        if (!target) {{ meShowErr('harness: nothing matches ' + parts[0]); return; }}
-        target.focus();
-        target.dispatchEvent(new KeyboardEvent('keydown', {{key: parts[1], bubbles: true, cancelable: true}}));
-        return;
-      }}
-      // "drag:SELECTOR|DX" presses the pointer on SELECTOR's centre, moves it DX px
-      // sideways (negative = left) and releases it, e.g. "drag:.hue-range__handle--to|-60"
-      if (sel.indexOf('drag:') === 0) {{
-        var dragParts = sel.slice(5).split('|');
-        var dragEl = document.querySelector(dragParts[0]);
-        if (!dragEl) {{ meShowErr('harness: nothing matches ' + dragParts[0]); return; }}
-        var box = dragEl.getBoundingClientRect();
-        var startX = box.left + box.width / 2, midY = box.top + box.height / 2;
-        var dragDx = parseFloat(dragParts[1]);
-        var fire = function(target, type, x) {{
-          target.dispatchEvent(new PointerEvent(type, {{clientX: x, clientY: midY, button: 0,
-            pointerType: 'mouse', bubbles: true, cancelable: true}}));
-        }};
-        fire(dragEl, 'pointerdown', startX);
-        fire(window, 'pointermove', startX + dragDx / 2);
-        fire(window, 'pointermove', startX + dragDx);
-        fire(window, 'pointerup', startX + dragDx);
-        return;
-      }}
-      var el = meClickTarget(sel);
-      if (el) {{ el.click(); }} else {{ meShowErr('harness: nothing matches ' + sel); }}
-    }}, 1200 + i * 400);
+// Timing. The default capture is a BACKGROUND tab (so the user's Firefox is not
+// disturbed), and Firefox clamps a background tab's setTimeout to >= 1 s: the
+// mock's hops (a setTimeout 0 each) and the steps below would take seconds each.
+// So they hop through a MessageChannel instead, which is not clamped.
+var meChannel = new MessageChannel();
+var meHops = [];
+meChannel.port1.onmessage = function() {{ var hop = meHops.shift(); if (hop) {{ hop(); }} }};
+function meDefer(fn) {{ meHops.push(fn); meChannel.port2.postMessage(0); }}
+// resolves with find()'s first truthy result, or null after `ms`
+function meWaitFor(find, ms) {{
+  return new Promise(function(resolve) {{
+    var end = performance.now() + (ms || 4000);
+    (function look() {{
+      var found = find();
+      if (found) {{ resolve(found); }} else if (performance.now() >= end) {{ resolve(null); }} else {{ meDefer(look); }}
+    }})();
   }});
+}}
+function meSettle(ms) {{
+  var end = performance.now() + ms;
+  return meWaitFor(function() {{ return performance.now() >= end; }}, ms + 1000);
+}}
+// "key:SELECTOR|Key" focuses SELECTOR and sends it a keydown for Key (bubbling,
+// like a real key press), e.g. "key:.dropdown__selected|Enter"; "drag:SELECTOR|DX"
+// presses the pointer on SELECTOR's centre, moves it DX px sideways (negative =
+// left) and releases it, e.g. "drag:.hue-range__handle--to|-60"; anything else
+// is a click on that selector (or "text=…": the button containing it).
+async function meStep(sel) {{
+  var kind = sel.indexOf('key:') === 0 ? 'key' : sel.indexOf('drag:') === 0 ? 'drag' : 'click';
+  var parts = (kind === 'click' ? sel : sel.slice(kind.length + 1)).split('|');
+  var el = await meWaitFor(function() {{ return meClickTarget(parts[0]); }});
+  if (!el) {{ meShowErr('harness: nothing matches ' + parts[0]); return; }}
+  if (kind === 'key') {{
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent('keydown', {{key: parts[1], bubbles: true, cancelable: true}}));
+  }} else if (kind === 'drag') {{
+    var box = el.getBoundingClientRect();
+    var startX = box.left + box.width / 2, midY = box.top + box.height / 2;
+    var dragDx = parseFloat(parts[1]);
+    var fire = function(target, type, x) {{
+      target.dispatchEvent(new PointerEvent(type, {{clientX: x, clientY: midY, button: 0,
+        pointerType: 'mouse', bubbles: true, cancelable: true}}));
+    }};
+    fire(el, 'pointerdown', startX);
+    fire(window, 'pointermove', startX + dragDx / 2);
+    fire(window, 'pointermove', startX + dragDx);
+    fire(window, 'pointerup', startX + dragDx);
+  }} else {{
+    el.click();
+  }}
+}}
+window.addEventListener('load', async function() {{
+  for (var i = 0; i < CLICKS.length; i++) {{
+    await meStep(CLICKS[i]);
+    await meSettle(120);  // let the click's re-render (and the mock's reply) land
+  }}
 }});
 (function() {{
   var DATA = {data};
@@ -219,10 +246,10 @@ window.addEventListener('load', function() {{
     MSG = JSON.parse(x.responseText); }} catch (e) {{}}
   function port(name) {{
     var ls = [];
-    setTimeout(function() {{
+    meDefer(function() {{
       var d = (name && name.indexOf('devtools') >= 0) ? {{}} : DATA;
       ls.forEach(function(f) {{ f({{data: d}}); }});
-    }}, 0);
+    }});
     return {{name: name,
       onMessage: {{addListener: function(f) {{ ls.push(f); }}}},
       onDisconnect: {{addListener: function() {{}}}},
@@ -240,9 +267,9 @@ window.addEventListener('load', function() {{
     }} else {{
       return;
     }}
-    setTimeout(function() {{
+    meDefer(function() {{
       changeListeners.forEach(function(f) {{ f({{type: 'bg-ui-changes', data: DATA}}); }});
-    }}, 0);
+    }});
   }}
   var mock = {{
     runtime: {{
@@ -321,6 +348,9 @@ def main():
     parser.add_argument("--name", default="popup_preview", help="output file stem")
     parser.add_argument("--build", help="a build dir to preview instead of this checkout's build/debug/firefox "
                                         "(e.g. a baseline worktree's, for before/after shots)")
+    parser.add_argument("--active", action="store_true",
+                        help="capture from an ACTIVE tab (switches your Firefox tab for a few seconds); "
+                             "the default is a background tab, which doesn't steal focus")
     parser.add_argument("--serve", action="store_true",
                         help="don't capture: serve the preview and print its URL so any browser can "
                              "(the default when ~/bin/foxmcp.screenshot is missing); Ctrl-C stops it")
@@ -354,8 +384,7 @@ def main():
                 time.sleep(3600)
         time.sleep(0.3)
         result = subprocess.run(
-            [shooter, url,
-             "--out", out, "--wait", str(args.wait), "--active"],
+            [shooter, url, "--out", out, "--wait", str(args.wait)] + (["--active"] if args.active else []),
             check=True, capture_output=True, text=True,
         )
         produced = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ""
