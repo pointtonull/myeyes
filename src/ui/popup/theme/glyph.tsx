@@ -4,10 +4,11 @@ import {m} from 'malevic';
 // Drawn with `currentColor` and applied as a CSS mask (theme/page/glyph.less),
 // so each place can tint them; <img> would render them black.
 export type GlyphName = (
-    'adjustments' | 'back' | 'brightness' | 'chevron-down' | 'chevron-up' |
-    'colors' | 'contrast' | 'dropper' | 'font' | 'layers' | 'mode' | 'plus' |
-    'reset' | 'saturation' | 'scheme' | 'sepia'
+    'adjustments' | 'back' | 'chevron-down' | 'chevron-up' | 'colors' |
+    'dropper' | 'font' | 'layers' | 'mode' | 'plus' | 'reset' | 'scheme'
 );
+// (Brightness, contrast, saturation and sepia are not glyphs: both pages use
+// the kit's coloured icons for them, see controls/theme-control.tsx.)
 
 export function Glyph(props: {name: GlyphName; class?: string}) {
     return (

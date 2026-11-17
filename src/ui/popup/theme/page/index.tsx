@@ -53,13 +53,14 @@ function MainGroup({theme, change}: ThemeGroupProps) {
                 value={theme.contrast}
                 onChange={(v) => change({contrast: v})}
             />
-            <Sepia
-                value={theme.sepia}
-                onChange={(v) => change({sepia: v})}
-            />
+            {/* same order as the popup's sliders */}
             <Saturation
                 value={100 - theme.grayscale}
                 onChange={(v) => change({grayscale: 100 - v})}
+            />
+            <Sepia
+                value={theme.sepia}
+                onChange={(v) => change({sepia: v})}
             />
             {theme.engine === ThemeEngine.dynamicTheme && theme.mode === 1 ? (
                 // MyEyes!: only the Dynamic engine in dark mode uses it (utils/state-colours)
