@@ -6,6 +6,7 @@ import {SITE_URL} from '../utils/links';
 import {isFirefox} from '../utils/platform';
 import {StateManager} from '../utils/state-manager';
 import {getActiveTab, queryTabs} from '../utils/tabs';
+import type {ToolbarIconState} from '../utils/toolbar-icon';
 import {getURLHostOrProtocol} from '../utils/url';
 import IconManager from './icon-manager';
 
@@ -22,6 +23,8 @@ declare const __THUNDERBIRD__: boolean;
 interface TabManagerOptions {
     getConnectionMessage: (tabURl: string, url: string, isTopFrame: boolean, topFrameHasDarkTheme?: boolean) => Promise<MessageBGtoCS>;
     getTabMessage: (tabURL: string, url: string, isTopFrame: boolean, topFrameHasDarkTheme?: boolean) => MessageBGtoCS;
+    // MyEyes!: the toolbar icon for a page MyEyes is not darkening (utils/toolbar-icon)
+    getToolbarIconState: (tabURL: string, detectedDark: boolean) => ToolbarIconState;
     onColorSchemeChange: (isDark: boolean) => void;
     waitUntilReady: () => Promise<void>;
 }
@@ -70,16 +73,18 @@ export default class TabManager {
     private static fileLoader: FileLoader | null = null;
     private static onColorSchemeChange: TabManagerOptions['onColorSchemeChange'];
     private static getTabMessage: TabManagerOptions['getTabMessage'];
+    private static getToolbarIconState: TabManagerOptions['getToolbarIconState'];
     private static waitUntilReady: TabManagerOptions['waitUntilReady'];
     private static ready = false;
     private static timestamp: TabManagerState['timestamp'];
     private static readonly LOCAL_STORAGE_KEY = 'TabManager-state';
 
-    static init({getConnectionMessage, onColorSchemeChange, getTabMessage, waitUntilReady}: TabManagerOptions): void {
+    static init({getConnectionMessage, onColorSchemeChange, getTabMessage, getToolbarIconState, waitUntilReady}: TabManagerOptions): void {
         TabManager.stateManager = new StateManager<TabManagerState>(TabManager.LOCAL_STORAGE_KEY, this, {tabs: {}, timestamp: 0}, logWarn);
         TabManager.tabs = {};
         TabManager.onColorSchemeChange = onColorSchemeChange;
         TabManager.getTabMessage = getTabMessage;
+        TabManager.getToolbarIconState = getToolbarIconState;
         TabManager.waitUntilReady = waitUntilReady;
 
         const onMessage = (message: MessageCStoBG | MessageUItoBG, sender: chrome.runtime.MessageSender, sendResponse: (response: any) => any) => {
@@ -230,7 +235,11 @@ export default class TabManager {
                             TabManager.sendDocumentMessage(tabId, documentId, message, frameId);
                         }
                         if (frameId === 0) {
-                            IconManager.setIcon({tabId, isActive: false});
+                            // already dark and left alone, unless the site is set to Enabled
+                            const pageURL = sender.tab!.url || frame.url || '';
+                            if (pageURL) {
+                                IconManager.setIcon({tabId, state: TabManager.getToolbarIconState(pageURL, true)});
+                            }
                         }
                     }
                     break;
@@ -295,10 +304,16 @@ export default class TabManager {
                 MessageTypeBGtoCS.ADD_SVG_FILTER,
             ];
             if (themeMessageTypes.includes(message.type)) {
-                IconManager.setIcon({tabId, isActive: true, colorScheme: message.data?.theme?.mode ? 'dark' : 'light'});
+                IconManager.setIcon({tabId, state: 'converting'});
             } else if (message.type === MessageTypeBGtoCS.CLEAN_UP) {
-                const isActive = TabManager.tabs[tabId]?.[0]?.url?.startsWith(SITE_URL);
-                IconManager.setIcon({tabId, isActive});
+                const frame = TabManager.tabs[tabId]?.[0];
+                const pageURL = frame?.url || '';
+                if (pageURL.startsWith(SITE_URL)) {
+                    // MyEyes's own site shows the calm "on" icon (upstream did the same for its site)
+                    IconManager.setIcon({tabId, state: IconManager.DEFAULT_STATE});
+                } else if (pageURL) {
+                    IconManager.setIcon({tabId, state: TabManager.getToolbarIconState(pageURL, Boolean(frame?.darkThemeDetected))});
+                }
             }
         }
 
@@ -463,12 +478,16 @@ export default class TabManager {
     }
 
     static async registerMailDisplayScript(): Promise<void> {
-        await (chrome as any).messageDisplayScripts.register({
-            js: [
-                {file: '/inject/fallback.js'},
-                {file: '/inject/index.js'},
-            ],
-        });
+        // Thunderbird only: the guard drops the call from the other builds, so
+        // web-ext lint does not report this API as unsupported in Firefox.
+        if (__THUNDERBIRD__) {
+            await (chrome as any).messageDisplayScripts.register({
+                js: [
+                    {file: '/inject/fallback.js'},
+                    {file: '/inject/index.js'},
+                ],
+            });
+        }
     }
 
     // sendMessage will send a tab messages to all active tabs and their frames.

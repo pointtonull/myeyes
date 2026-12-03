@@ -1,6 +1,8 @@
 import {isMobile} from '../utils/platform';
 
 declare const __CHROMIUM_MV3__: boolean;
+declare const __FIREFOX_MV2__: boolean;
+declare const __THUNDERBIRD__: boolean;
 
 export function classes(...args: Array<string | {[cls: string]: boolean}>): string {
     const classes: string[] = [];
@@ -123,22 +125,24 @@ export function createSwipeHandler(startHandler: StartSwipeHandler): (e: MouseEv
 
 export async function getFontList(): Promise<string[]> {
     return new Promise<string[]>((resolve) => {
-        if (!chrome.fontSettings) {
-            // Todo: Remove it as soon as Firefox and Edge get support.
-            resolve([
-                'serif',
-                'sans-serif',
-                'monospace',
-                'cursive',
-                'fantasy',
-                'system-ui',
-            ]);
+        // Firefox and Thunderbird have no fontSettings API: the constants drop
+        // the call from their builds (and from web-ext lint's unsupported-API list).
+        if (!__FIREFOX_MV2__ && !__THUNDERBIRD__ && chrome.fontSettings) {
+            chrome.fontSettings.getFontList((list) => {
+                const fonts = list.map((f) => f.fontId);
+                resolve(fonts);
+            });
             return;
         }
-        chrome.fontSettings.getFontList((list) => {
-            const fonts = list.map((f) => f.fontId);
-            resolve(fonts);
-        });
+        // Todo: Remove it as soon as Firefox and Edge get support.
+        resolve([
+            'serif',
+            'sans-serif',
+            'monospace',
+            'cursive',
+            'fantasy',
+            'system-ui',
+        ]);
     });
 }
 

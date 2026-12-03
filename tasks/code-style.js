@@ -38,7 +38,12 @@ async function processAPIBuild() {
 
 async function processExtensionPlatform(platform) {
     const dir = getDestDir({debug: false, platform});
-    const files = await getPaths(extensions.map((ext) => `${dir}/**/*.${ext}`));
+    // vendor/ holds third-party files shipped as published (src/vendor/*/README.md):
+    // reformatting them would change their hash and leave reviewers nothing to compare.
+    const files = await getPaths([
+        ...extensions.map((ext) => `${dir}/**/*.${ext}`),
+        `!${dir}/vendor/**`,
+    ]);
     for (const file of files) {
         const code = await readFile(file);
         const formatted = await format(code, {

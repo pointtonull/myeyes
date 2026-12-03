@@ -61,7 +61,8 @@ async function bundleAPIModule({debug, watch}, moduleType, dest) {
     });
     watchFiles = bundle.watchFiles;
     await bundle.write({
-        banner: `/**\n * Dark Reader v${await getVersion()}\n * https://darkreader.org/\n */\n`,
+        // The URL repeats SITE_URL in src/utils/links.ts (tasks/ cannot import it). Credit to upstream stays (MIT, see LICENSE).
+        banner: `/**\n * MyEyes! v${await getVersion()}\n * https://www.pointtonull.dev/myeyes/\n * Based on Dark Reader (MIT): https://github.com/darkreader/darkreader\n */\n`,
         // TODO: Consider removing next line
         esModule: true,
         file: dest,

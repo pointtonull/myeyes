@@ -12,7 +12,7 @@ import {logWarn, logInfo} from '../utils/log';
 
 import {cssURLRegex, getCSSURLValue, getCSSBaseBath, getRuleMediaText} from './css-rules';
 import type {ImageDetails} from './image';
-import {getImageDetails, getFilteredImageURL, getSolidColorImageURL, cleanImageProcessingCache, requestBlobURLCheck, isBlobURLCheckResultReady, tryConvertDataURLToBlobURL} from './image';
+import {getImageDetails, getFilteredImageURL, getSolidColorImageURL, cleanImageProcessingCache, requestBlobURLCheck, isBlobURLCheckResultReady, isConfidentGraphic, tryConvertDataURLToBlobURL} from './image';
 import {modifyBackgroundColor, modifyBorderColor, modifyForegroundColor, modifyGradientColor, modifyShadowColor, clearColorModificationCache} from './modify-colors';
 import {getSheetScope} from './style-scope';
 import type {CSSVariableModifier, VariablesStore} from './variables';
@@ -619,6 +619,23 @@ export function getBgImageModifier(
                     const darkColor = modifyBackgroundColor(solidColor, theme, false);
                     const solid = getSolidColorImageURL(imageDetails, darkColor);
                     result = `url("${solid}")`;
+                } else if (!isConfidentGraphic(imageDetails)) {
+                    // MyEyes!: a light image that is not confidently a graphic is most likely a
+                    // photo (product tiles, cards, albums): inverting it makes a negative. Keep it
+                    // under a dark overlay, shown again on hover / Tab focus (like large light
+                    // images). Without a selector (inline style) nothing can be overlaid: swap in
+                    // a dimmed copy of the image (no inversion; as dark as the overlay), with no
+                    // reveal. Left at full brightness only when the image can't be read (CORS).
+                    if (pushFilter) {
+                        logInfo(`Overlaying light photo ${logSrc}`);
+                        pushFilter('overlay');
+                    } else if (canFilterImage(imageDetails.src) && imageDetails.dataURL) {
+                        logInfo(`Dimming light photo ${logSrc}`);
+                        const dimmed = getFilteredImageURL(imageDetails, {...theme, mode: 0, brightness: 40, contrast: 100, sepia: 0, grayscale: 0});
+                        result = `url("${dimmed}")`;
+                    } else {
+                        logInfo(`Not modifying light photo ${logSrc}`);
+                    }
                 } else if (canFilterImage(imageDetails.src)) {
                     logInfo(`Inverting light image ${logSrc}`);
                     const inverted = getFilteredImageURL(imageDetails, theme);

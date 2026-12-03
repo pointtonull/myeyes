@@ -279,9 +279,10 @@ export default class GlareFixer {
 
             // 3. community rules, else a generated one
             say(`Found ${what}`, 'Looking for community fixes');
-            const verdict = triageImage(imageStats(GlareFixer.crop(before.image, worst)), {width: 999, height: 999}).treatment;
+            // a region still bright on screen: invert it only when it is flat art, else dim it (a photo never gets inverted)
+            const verdict = triageImage(imageStats(GlareFixer.crop(before.image, worst), worst.width), {width: 999, height: 999}).treatment;
             const community = await GlareFixer.communityCandidates(tabId, url, host, target);
-            const generated = generatedFix(target, {background: fixBackground(target, theme.darkSchemeBackgroundColor)}, verdict === 'none' ? 'dim' : verdict);
+            const generated = generatedFix(target, {background: fixBackground(target, theme.darkSchemeBackgroundColor)}, verdict === 'invert' ? 'invert' : 'dim');
             let chosen: FixCandidate = community[0] || generated;
 
             // 4. colour fixes: try invisibly, keep the first that really darkens it
