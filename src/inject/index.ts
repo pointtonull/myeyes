@@ -141,6 +141,8 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
                         onDarkThemeDetected();
                     }
                 }, detectorHints);
+            } else {
+                stopDarkThemeDetector(); // e.g. the site was just set to Enabled: no pending re-check may undo that
             }
             break;
         }
@@ -162,6 +164,8 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
                         onDarkThemeDetected();
                     }
                 }, detectorHints);
+            } else {
+                stopDarkThemeDetector();
             }
             break;
         }
@@ -181,6 +185,8 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
                         onDarkThemeDetected();
                     }
                 }, detectorHints);
+            } else {
+                stopDarkThemeDetector();
             }
             if (__TEST__) {
                 darkReaderDynamicThemeStateForTesting = 'ready';

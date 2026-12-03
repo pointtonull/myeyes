@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Keep MyEyes! installed in Firefox (Linux) with a Firefox enterprise policy.
+
+A signed MyEyes! installed through a policy is in every profile, including the ones you create
+later, survives Firefox upgrades and cannot be disabled or removed by accident
+(`force_installed`). It still updates itself: Firefox follows the `update_url` in the add-on's
+own manifest (docs/updates.json on the project site). The policy also switches the add-on on in
+private windows. Python standard library only.
+
+    sudo python3 tools/firefox_policy.py install     # write the policy (newest signed release)
+    python3 tools/firefox_policy.py verify           # prove it: throwaway headless Firefox
+    sudo python3 tools/firefox_policy.py uninstall   # take the entry out again
+
+`install` merges into an existing policies.json (other policies stay untouched; the first
+change keeps a `.bak` copy) and takes the newest release from the update manifest, or the
+`--xpi-url` you give. The default file is /etc/firefox/policies/policies.json, the system-wide
+place Mozilla documents. Distributions may read another one (Debian's firefox-esr, a tarball
+in /opt): `verify` is the judge, and `--policies-file` writes to the place that works (for a
+tarball: <firefox dir>/distribution/policies.json). The Flatpak build cannot read /etc at all.
+Needs Firefox 140 or newer (the add-on's own minimum).
+
+`verify` starts a headless Firefox on a temporary profile (never yours) and waits until the
+add-on shows up active in that profile's extensions.json. It needs network, because Firefox
+downloads the add-on from the policy's `install_url`.
+"""
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+ADDON_ID = "myeyes@pointtonull.github.io"
+UPDATES_URL = "https://www.pointtonull.dev/myeyes/updates.json"
+POLICIES_FILE = "/etc/firefox/policies/policies.json"
+OTHER_POLICIES_FILES = (
+    "/etc/firefox-esr/policies/policies.json",
+    "/usr/lib/firefox-esr/distribution/policies.json",
+    "/usr/lib/firefox/distribution/policies.json",
+    "/opt/firefox/distribution/policies.json",
+)
+MODES = ("force_installed", "normal_installed")
+
+
+def newest_release(manifest):
+    """(version, update_link) of the highest version listed for the add-on in an update manifest."""
+    updates = manifest["addons"][ADDON_ID]["updates"]
+    best = max(updates, key=lambda u: tuple(int(p) for p in u["version"].split(".")))
+    return best["version"], best["update_link"]
+
+
+def with_entry(policy, install_url, mode="force_installed"):
+    """A copy of `policy` (parsed policies.json) with the MyEyes! entry set; the rest is kept."""
+    out = json.loads(json.dumps(policy))
+    settings = out.setdefault("policies", {}).setdefault("ExtensionSettings", {})
+    settings[ADDON_ID] = {
+        "installation_mode": mode,
+        "install_url": install_url,
+        "private_browsing": True,
+    }
+    return out
+
+
+def without_entry(policy):
+    """A copy of `policy` without the MyEyes! entry; empty ExtensionSettings/policies go too."""
+    out = json.loads(json.dumps(policy))
+    policies = out.get("policies", {})
+    settings = policies.get("ExtensionSettings", {})
+    settings.pop(ADDON_ID, None)
+    if not settings:
+        policies.pop("ExtensionSettings", None)
+    if not policies:
+        out.pop("policies", None)
+    return out
+
+
+def read_policy(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path) as handle:
+        return json.load(handle)
+
+
+def write_policy(path, policy):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path) and not os.path.exists(path + ".bak"):
+        shutil.copy2(path, path + ".bak")
+    with open(path, "w") as handle:
+        json.dump(policy, handle, indent=2)
+        handle.write("\n")
+    os.chmod(path, 0o644)
+
+
+def find_installed(extensions_json):
+    """The MyEyes! record of a profile's extensions.json, or None."""
+    for addon in extensions_json.get("addons", []):
+        if addon.get("id") == ADDON_ID:
+            return addon
+    return None
+
+
+def default_firefox():
+    for name in ("firefox-esr", "firefox"):
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
+
+def cmd_install(args):
+    if args.xpi_url:
+        version, url = "custom", args.xpi_url
+    else:
+        with urllib.request.urlopen(UPDATES_URL, timeout=30) as response:
+            version, url = newest_release(json.load(response))
+    policy = with_entry(read_policy(args.policies_file), url, args.mode)
+    text = json.dumps(policy, indent=2)
+    if args.dry_run:
+        print(f"would write {args.policies_file}:\n{text}")
+        return 0
+    try:
+        write_policy(args.policies_file, policy)
+    except PermissionError:
+        sys.exit(f"cannot write {args.policies_file}: run it with sudo")
+    print(f"MyEyes! {version} ({args.mode}) written to {args.policies_file}")
+    others = [p for p in OTHER_POLICIES_FILES if os.path.exists(p) and p != args.policies_file]
+    if others:
+        print("note: more policy files exist; Firefox may read one of them instead:", *others)
+    print("restart Firefox, then run `verify` (and look at about:policies)")
+    return 0
+
+
+def cmd_uninstall(args):
+    if not os.path.exists(args.policies_file):
+        print(f"{args.policies_file} does not exist: nothing to remove")
+        return 0
+    policy = without_entry(read_policy(args.policies_file))
+    try:
+        if policy:
+            write_policy(args.policies_file, policy)
+        else:
+            os.remove(args.policies_file)
+    except PermissionError:
+        sys.exit(f"cannot write {args.policies_file}: run it with sudo")
+    print(f"MyEyes! entry removed from {args.policies_file}")
+    return 0
+
+
+def cmd_verify(args):
+    firefox = args.firefox or default_firefox()
+    if not firefox:
+        sys.exit("no firefox-esr or firefox on PATH: pass --firefox /path/to/firefox")
+    profile = tempfile.mkdtemp(prefix="myeyes-verify-")
+    proc = subprocess.Popen(
+        [firefox, "--headless", "--no-remote", "--profile", profile, "about:blank"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    found = None
+    deadline = time.time() + args.timeout
+    try:
+        while time.time() < deadline and proc.poll() is None:
+            try:
+                with open(os.path.join(profile, "extensions.json")) as handle:
+                    found = find_installed(json.load(handle))
+            except (OSError, ValueError):
+                found = None
+            if found and found.get("active"):
+                break
+            time.sleep(1)
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+        shutil.rmtree(profile, ignore_errors=True)
+    if found and found.get("active"):
+        print(f"OK: MyEyes! {found.get('version')} is installed and active in a fresh profile ({firefox})")
+        return 0
+    print(f"FAIL: MyEyes! did not show up active within {args.timeout}s in a fresh profile ({firefox})")
+    print("check about:policies in Firefox; if ExtensionSettings is not listed, Firefox reads another")
+    print("policy file: re-run `install --policies-file <firefox dir>/distribution/policies.json`")
+    return 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    install = sub.add_parser("install", help="write the policy entry (needs root)")
+    install.add_argument("--xpi-url", help="signed .xpi to install (default: newest in the update manifest)")
+    install.add_argument("--mode", choices=MODES, default="force_installed")
+    install.add_argument("--dry-run", action="store_true", help="print the policy, write nothing")
+    uninstall = sub.add_parser("uninstall", help="remove the policy entry (needs root)")
+    verify = sub.add_parser("verify", help="start a throwaway headless Firefox and check the add-on installs")
+    verify.add_argument("--firefox", help="Firefox binary (default: firefox-esr, then firefox)")
+    verify.add_argument("--timeout", type=int, default=90)
+    for p in (install, uninstall):
+        p.add_argument("--policies-file", default=POLICIES_FILE)
+    args = parser.parse_args(argv)
+    return {"install": cmd_install, "uninstall": cmd_uninstall, "verify": cmd_verify}[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

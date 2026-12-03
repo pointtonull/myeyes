@@ -37,6 +37,7 @@
     "test:inject:plus": "node --max-old-space-size=3072 node_modules/.bin/karma start ./tests/inject/karma.conf.cjs --plus",
     "test:unit": "jest --config=tests/unit/jest.config.mjs",
     "test:unit:debug": "node --inspect-brk ./node_modules/jest/bin/jest --config=tests/unit/jest.config.mjs --runInBand --no-cache --watch",
+    "vendor:less": "node tools/vendor-less.mjs",
     "translate-en-message": "node ./tasks/translate.js --message",
     "translate-new-en-messages": "node ./tasks/translate.js --new-messages",
     "deno:bootstrap": "deno run --allow-read=./ --allow-sys=uid --allow-write=deno.json tasks/deno.js"

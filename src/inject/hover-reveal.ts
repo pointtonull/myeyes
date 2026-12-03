@@ -3,25 +3,42 @@ import {IMAGE_ATTR, REVEAL_ATTR, elementSelector} from '../utils/image-triage';
 import {mediaFilterSelectors} from './dynamic-theme/selectors';
 
 /**
- * MyEyes! hover reveal: images MyEyes darkened only to tame glare are shown as
- * they are while the pointer rests on them — dimmed photos (image triage) and
- * large light background images under the dynamic theme's overlay — so photo
- * albums aren't ruined. Inverted diagrams are not revealed (a white flash).
+ * MyEyes! reveal: images MyEyes darkened only to tame glare are shown as they
+ * are while the pointer rests on them or keyboard focus (Tab) lands on them —
+ * dimmed photos (image triage) and large light background images under the
+ * dynamic theme's overlay — so photo albums and product shots can still be
+ * looked at. Inverted diagrams are not revealed (a white flash).
  *
- * Photophobia guards: a short hover intent first (a pointer passing over
- * reveals nothing), only the innermost such element under the pointer, and
- * never anything covering most of the viewport (a page background must not
- * flip bright while the mouse moves). Leaving it, or the window, hides it at once.
+ * Focus: images are rarely focusable themselves, the link or button around
+ * them is, so focusing an element reveals the dimmed images inside it (a few).
+ *
+ * Photophobia guards: a short intent first (a pointer passing over, or Tab
+ * held down through a product grid, reveals nothing), only the innermost such
+ * element under the pointer, and never anything covering most of the viewport
+ * (a page background must not flip bright while the mouse moves). Leaving it,
+ * moving focus away, or leaving the window hides it at once. Hover and focus
+ * reveal independently: ending one doesn't hide what the other still shows.
  */
 
 const INTENT_MS = 350;
 const MAX_VIEWPORT_SHARE = 0.75;
-const DIMMED_IMG = `img[${IMAGE_ATTR}="dim"]`;
+/** Dimmed images inside one focused element that are revealed together (a card, not a whole grid). */
+const MAX_FOCUS_REVEALS = 6;
+const DIMMED_IMG = `img[${IMAGE_ATTR}="dim"], img[${IMAGE_ATTR}="glare"]`;
 
 let active = false;
-let candidate: Element | null = null;
-let revealed: Element | null = null;
-let timer: ReturnType<typeof setTimeout> | null = null;
+
+// hover state
+let hovered: Element | null = null; // under the pointer, maybe still waiting out the intent delay
+let hoverRevealed: Element | null = null;
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+// focus state
+let focusTargets: Element[] = [];
+let focusRevealed: Element[] = [];
+let focusTimer: ReturnType<typeof setTimeout> | null = null;
+// what carries REVEAL_ATTR now
+let applied = new Set<Element>();
+
 let cachedKey = '';
 let cachedSelector = '';
 
@@ -49,6 +66,7 @@ function isPageSized(el: Element): boolean {
     return r.width * r.height > MAX_VIEWPORT_SHARE * innerWidth * innerHeight;
 }
 
+/** The dimmed image or overlaid element at or around `target`, unless it is page-sized. */
 function findCandidate(target: EventTarget | null): Element | null {
     const overlaid = overlaySelector();
     for (let el = target instanceof Element ? target : null; el && el !== document.documentElement; el = el.parentElement) {
@@ -59,29 +77,42 @@ function findCandidate(target: EventTarget | null): Element | null {
     return null;
 }
 
-function hide() {
-    if (timer) {
-        clearTimeout(timer);
-        timer = null;
+/** Make REVEAL_ATTR match what hover and focus want shown. */
+function sync() {
+    const wanted = new Set<Element>(focusRevealed);
+    if (hoverRevealed) {
+        wanted.add(hoverRevealed);
     }
-    revealed?.removeAttribute(REVEAL_ATTR);
-    revealed = null;
-    candidate = null;
+    applied.forEach((el) => wanted.has(el) || el.removeAttribute(REVEAL_ATTR));
+    wanted.forEach((el) => applied.has(el) || el.setAttribute(REVEAL_ATTR, ''));
+    applied = wanted;
+}
+
+// --- hover ----------------------------------------------------------------
+
+function hideHover() {
+    if (hoverTimer) {
+        clearTimeout(hoverTimer);
+        hoverTimer = null;
+    }
+    hoverRevealed = null;
+    hovered = null;
+    sync();
 }
 
 function onPointerOver(e: PointerEvent) {
     const next = findCandidate(e.target);
-    if (next === candidate) {
+    if (next === hovered) {
         return;
     }
-    hide();
-    candidate = next;
+    hideHover();
+    hovered = next;
     if (next) {
-        timer = setTimeout(() => {
-            timer = null;
-            if (candidate === next && active) {
-                next.setAttribute(REVEAL_ATTR, '');
-                revealed = next;
+        hoverTimer = setTimeout(() => {
+            hoverTimer = null;
+            if (hovered === next && active) {
+                hoverRevealed = next;
+                sync();
             }
         }, INTENT_MS);
     }
@@ -89,8 +120,74 @@ function onPointerOver(e: PointerEvent) {
 
 function onPointerOut(e: PointerEvent) {
     if (!e.relatedTarget) {
-        hide(); // left the window
+        hideHover(); // left the window
     }
+}
+
+// --- keyboard focus -------------------------------------------------------
+
+function hideFocus() {
+    if (focusTimer) {
+        clearTimeout(focusTimer);
+        focusTimer = null;
+    }
+    focusTargets = [];
+    focusRevealed = [];
+    sync();
+}
+
+function isKeyboardFocus(el: Element): boolean {
+    try {
+        return el.matches(':focus-visible');
+    } catch {
+        return true; // no :focus-visible: focus on a non-text element came from the keyboard
+    }
+}
+
+/** What focusing `el` shows: `el` or what it sits in, if dimmed, else the dimmed images inside it. */
+function focusCandidates(el: Element): Element[] {
+    const own = findCandidate(el);
+    if (own) {
+        return [own];
+    }
+    const overlaid = overlaySelector();
+    const inside = el.querySelectorAll(overlaid ? `${DIMMED_IMG}, ${overlaid}` : DIMMED_IMG);
+    const found: Element[] = [];
+    for (let i = 0; i < inside.length && found.length < MAX_FOCUS_REVEALS; i++) {
+        if (!isPageSized(inside[i])) {
+            found.push(inside[i]);
+        }
+    }
+    return found;
+}
+
+function onFocusIn(e: FocusEvent) {
+    hideFocus();
+    const el = e.target;
+    if (!(el instanceof Element) || !isKeyboardFocus(el)) {
+        return;
+    }
+    const targets = focusCandidates(el);
+    if (!targets.length) {
+        return;
+    }
+    focusTargets = targets;
+    focusTimer = setTimeout(() => {
+        focusTimer = null;
+        if (active && focusTargets === targets) {
+            focusRevealed = targets;
+            sync();
+        }
+    }, INTENT_MS);
+}
+
+function onFocusOut() {
+    hideFocus();
+}
+
+function hideAll() {
+    hideHover();
+    hideFocus();
 }
 
 export function runHoverReveal(): void {
@@ -100,13 +197,17 @@ export function runHoverReveal(): void {
     active = true;
     document.addEventListener('pointerover', onPointerOver, {passive: true, capture: true});
     document.addEventListener('pointerout', onPointerOut, {passive: true, capture: true});
-    window.addEventListener('blur', hide);
+    document.addEventListener('focusin', onFocusIn, {passive: true, capture: true});
+    document.addEventListener('focusout', onFocusOut, {passive: true, capture: true});
+    window.addEventListener('blur', hideAll);
 }
 
 export function stopHoverReveal(): void {
     active = false;
-    hide();
+    hideAll();
     document.removeEventListener('pointerover', onPointerOver, {capture: true});
     document.removeEventListener('pointerout', onPointerOut, {capture: true});
-    window.removeEventListener('blur', hide);
+    document.removeEventListener('focusin', onFocusIn, {capture: true});
+    document.removeEventListener('focusout', onFocusOut, {capture: true});
+    window.removeEventListener('blur', hideAll);
 }

@@ -478,12 +478,16 @@ export default class TabManager {
     }
 
     static async registerMailDisplayScript(): Promise<void> {
-        await (chrome as any).messageDisplayScripts.register({
-            js: [
-                {file: '/inject/fallback.js'},
-                {file: '/inject/index.js'},
-            ],
-        });
+        // Thunderbird only: the guard drops the call from the other builds, so
+        // web-ext lint does not report this API as unsupported in Firefox.
+        if (__THUNDERBIRD__) {
+            await (chrome as any).messageDisplayScripts.register({
+                js: [
+                    {file: '/inject/fallback.js'},
+                    {file: '/inject/index.js'},
+                ],
+            });
+        }
     }
 
     // sendMessage will send a tab messages to all active tabs and their frames.

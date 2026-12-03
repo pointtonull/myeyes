@@ -1,0 +1,86 @@
+# 0001. Auto mode applies the theme only when it changes the total brightness considerably
+
+Status: accepted (2026-11-28)
+
+## Context
+
+Auto means "darken the page unless it is already dark". Dark Reader's detector
+(`src/inject/detector.ts`, `hasBuiltInDarkTheme`) samples at most 16 points and answers
+"light" at the first opaque light background. It runs once, as soon as the page has some
+style, and never looks again.
+
+Reported on calendar.google.com, which now ships a native dark theme: Auto darkened it a
+second time. Two weaknesses fit that: a pastel event chip under one sample point is enough
+to say "light", and the first check can land on a loading shell before the site's own dark
+theme is applied.
+
+Carlos has photophobia, so the fix cannot work by painting the page bright and measuring
+it. `tabs.captureVisibleTab` was rejected for that reason: it paints the un-themed page,
+only works on the active tab, and is heavy.
+
+## Decision
+
+Keep the strict test, and when it says "light" let the brightness of the whole viewport
+decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
+
+- **Measure from computed styles, not pixels.** A 16×10 grid; each cell's colour is the
+  background composited from everything stacked under the cell centre
+  (`elementsFromPoint`). The metric is the area-weighted mean linear luminance (`toLuma`
+  from `glare-metric`).
+- **Before and after in one synchronous task.** The theme's sheets are switched off, the
+  page measured, the sheets switched on, the page measured again. The browser never paints
+  in between, so no un-themed frame is shown.
+- **Asymmetric and conservative.** What computed styles cannot show (images, video, canvas,
+  iframes, gradients, colours that do not parse) counts as white. The theme is dropped only
+  when the page is already dark (`DARK_ENOUGH` = 0.08, about L\* 34) **and** the theme
+  drops the brightness by less than `MIN_DROP` = 0.05. A bright "before" always keeps the
+  theme, so an unfinished "after" cannot talk the theme away.
+- **Filter engines** invert in the compositor, so their "after" cannot be measured: the
+  dark "before" decides alone.
+- **One re-check** 1 s after `load`, for pages whose dark theme lands after their scripts
+  run. A page is not watched for later changes. Switching a site to Enabled stops a pending
+  re-check (`src/inject/index.ts`), so it cannot undo the user's choice.
+
+## Consequences
+
+- A wrong call errs towards leaving the theme on, never towards a bright page.
+- A natively dark page with light chips, cards or avatars no longer loses its native theme
+  to a second darkening.
+- Cost: one extra grid of `getComputedStyle` calls per check, twice at most per page.
+- The "dim but not dark" pages (about #808080 and brighter) keep the theme: they are
+  above `DARK_ENOUGH`.
+- Pages that paint mostly with images or gradients read as white and keep the theme even if
+  they are dark in practice.
+
+## Revisit when
+
+- A natively dark page is still darkened a second time (look at the
+  `brightness without theme X, with Y` log line: it shows both numbers).
+- A page that still needs a theme is left light (read the same log line before touching
+  `DARK_ENOUGH` or `MIN_DROP`).
+- A dark page with many small icons or avatars is judged light (each unreadable cell adds
+  about 0.006 to the mean): weight an unreadable element by the share of the cell it
+  covers instead of counting the whole cell as white.
+- A cheap pixel source appears that does not paint a bright frame (for example a
+  compositor-level luminance readout).
+
+## Evidence
+
+- `tests/unit/utils/brightness-effect.tests.ts`: white page, mostly light page with a dark
+  header, Calendar's dark colours against Dark Reader's, pastel chips on a dark page, dim
+  page, bright "before", null "after", boundaries around `MIN_DROP`.
+- `python3 tools/auto_live_check.py` in a throwaway headless Firefox with the debug build
+  (2026-11-28): white page themed, dark-header page themed, natively dark page with chips
+  left alone (the old 16-point test said "light" there), white loading shell that turns
+  dark after load left alone.
+- The real calendar.google.com (a page script in a background tab, read-only, the probe
+  ported to JS): week view mean luminance 0.035, month view 0.034, against `DARK_ENOUGH`
+  0.08, so the theme is judged redundant. Four of the 160 cells were forced to white (an
+  avatar `<img>` and three icon buttons with a `background-image`, each about 30% of a
+  cell), which leaves room for about seven more such cells. There is no detector hint for
+  calendar.google.com, so the check does run there.
+- Not verified: the original failure. In both views the old 16-point test also found no
+  light point, so it needs another view (a chip under a sample point) or the race with the
+  loading shell, and the user's stored settings could not be read. Other causes that would
+  look the same: Calendar listed in `enabledFor` (detection is skipped), or a light system
+  appearance with Calendar forced to dark.

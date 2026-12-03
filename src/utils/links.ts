@@ -1,7 +1,8 @@
 export const REPO_URL = 'https://github.com/pointtonull/myeyes';
 
 // The landing page (GitHub Pages, served from docs/). Its address also appears in
-// src/manifest-firefox.json (`update_url`), which cannot import this file.
+// src/manifest-firefox.json (`update_url`) and tasks/bundle-api.js (the API banner),
+// which cannot import this file.
 export const SITE_URL = 'https://www.pointtonull.dev/myeyes/';
 
 // Every other user-facing link lands in the repository.

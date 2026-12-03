@@ -1,6 +1,10 @@
 import type {DetectorHint} from '../definitions';
+import {isThemeRedundant} from '../utils/brightness-effect';
 import {getSRGBLightness, parseColorWithCache} from '../utils/color';
 import {isSystemDarkModeEnabled} from '../utils/media-query';
+
+import {sampleViewportBrightness} from './brightness-probe';
+import {logInfo} from './utils/log';
 
 const COLOR_SCHEME_META_SELECTOR = 'meta[name="color-scheme"]';
 
@@ -100,6 +104,21 @@ function runCheck(callback: (hasDarkTheme: boolean) => void) {
         return;
     }
 
+    const darkThemeDetected = isAlreadyDark();
+    callback(darkThemeDetected);
+    if (!darkThemeDetected) {
+        scheduleRecheck(callback);
+    }
+}
+
+/**
+ * MyEyes!: is the page dark without our theme? The strict test (hasBuiltInDarkTheme: any light
+ * point says "light") first; when it says light, the brightness of the whole viewport decides
+ * (utils/brightness-effect): measured without the theme and with it, a theme that does not
+ * change the total brightness considerably is not worth applying. The theme's sheets are only
+ * switched off and on inside this call, so no un-themed frame is ever painted.
+ */
+function isAlreadyDark(): boolean {
     const drSheets = Array.from(document.styleSheets).filter((s) => (s.ownerNode as HTMLElement)?.classList.contains('darkreader'))
         .concat(
             Array.isArray(document.adoptedStyleSheets) ? Array.from(document.adoptedStyleSheets).filter(
@@ -108,10 +127,66 @@ function runCheck(callback: (hasDarkTheme: boolean) => void) {
         );
     drSheets.forEach((sheet) => sheet.disabled = true);
 
-    const darkThemeDetected = hasBuiltInDarkTheme();
+    let strictlyDark = false;
+    let before = 1;
+    try {
+        strictlyDark = hasBuiltInDarkTheme();
+        if (!strictlyDark) {
+            before = sampleViewportBrightness();
+        }
+    } finally {
+        drSheets.forEach((sheet) => sheet.disabled = false);
+    }
+    if (strictlyDark) {
+        return true;
+    }
+    // only a page that is dark by itself needs its "after" measured (filter engines invert in the
+    // compositor, so their themed page reads the same: the dark "before" decides alone)
+    const after = isThemeRedundant(before, null) && drSheets.length > 0 ? sampleViewportBrightness() : null;
+    const redundant = isThemeRedundant(before, after);
+    logInfo(`brightness without theme ${before.toFixed(3)}, with ${after === null ? 'n/a' : after.toFixed(3)}: theme ${redundant ? 'not needed' : 'kept'}`);
+    return redundant;
+}
 
-    drSheets.forEach((sheet) => sheet.disabled = false);
-    callback(darkThemeDetected);
+const RECHECK_DELAY_MS = 1000;
+let recheckTimer = 0;
+let recheckLoadListener: (() => void) | null = null;
+
+/**
+ * The first check runs as soon as the page has some style, which can be a loading shell that is
+ * not what the page ends up as (Calendar's dark theme lands after its scripts run). One more look
+ * a moment after the page has loaded; once is enough, a page is not watched for later changes.
+ */
+function scheduleRecheck(callback: (hasDarkTheme: boolean) => void) {
+    stopRecheck();
+    const later = () => {
+        recheckTimer = window.setTimeout(() => {
+            recheckTimer = 0;
+            if (isAlreadyDark()) {
+                callback(true);
+            }
+        }, RECHECK_DELAY_MS);
+    };
+    if (document.readyState === 'complete') {
+        later();
+    } else {
+        recheckLoadListener = () => {
+            recheckLoadListener = null;
+            later();
+        };
+        addEventListener('load', recheckLoadListener, {once: true, passive: true});
+    }
+}
+
+function stopRecheck() {
+    if (recheckTimer) {
+        clearTimeout(recheckTimer);
+        recheckTimer = 0;
+    }
+    if (recheckLoadListener) {
+        removeEventListener('load', recheckLoadListener);
+        recheckLoadListener = null;
+    }
 }
 
 function hasSomeStyle() {
@@ -192,6 +267,7 @@ export function runDarkThemeDetector(callback: (hasDarkTheme: boolean) => void, 
 }
 
 export function stopDarkThemeDetector(): void {
+    stopRecheck();
     if (observer) {
         observer.disconnect();
         observer = null;
