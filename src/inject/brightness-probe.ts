@@ -1,6 +1,6 @@
 import {parseColorWithCache} from '../utils/color';
 import {DARK_CANVAS, WHITE, compositeLayers, meanLuminance, usesDarkCanvas} from '../utils/brightness-effect';
-import type {Layer} from '../utils/brightness-effect';
+import type {Layer, RGB} from '../utils/brightness-effect';
 import {isSystemDarkModeEnabled} from '../utils/media-query';
 
 /**
@@ -19,8 +19,14 @@ const COLS = 16;
 const ROWS = 10;
 const MEDIA = new Set(['IMG', 'VIDEO', 'CANVAS', 'IFRAME', 'EMBED', 'OBJECT']);
 
-/** Mean linear luminance of the viewport as it is painted right now, 0..1 (1 when unreadable). */
-export function sampleViewportBrightness(): number {
+/**
+ * Mean linear luminance of the viewport as it is painted right now, 0..1 (1 when unreadable).
+ * `mediaColor` is what a cell under a picture, video, canvas or frame counts as (white: the
+ * cautious side). The look after `load` of a page judged dark passes black: pictures that arrive
+ * late (avatars, thumbnails) are content, not a page that turned light, and must not bring the
+ * theme back; a page that really turned light shows it in its backgrounds.
+ */
+export function sampleViewportBrightness(mediaColor: RGB = WHITE): number {
     const width = Math.max(1, innerWidth);
     const height = Math.max(1, innerHeight);
     const rootStyle = getComputedStyle(document.documentElement);
@@ -42,16 +48,16 @@ export function sampleViewportBrightness(): number {
             const y = Math.min(height - 1, Math.floor((row + 0.5) * height / ROWS));
             const layers: Layer[] = [];
             let covered = 0; // how opaque the layers collected so far are
-            let unreadable = false;
+            let unreadable: 'media' | 'other' | null = null;
             for (const el of document.elementsFromPoint(x, y)) {
                 if (MEDIA.has(el.tagName)) {
-                    unreadable = covered < 1;
+                    unreadable = covered < 1 ? 'media' : null;
                     break;
                 }
                 const style = styleOf(el);
                 const color = parseColorWithCache(style.backgroundColor);
                 if (!color) {
-                    unreadable = true;
+                    unreadable = 'other';
                     break;
                 }
                 const alpha = (color.a ?? 1) * (parseFloat(style.opacity) || 0);
@@ -63,11 +69,11 @@ export function sampleViewportBrightness(): number {
                     break;
                 }
                 if (style.backgroundImage !== 'none') {
-                    unreadable = true;
+                    unreadable = 'other';
                     break;
                 }
             }
-            const {r, g, b} = unreadable ? WHITE : compositeLayers(layers, backdrop);
+            const {r, g, b} = unreadable === 'media' ? mediaColor : unreadable ? WHITE : compositeLayers(layers, backdrop);
             const p = (row * COLS + col) * 4;
             data[p] = r;
             data[p + 1] = g;

@@ -80,6 +80,12 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   covers instead of counting the whole cell as white.
 - A cheap pixel source appears that does not paint a bright frame (for example a
   compositor-level luminance readout).
+- A dark page is still themed for a visible time, or a light page stays bright after an early
+  dark verdict (the `flip` window): the early check could wait for more than one content
+  child, or the re-check could run at `load` and again 1 s later. Not done: no such page seen.
+- The `fallback.js` flattening (about 130 ms warm, 450 ms cold, dark system only) bothers: a
+  per-site "dark" verdict kept across visits would skip it, at the risk of a white flash on a
+  site that turns light.
 
 ## Evidence
 
@@ -107,9 +113,19 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
     when the system prefers dark and the tab's sessionStorage has no "dark" verdict for the
     origin yet);
   - an empty-body shell (single-page app, `scrollHeight` under 32 px): `canCheckForStyle`
-    stays false, and the detector's observer only watches the root's children, so the verdict
-    waits for `readyState === 'complete'`. The theme and the image triage ran on the dark page
-    for 5.2 s in the `stream` case (content at 3 s, `load` at 6 s). **Known gap**, not fixed.
+    stayed false, and the detector's observer only watched the root's children, so the verdict
+    waited for `readyState === 'complete'`. The theme and the image triage ran on the dark page
+    for 5.2 s in the `stream` case (content at 3 s, `load` at 6 s).
+- After the early check and the re-check after `load` for early dark verdicts (2026-12-10,
+  same harness, debug build of the working tree, all 9 cases ok, 277 unit tests, tsc and eslint
+  clean): `stream` (content built inside `#app`) has the theme on the dark page for 2.1 s, until
+  the content exists and can be judged, no longer until `load`; dark, slow, chips, warm and late
+  are unchanged (0 ms) and every left-alone page ends with an empty `residue`. `flip` (dark when
+  looked at, light at 2.0 s, `load` at about 3.2 s) ends themed again: the page was bright from 2009
+  ms until the theme came back at 4205 ms, **2.2 s**, which is the cost described under
+  Consequences. Not run live: a site set to Disabled or Enabled during that window (the
+  background rebuilds the message from the current settings; read in `tab-manager.ts`, not
+  exercised), and an iframe reporting the verdict.
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would

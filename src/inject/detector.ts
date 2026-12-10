@@ -1,5 +1,6 @@
 import type {DetectorHint} from '../definitions';
-import {isThemeRedundant} from '../utils/brightness-effect';
+import {BLACK, WHITE, isThemeRedundant} from '../utils/brightness-effect';
+import type {RGB} from '../utils/brightness-effect';
 import {getSRGBLightness, parseColorWithCache} from '../utils/color';
 import {isSystemDarkModeEnabled} from '../utils/media-query';
 
@@ -122,8 +123,9 @@ function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () 
  * (utils/brightness-effect): measured without the theme and with it, a theme that does not
  * change the total brightness considerably is not worth applying. The theme's sheets are only
  * switched off and on inside this call, so no un-themed frame is ever painted.
+ * `mediaColor`: what a cell under a picture, video, canvas or frame counts as (brightness-probe).
  */
-function isAlreadyDark(): boolean {
+function isAlreadyDark(mediaColor: RGB = WHITE): boolean {
     const drSheets = Array.from(document.styleSheets).filter((s) => (s.ownerNode as HTMLElement)?.classList.contains('darkreader'))
         .concat(
             Array.isArray(document.adoptedStyleSheets) ? Array.from(document.adoptedStyleSheets).filter(
@@ -137,7 +139,7 @@ function isAlreadyDark(): boolean {
     try {
         strictlyDark = hasBuiltInDarkTheme();
         if (!strictlyDark) {
-            before = sampleViewportBrightness();
+            before = sampleViewportBrightness(mediaColor);
         }
     } finally {
         drSheets.forEach((sheet) => sheet.disabled = false);
@@ -147,7 +149,7 @@ function isAlreadyDark(): boolean {
     }
     // only a page that is dark by itself needs its "after" measured (filter engines invert in the
     // compositor, so their themed page reads the same: the dark "before" decides alone)
-    const after = isThemeRedundant(before, null) && drSheets.length > 0 ? sampleViewportBrightness() : null;
+    const after = isThemeRedundant(before, null) && drSheets.length > 0 ? sampleViewportBrightness(mediaColor) : null;
     const redundant = isThemeRedundant(before, after);
     logInfo(`brightness without theme ${before.toFixed(3)}, with ${after === null ? 'n/a' : after.toFixed(3)}: theme ${redundant ? 'not needed' : 'kept'}`);
     return redundant;
@@ -213,7 +215,8 @@ function scheduleDarkRecheck(onTurnedLight: () => void) {
     const later = () => {
         darkRecheckTimer = window.setTimeout(() => {
             darkRecheckTimer = 0;
-            if (!isAlreadyDark()) {
+            // pictures that arrived since (avatars, thumbnails) are not a page that turned light
+            if (!isAlreadyDark(BLACK)) {
                 onTurnedLight();
             }
         }, RECHECK_DELAY_MS);
@@ -305,7 +308,9 @@ export function runDarkThemeDetector(callback: (hasDarkTheme: boolean) => void, 
             runCheck(callback, onTurnedLight);
         }
     });
-    observer.observe(document.documentElement, {childList: true, subtree: true});
+    // (only while loading: the readystatechange listener below ends the watch at `complete`; a page
+    // that is already complete would be checked on every DOM change for as long as it lives)
+    observer.observe(document.documentElement, {childList: true, subtree: document.readyState !== 'complete'});
 
     if (document.readyState !== 'complete') {
         readyStateListener = () => {

@@ -46,6 +46,7 @@ export interface RGB {
 }
 
 export const WHITE: RGB = {r: 255, g: 255, b: 255};
+export const BLACK: RGB = {r: 0, g: 0, b: 0};
 /** What the browser paints behind a page that asks for a dark colour scheme and sets no background. */
 export const DARK_CANVAS: RGB = {r: 28, g: 27, b: 34};
 
