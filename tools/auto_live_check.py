@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Check what MyEyes!' Auto mode does to light and already-dark pages, in a real Firefox.
+
+Launches a THROWAWAY headless Firefox (web-ext's temp profile, never your own) with the debug
+build and loads one local test page per run; the page reports from inside the browser whether
+the extension's theme sheets were ever on it and are still on it a few seconds after load.
+
+    python3 tools/auto_live_check.py                 # every case, exit 1 on any surprise
+    python3 tools/auto_live_check.py --case chips    # one case
+
+Cases (what Auto must do, see utils/brightness-effect.ts):
+  light    white page                                   -> themed
+  header   white page with a dark header band           -> themed
+  chips    natively dark page with pastel event chips   -> left alone. The chips sit under the
+           old 16-point detector's sample points (`oldDetectorSaysLight` shows it would have
+           said "light" and darkened the page a second time)
+  late     white loading shell that turns dark after the DOM is ready, chips included
+           -> left alone (the re-check after load sees the finished page)
+
+Audit of the pages that must be left alone ("don't apply any change"): a head script logs every
+DOM change of the extension (`darkreader*` nodes, `data-darkreader*` / `data-myeyes*` attributes)
+with its time, and the report lists what is still on the page afterwards (`residue`, must be
+empty). The log is what to read for the transient, because the theme goes on before the verdict:
+  dark     natively dark page with a flat white picture (image triage would mark it)
+  warm     the same, on a second origin once the extension is awake (the realistic timing)
+  slow     dark page whose `load` is held back 3 s by a picture
+  stream   dark single-page app: empty shell, content 3 s later inside #app, `load` 3 s after
+           that. The detector cannot judge an empty body, so the theme stays until the content
+           arrives (not until `load`: the check watches the whole tree)
+
+The verdict before `load` can be wrong the other way, so there is a re-check after `load`:
+  flip     dark when the extension looks, light 2 s later, `load` held back 3 s -> themed again
+           at the end. The report prints how long the page was bright (the cost of not waiting
+           for `load` before the first verdict)
+
+Needs: a Firefox debug build (`node tasks/cli.js build --debug --firefox-mv2`, i.e.
+build/debug/firefox), the devDependency web-ext (`npm install`) and Firefox itself. Python
+standard library only. Nothing bright is shown anywhere: it is headless.
+"""
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import struct
+import threading
+import time
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
+
+# the page reports this long after `load`: the re-check runs 1 s after load, plus slack
+SETTLE_MS = 5000
+# how long the "slow" case's picture takes: `load` (and the verdict) cannot come sooner
+SLOW_IMAGE_S = 3
+
+SCRIPT = """
+const themeSheets = () => [...document.querySelectorAll('style')].filter((s) => s.classList.contains('darkreader')).length;
+const t0 = performance.now();
+let seenThemed = false;
+
+// the old detector's sampling (inject/detector.ts hasBuiltInDarkTheme before this change): the
+// first light sampled point says "light". Only meaningful once the theme's sheets are gone.
+const sampleGrid = () => {
+    const w = innerWidth, h = innerHeight;
+    const sx = Math.floor(w / Math.min(4, Math.ceil(w / 256)));
+    const sy = Math.floor(h / Math.min(4, Math.ceil(h / 256)));
+    const pts = [];
+    for (let y = Math.floor(sy / 2); y < h; y += sy) for (let x = Math.floor(sx / 2); x < w; x += sx) pts.push([x, y]);
+    return pts;
+};
+const rgba = (c) => { const m = c.match(/[\\d.]+/g).map(Number); return {r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1}; };
+const lightness = (c) => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+const oldDetectorSaysLight = () => {
+    const seen = new Set();
+    for (const [x, y] of sampleGrid()) {
+        const el = document.elementFromPoint(x, y);
+        if (!el || seen.has(el) || el.tagName === 'IMG') continue;
+        seen.add(el);
+        const s = getComputedStyle(el);
+        const bg = rgba(s.backgroundColor);
+        if (bg.a === 1) { if (lightness(bg) > 0.6) return true; }
+        else if (lightness(rgba(s.color)) < 0.4) return true;
+    }
+    return false;
+};
+
+// pastel event chips centred on the old detector's sample points
+const addChips = () => {
+    for (const [x, y] of sampleGrid().slice(0, 6)) {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.style.cssText = `left:${x - 45}px;top:${y - 14}px`;
+        chip.textContent = 'Event';
+        document.body.appendChild(chip);
+    }
+};
+
+const poll = setInterval(() => { if (themeSheets()) seenThemed = true; }, 100);
+addEventListener('load', () => setTimeout(() => {
+    clearInterval(poll);
+    // "warm": the first origin only wakes the extension up; the report comes from the second one
+    if (typeof WARM_UP !== 'undefined' && location.hostname === '127.0.0.1') {
+        location.replace(location.href.replace('127.0.0.1', 'localhost'));
+        return;
+    }
+    const finalThemed = themeSheets() > 0;
+    fetch('/report', {method: 'POST', body: JSON.stringify({
+        case: CASE, seenThemed, finalThemed,
+        oldDetectorSaysLight: finalThemed ? null : oldDetectorSaysLight(),
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        wasEnabledForHost: (() => { try { return sessionStorage.getItem('__darkreader__wasEnabledForHost'); } catch (e) { return null; } })(),
+        changes, residue: residue(), flipAt: window.flipAt ?? null,
+        viewport: [innerWidth, innerHeight],
+    })});
+}, %(settle)d));
+"""
+
+# Runs first in <head>: logs every DOM change from then on, so a page that is left alone can be
+# audited for what MyEyes! touched on the way (the theme goes on first and comes off when the
+# detector says "dark"). A change is the extension's when its name says so: the theme's
+# `darkreader` nodes and `data-darkreader*` attributes, `data-myeyes*` attributes, any inline
+# `style` change on the root. The page's own changes (chips, body class) are not counted.
+HEAD_SCRIPT = """
+const changes = [];
+const T0 = performance.now();
+const ownName = (n) => n.nodeType === 1 ? n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\\s+/).join('.') : '') : n.nodeName;
+const isOurs = (text) => /darkreader|myeyes/i.test(text);
+const record = (what, text, extra) => { if (isOurs(text) || extra) changes.push({t: Math.round(performance.now() - T0), what, text}); };
+new MutationObserver((records) => {
+    for (const r of records) {
+        if (r.type === 'attributes') {
+            const root = r.target === document.documentElement;
+            record('attr', `${ownName(r.target)}[${r.attributeName}]`, r.attributeName === 'style' && root);
+        } else {
+            r.addedNodes.forEach((n) => record('add', ownName(n)));
+            r.removedNodes.forEach((n) => record('remove', ownName(n)));
+        }
+    }
+}).observe(document, {subtree: true, childList: true, attributes: true});
+// what is on the page now that the extension put there (called when the page reports)
+const residue = () => {
+    const out = [];
+    const rootAttrs = [...document.documentElement.attributes].map((a) => a.name).filter((n) => isOurs(n) || n === 'style');
+    if (rootAttrs.length) out.push('html attrs: ' + rootAttrs.join(','));
+    document.querySelectorAll('[class*=darkreader],[class*=myeyes],[id*=darkreader],[id*=myeyes],[data-myeyes-image],[data-myeyes-reveal],meta[name=darkreader]').forEach((n) => out.push(ownName(n)));
+    document.querySelectorAll('[data-myeyes-image],[data-myeyes-reveal]').forEach((n) => out.push(ownName(n) + ' marked'));
+    if (document.adoptedStyleSheets && document.adoptedStyleSheets.length) out.push('adoptedStyleSheets: ' + document.adoptedStyleSheets.length);
+    return out;
+};
+"""
+
+BASE_CSS = """
+body{margin:0;padding:24px;font:16px sans-serif;min-height:100vh}
+.chip{position:absolute;width:90px;height:28px;border-radius:6px;background:#a8c7fa;color:#041e49;
+      font:13px/28px sans-serif;text-align:center}
+.cols{display:grid;grid-template-columns:repeat(7,1fr);gap:0;height:70vh;margin-top:24px}
+.cols div{border-left:1px solid #444;padding:6px}
+"""
+
+PAGES = {
+    "light": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>light</title>
+<style>%(css)s body{background:#fff;color:#222}</style>
+<body><h1>Plain white page</h1><p>Lots of white.</p><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'light'; %(script)s</script>""",
+    "header": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>header</title>
+<style>%(css)s body{background:#fafafa;color:#222;padding:0}
+header{background:#131314;color:#e3e3e3;padding:16px 24px}main{padding:24px}</style>
+<body><header>Dark header band</header><main><p>The rest of the page is white.</p><div class=cols><div>A</div><div>B</div><div>C</div><div>D</div><div>E</div><div>F</div><div>G</div></div></main>
+<script>const CASE = 'header'; %(script)s</script>""",
+    "chips": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>chips</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Natively dark, calendar-like</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'chips'; %(script)s addChips();</script>""",
+    "dark": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>dark</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3} img{display:block;margin:24px 0}</style>
+<body><h1>Natively dark, with a bright picture</h1><img src="/white.png" width=240 height=160 alt="">
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'dark'; %(script)s</script>""",
+    "warm": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>warm</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Natively dark, second origin in a warm browser</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'warm'; const WARM_UP = true; %(script)s addChips();</script>""",
+    # #app stays open across the split: the content arrives inside it, as a single-page app builds
+    # its page (a change deep in the body, not a new child of the root)
+    "stream": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>stream</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3;min-height:0;padding:0} img{display:block;margin:24px 0}</style>
+<body><div id=app>
+<!--SPLIT--><h1>Natively dark single-page app: empty shell first, content later, `load` last</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'stream'; %(script)s addChips();</script></div>""",
+    # dark when the extension looks, light 2 s later, `load` (held back by the picture) after that:
+    # the early dark verdict is wrong and only the re-check after `load` can bring the theme back
+    "flip": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>flip</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3} body.light{background:#fff;color:#222}</style>
+<body><h1>Dark splash, then a light app, `load` held back by a picture</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'flip'; %(script)s
+setTimeout(() => { window.flipAt = Math.round(performance.now() - T0); document.body.classList.add('light'); }, 2000);</script>""",
+    "slow": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>slow</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Natively dark, still loading a big picture</h1><img src="/slow.png" width=240 height=160 alt="">
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'slow'; %(script)s addChips();</script>""",
+    "late": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>late</title>
+<style>%(css)s body{background:#fff;color:#222} body.dark{background:#131314;color:#e3e3e3}</style>
+<body><h1>Loading shell, then dark</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'late'; %(script)s
+addEventListener('DOMContentLoaded', () => setTimeout(() => { document.body.classList.add('dark'); addChips(); }, 400));</script>""",
+}
+
+EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "flip": True}
+
+THEME_NODE = "style.darkreader.darkreader--user-agent"
+
+
+def page_for(case: str) -> str:
+    script = SCRIPT % {"settle": SETTLE_MS}
+    return PAGES[case] % {"css": BASE_CSS, "script": script, "head": HEAD_SCRIPT}
+
+
+def white_png(size: int = 64) -> bytes:
+    """A flat white square: what image triage would invert if it were running."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    rows = b"".join(b"\x00" + b"\xff\xff\xff" * size for _ in range(size))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> dict | None:
+    report: dict = {}
+    got = threading.Event()
+    page = page_for(case)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            del format, args  # silence the per-request log
+
+        def do_GET(self):
+            if "<!--SPLIT-->" in page and self.path == "/":
+                # HTTP/1.0, no Content-Length: the browser renders what it has and waits for the rest
+                first, rest = page.split("<!--SPLIT-->")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(first.encode())
+                self.wfile.flush()
+                time.sleep(SLOW_IMAGE_S)
+                self.wfile.write(rest.encode())
+                return
+            if self.path.startswith("/slow.png"):
+                time.sleep(SLOW_IMAGE_S)  # holds back `load`, as a big picture on a real page does
+            is_image = self.path.startswith(("/white.png", "/slow.png"))
+            body = white_png() if is_image else page.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png" if is_image else "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            report.update(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+            got.set()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+
+    cmd = [str(REPO / "node_modules/.bin/web-ext"), "run", "--source-dir", str(build_dir), "--start-url", url,
+           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery"]
+    if firefox:
+        cmd += ["--firefox", firefox]
+    log_path = Path(tempfile.mkdtemp(prefix="auto-live-check-")) / "web-ext.log"
+    with open(log_path, "w") as log:
+        # its own process group, so one signal takes down web-ext and the Firefox it started
+        proc = subprocess.Popen(cmd, cwd=REPO, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                env={**os.environ, "PATH": "/opt/homebrew/bin:" + os.environ.get("PATH", "")})
+        try:
+            ok = got.wait(timeout)
+        finally:
+            os.killpg(proc.pid, signal.SIGTERM)
+            time.sleep(1)
+            server.shutdown()
+    if not ok:
+        print(f"[{case}] no report within {timeout} s: see {log_path}", file=sys.stderr)
+        return None
+    return report
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--case", choices=sorted(PAGES), action="append", help="case to run (repeatable; default: all)")
+    ap.add_argument("--build-dir", type=Path, default=REPO / "build/debug/firefox")
+    ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None, help="Firefox binary (default: web-ext's own lookup)")
+    ap.add_argument("--timeout", type=int, default=90, help="seconds to wait for each report")
+    args = ap.parse_args()
+
+    if not (args.build_dir / "manifest.json").exists() or not (REPO / "node_modules/.bin/web-ext").exists():
+        print(f"need a debug build in {args.build_dir} and web-ext: npm install && node tasks/cli.js build --debug --firefox-mv2", file=sys.stderr)
+        return 2
+
+    failures = 0
+    for case in args.case or list(PAGES):
+        report = run_case(case, args.build_dir, args.firefox, args.timeout)
+        if report is None:
+            failures += 1
+            continue
+        want = EXPECT_THEMED[case]
+        # a page left alone must carry no trace of the extension once the verdict is in
+        leftover = [] if want else report.get("residue", [])
+        changes = report.pop("changes", [])
+        starts = [c["t"] for c in changes if c["what"] == "add" and c["text"] == THEME_NODE]
+        ends = [c["t"] for c in changes if c["what"] == "remove" and c["text"] == THEME_NODE]
+        flip_at = report.get("flipAt")
+        # flip: the theme must come off before the page turns light (an early dark verdict, or the
+        # case proves nothing) and be back at the end
+        flip_problem = ""
+        if flip_at is not None and not (ends and min(ends) < flip_at):
+            flip_problem = f"the early dark verdict did not come before the page turned light at {flip_at} ms"
+        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem else "WRONG"
+        failures += verdict == "WRONG"
+        print(f"[{case}] {verdict}: expected {'themed' if want else 'left alone'}; {json.dumps(report)}")
+        if leftover:
+            print(f"[{case}]   left on the page: {leftover}")
+        if flip_problem:
+            print(f"[{case}]   {flip_problem}")
+        if not want and starts and ends:
+            # the theme goes on before the verdict; how long it stayed is what a person would see
+            print(f"[{case}]   theme on the page for {max(ends) - min(starts)} ms (the page was left alone after that)")
+        if flip_at is not None and starts:
+            back = max(starts)
+            print(f"[{case}]   page bright from {flip_at} ms until the theme came back at {back} ms: {back - flip_at} ms"
+                  if back > flip_at else f"[{case}]   the theme never came back after the flip at {flip_at} ms")
+        if not want or flip_at is not None:
+            print(f"[{case}]   changes ({len(changes)}): " + "; ".join(f"{c['t']}ms {c['what']} {c['text']}" for c in changes))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

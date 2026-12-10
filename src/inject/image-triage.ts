@@ -1,4 +1,4 @@
-import {IMAGE_ATTR, imageStats, shouldDimWhilePending, triageCSS, triageImage} from '../utils/image-triage';
+import {IMAGE_ATTR, imageStats, isPhotoFormat, shouldDimWhilePending, triageCSS, triageImage} from '../utils/image-triage';
 import type {ImageTreatment} from '../utils/image-triage';
 
 import {bgFetch} from './dynamic-theme/network';
@@ -65,9 +65,17 @@ function dataURLToBlob(dataURL: string): Blob | null {
     return new Blob([bytes], {type});
 }
 
+interface Sample {
+    data: Uint8ClampedArray;
+    width: number;
+    /** MIME type when the bytes were fetched (else judged from the URL). */
+    mime: string;
+}
+
 /** A small RGBA sample of the image, or null when it can't be read (SVG, errors…). */
-async function samplePixels(url: string, img: HTMLImageElement): Promise<Uint8ClampedArray | null> {
+async function samplePixels(url: string, img: HTMLImageElement): Promise<Sample | null> {
     let source: CanvasImageSource | null = null;
+    let mime = '';
     const local = url.startsWith('data:') || url.startsWith('blob:') || new URL(url, location.href).origin === location.origin;
     if (local && img.complete && img.naturalWidth > 0) {
         source = img;
@@ -77,6 +85,7 @@ async function samplePixels(url: string, img: HTMLImageElement): Promise<Uint8Cl
         if (!blob || blob.type.includes('svg')) {
             return null; // SVG blobs can't become bitmaps; left alone for now
         }
+        mime = blob.type;
         source = await createImageBitmap(blob);
     }
     const w = (source as any).naturalWidth || (source as any).width;
@@ -91,8 +100,11 @@ async function samplePixels(url: string, img: HTMLImageElement): Promise<Uint8Cl
     canvas.width = cw;
     canvas.height = ch;
     const ctx = canvas.getContext('2d', {willReadFrequently: true})!;
+    // nearest-neighbour: smoothing would blur the edges of graphics into many colours, and
+    // the flatness stat (utils/image-triage) tells graphics from photos by exactly-equal pixels
+    ctx.imageSmoothingEnabled = false;
     ctx.drawImage(source, 0, 0, cw, ch);
-    return ctx.getImageData(0, 0, cw, ch).data;
+    return {data: ctx.getImageData(0, 0, cw, ch).data, width: cw, mime};
 }
 
 async function analyse(url: string) {
@@ -101,9 +113,11 @@ async function analyse(url: string) {
     let verdict: ImageTreatment = 'none';
     if (first) {
         try {
-            const data = await samplePixels(url, first);
-            if (data) {
-                verdict = triageImage(imageStats(data), renderedSize(first)).treatment;
+            const sample = await samplePixels(url, first);
+            if (sample) {
+                verdict = triageImage(imageStats(sample.data, sample.width), renderedSize(first), {
+                    photoFormat: isPhotoFormat(url, sample.mime),
+                }).treatment;
             }
         } catch (err) {
             logWarn(`Image triage skipped ${url.slice(0, 80)}: ${String(err)}`);

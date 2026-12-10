@@ -6,9 +6,10 @@ declare const __CHROMIUM_MV3__: boolean;
 
 /**
  * MyEyes! LESS compiler for AI Enhance's community styles. The vendored
- * browser build of less.js (src/vendor/less, ~160 KB) is loaded into the
- * background page only the first time a LESS style is needed, so it costs
- * nothing until then. Inline JavaScript in LESS stays off; remote imports go
+ * browser build of less.js (src/vendor/less, ~160 KB, minus its eval and
+ * innerHTML code: see the README there) is loaded into the background page
+ * only the first time a LESS style is needed, so it costs nothing until
+ * then. Inline JavaScript and @plugin stay off; remote imports go
  * through the allowlist plugin (utils/less-imports); every compile has a
  * deadline. Chrome MV3 (service worker, no late script loading) is not
  * supported yet: LESS styles are skipped there.

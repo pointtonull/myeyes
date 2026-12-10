@@ -36,6 +36,8 @@ import {createExtendedStaticStyleInjector, removeExtendedFallback, removeExtende
 
 declare const __TEST__: boolean;
 declare const __CHROMIUM_MV3__: boolean;
+declare const __FIREFOX_MV2__: boolean;
+declare const __THUNDERBIRD__: boolean;
 declare const __PLUS__: boolean;
 const INSTANCE_ID = generateUID();
 const styleManagers = new Map<StyleElement, StyleManager>();
@@ -752,7 +754,9 @@ function tryInvertChromePDF() {
         return;
     }
 
-    const root = chrome.dom.openOrClosedShadowRoot(document.body);
+    // Chrome's PDF viewer only: Firefox and Thunderbird have no chrome.dom, and
+    // the constants drop the call from their builds (web-ext lint flags it there).
+    const root = !__FIREFOX_MV2__ && !__THUNDERBIRD__ ? chrome.dom.openOrClosedShadowRoot(document.body) : null;
     if (
         !root || (
             !root.querySelector('link[href$="/pdf_embedder.css"]') &&

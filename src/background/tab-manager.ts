@@ -245,6 +245,37 @@ export default class TabManager {
                     break;
                 }
 
+                case MessageTypeCStoBG.DARK_THEME_NOT_DETECTED: {
+                    // MyEyes!: the page was judged dark before it finished loading and turned out
+                    // light. Undo DARK_THEME_DETECTED: every frame is no longer "already dark" and
+                    // gets its message again, built from the current settings (a site set to
+                    // Disabled in the meantime still gets a CLEAN_UP). The page's verdict is in, so
+                    // the detector is not run a third time.
+                    const tabId = sender.tab!.id!;
+                    const frames = TabManager.tabs[tabId];
+                    if (!frames) {
+                        break;
+                    }
+                    for (const entry of Object.entries(frames)) {
+                        const frameId = Number(entry[0]);
+                        const frame = entry[1];
+                        frame.darkThemeDetected = false;
+                        const {documentId, scriptId} = frame;
+                        const tabURL = sender.tab!.url || frame.url || '';
+                        if (documentId) {
+                            const message: MessageBGtoCS = {...TabManager.getTabMessage(tabURL, frame.url || tabURL, frameId === 0, false), scriptId};
+                            if (message.data?.detectDarkTheme) {
+                                message.data = {...message.data, detectDarkTheme: false};
+                            }
+                            TabManager.sendDocumentMessage(tabId, documentId, message, frameId);
+                        }
+                        if (frameId === 0 && tabURL) {
+                            IconManager.setIcon({tabId, state: TabManager.getToolbarIconState(tabURL, false)});
+                        }
+                    }
+                    break;
+                }
+
                 case MessageTypeCStoBG.FETCH: {
                     // Using custom response due to Chrome and Firefox incompatibility
                     // Sometimes fetch error behaves like synchronous and sends `undefined`
@@ -478,12 +509,16 @@ export default class TabManager {
     }
 
     static async registerMailDisplayScript(): Promise<void> {
-        await (chrome as any).messageDisplayScripts.register({
-            js: [
-                {file: '/inject/fallback.js'},
-                {file: '/inject/index.js'},
-            ],
-        });
+        // Thunderbird only: the guard drops the call from the other builds, so
+        // web-ext lint does not report this API as unsupported in Firefox.
+        if (__THUNDERBIRD__) {
+            await (chrome as any).messageDisplayScripts.register({
+                js: [
+                    {file: '/inject/fallback.js'},
+                    {file: '/inject/index.js'},
+                ],
+            });
+        }
     }
 
     // sendMessage will send a tab messages to all active tabs and their frames.

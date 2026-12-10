@@ -22,7 +22,7 @@
 
 - 🌙 Proactive dark mode for every website, using Dark Reader's dynamic engine, or **Filter+** (a simpler, filter-based engine) when you prefer it.
 - 🔄 Community per-site fixes, fetched and cached from upstream at runtime, with a bundled offline fallback, so popular sites keep looking right.
-- 🖼️ **Tames bright images** (on by default): diagrams and charts on white backgrounds are inverted so they sit dark like the page, bright photos are dimmed (never inverted: a negative photo is worse), and black logos on transparent backgrounds stay visible. Under Filter+ the engine's own image filter handles photos. There's no switch for it in the UI yet.
+- 🖼️ **Tames bright images** (on by default): only things that are surely not photos are inverted (logos, line art, charts and diagrams: flat colour, pixel for pixel), and black logos on transparent backgrounds stay visible. Every photo, product shots on white backgrounds included, is dimmed and never inverted (a negative photo is worse). A dimmed image shows unmodified while the pointer is over it or Tab has focused it. Under Filter+ the engine's own image filter handles photos. There's no switch for it in the UI yet.
 
 **One pane, per site**
 
@@ -53,6 +53,18 @@
 <p align="center">
   <img width="420" alt="Hacker News darkened by MyEyes!" src="brand/screenshots/hacker-news-dark.png">
 </p>
+
+## Always on (Firefox on Linux)
+
+If you can't be without MyEyes!, let a Firefox policy install it instead of you. It then lives in every profile (new ones too), survives Firefox upgrades, can't be disabled or removed by accident, runs in private windows, and still updates itself:
+
+```sh
+git clone https://github.com/pointtonull/myeyes && cd myeyes
+sudo python3 tools/firefox_policy.py install   # writes /etc/firefox/policies/policies.json (merges, keeps a .bak)
+python3 tools/firefox_policy.py verify         # starts a throwaway headless Firefox and checks it installs
+```
+
+Then restart Firefox and look for MyEyes! in `about:policies` and `about:addons`. If `verify` fails, your distribution's Firefox reads another policy file: pass `--policies-file <firefox dir>/distribution/policies.json` (the Flatpak build can't read `/etc` at all). `uninstall` takes the entry out again. Details in the script's docstring.
 
 ## Roadmap
 
