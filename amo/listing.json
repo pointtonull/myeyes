@@ -1,0 +1,32 @@
+{
+    "guid": "myeyes@pointtonull.github.io",
+    "slug": "myeyes-dark-mode",
+    "locale": "en-US",
+    "summary": "Accessibility-first dark mode for every website. Dark by default, with reusable named themes and keyboard controls.",
+    "categories": {
+        "firefox": ["appearance"]
+    },
+    "homepage": "https://www.pointtonull.dev/myeyes/",
+    "support_url": "https://github.com/pointtonull/myeyes/issues",
+    "license": "MIT",
+    "compatibility": ["firefox"],
+    "icon": "src/icons/me_128.png",
+    "screenshots": [
+        {
+            "file": "amo/screenshots/1-before-after.png",
+            "caption": "A bright page hurts. MyEyes! makes it dark before you see it."
+        },
+        {
+            "file": "amo/screenshots/2-dark-by-default.png",
+            "caption": "Hacker News darkened by MyEyes!, with the one-pane popup: Disabled, Auto or Enabled per site."
+        },
+        {
+            "file": "amo/screenshots/3-themes.png",
+            "caption": "Tweak a site, then save it as a named theme and pin it to any site."
+        },
+        {
+            "file": "amo/screenshots/4-on-screen-confirmation.png",
+            "caption": "Every keyboard shortcut answers with a small on-screen confirmation that stays dark."
+        }
+    ]
+}
