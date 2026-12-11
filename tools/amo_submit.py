@@ -19,7 +19,8 @@ never on the command line. `submit --validate-only` uploads the package to the l
 prints AMO's verdict without creating a version, so it burns no version number.
 
 What the listing is made of: `amo/listing.json` (fields), `amo/description.md`, `PRIVACY.md`
-(the privacy policy text), `amo/approval-notes.md` (for the reviewers, with the build steps) and
+(the privacy policy text), `amo/approval-notes.md` (for the reviewers, with the build steps; AMO takes
+3000 characters at most and `submit` checks that before it uploads) and
 `amo/screenshots/`. The source archive is `git archive --format=zip --prefix=myeyes-<version>/
 -o SOURCE.zip v<version>`; the package is `web-ext build` of `build/release/firefox`.
 """
@@ -34,6 +35,7 @@ from pathlib import Path
 
 BASE = "https://addons.mozilla.org/api/v5/"
 ROOT = Path(__file__).resolve().parent.parent
+APPROVAL_NOTES_LIMIT = 3000  # characters, not bytes: AMO refuses longer notes for the reviewers
 
 
 def translated(text, locale, existing=None):
@@ -83,6 +85,15 @@ def addon_payload(listing, description, existing):
     if listing.get("slug"):
         body["slug"] = listing["slug"]
     return body
+
+
+def checked_approval_notes(text):
+    """The reviewer notes as `version_payload` sends them; exits when AMO would refuse them as too long."""
+    notes = text.strip()
+    if len(notes) > APPROVAL_NOTES_LIMIT:
+        sys.exit(f"amo/approval-notes.md has {len(notes)} characters and AMO takes {APPROVAL_NOTES_LIMIT}: "
+                 f"trim {len(notes) - APPROVAL_NOTES_LIMIT} before the upload")
+    return notes
 
 
 def version_payload(listing, upload_uuid, approval_notes, release_notes):
@@ -169,6 +180,7 @@ def cmd_listing(amo, listing, dry_run):
 
 def cmd_submit(amo, listing, args):
     guid = listing["guid"]
+    notes = checked_approval_notes((ROOT / "amo" / "approval-notes.md").read_text())  # before any upload
     with open(args.package, "rb") as package:
         upload = amo.call("POST", "addons/upload/", data={"channel": "listed"}, files={"upload": package})
     print("uploaded", upload["uuid"])
@@ -182,7 +194,6 @@ def cmd_submit(amo, listing, args):
     print("valid; version", upload.get("version"))
     if args.validate_only:
         return
-    notes = (ROOT / "amo" / "approval-notes.md").read_text()
     version = amo.call("POST", f"addons/addon/{guid}/versions/",
                        json=version_payload(listing, upload["uuid"], notes, args.release_notes))
     with open(args.source, "rb") as source:

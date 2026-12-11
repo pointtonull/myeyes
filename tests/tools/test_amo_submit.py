@@ -69,6 +69,25 @@ class ListingFiles(unittest.TestCase):
     def test_summary_fits_amo_limit(self):
         self.assertLessEqual(len(LISTING["summary"]), 250)
 
+    def test_approval_notes_fit_amo_limit(self):
+        with open(os.path.join(amo.ROOT, "amo", "approval-notes.md"), encoding="utf-8") as handle:
+            notes = amo.checked_approval_notes(handle.read())  # exits when over the limit
+        self.assertLessEqual(len(notes), 3000)
+
+
+class ApprovalNotesLimit(unittest.TestCase):
+    def test_exactly_the_limit_passes_and_is_stripped(self):
+        self.assertEqual(amo.checked_approval_notes("\n" + "a" * 3000 + "\n"), "a" * 3000)
+
+    def test_one_character_over_exits_with_the_count_before_any_upload(self):
+        with self.assertRaises(SystemExit) as raised:
+            amo.checked_approval_notes("a" * 3001)
+        self.assertIn("3001 characters", str(raised.exception))
+        self.assertIn("trim 1", str(raised.exception))
+
+    def test_characters_count_not_bytes(self):
+        self.assertEqual(len(amo.checked_approval_notes("é" * 3000)), 3000)  # 6000 bytes in UTF-8
+
 
 if __name__ == "__main__":
     unittest.main()
