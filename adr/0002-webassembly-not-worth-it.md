@@ -111,6 +111,26 @@ a task of its own, not part of this decision.
 - The probe cost matters in practice (22-28 ms a pass, up to four passes a page): fewer
   `elementsFromPoint` calls is the lever, at the price of ADR 0001's accuracy; WebAssembly is not.
 
+## Update (2026-12-11, after the rewrite)
+
+- The rewrite is in `src/utils/image-triage.ts` (`imageStats`: a typed-array histogram, no
+  per-pixel allocation) and returns exactly the old statistics: the unit tests compare it with
+  the old implementation, kept verbatim in `tests/unit/utils/image-triage.tests.ts`, on random
+  and structured buffers of 13 shapes. The 2.5-8× above stands; it was measured on the harness
+  copy (`imageStatsFast`), which is the same loop.
+- The real module over a corpus of 100 real images (Firefox 162, throwaway profile, microsecond
+  timers, warm mean of 29 calls): a 64 px sample takes a median of 69-72 µs in `imageStats`
+  against 140 µs for `drawImage` + `getImageData`, so the arithmetic is about half of the
+  per-image time now, not 75-94%. Those are warm calls, not the cold single calls of the table
+  above: the two sets do not compare number by number.
+- The exact-colour gate (ADR 0003) adds one sort of the sample's exact colours: median 147-152 µs
+  at 64 px instead of 69-72, about +80 µs per image, 24 ms at the 300-image cap. Fine.
+- **A larger sample is not the fix it looked like, and not a cost to plan for.** The TODO idea
+  of sampling more than 64 px (consequence above) was measured and does not do what it was for
+  (a larger sample does not make antialiased lettering flat enough, and makes lossless product
+  shots look flatter): see ADR 0003. At 128 px `imageStats` costs a median of 279-297 µs (532-575
+  µs with the sort), against 220-260 µs for the draw; `SAMPLE_SIDE` stays 64.
+
 ## Evidence
 
 - `tools/bench_triage/` (run: `node make_bench.js <repo> <dir>`, `python3 server.py <port>`,

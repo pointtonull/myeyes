@@ -79,6 +79,10 @@ const darkCutout = sample((x, y) => {
     const v = clamp(Math.round(8 + 60 * (1 - r2)) + noise(3));
     return [v, v, v + 3, 255];
 });
+// a lossless product shot on pure white: a square of lighting shades (256 exact colours, all in one 4-bit
+// bucket, flat in 2 px steps) on a flat white. The palette and flatness tests call it a graphic; it is not
+const losslessProductOnWhite = sample((x, y) =>
+    x >= 16 && x < 48 && y >= 16 && y < 48 ? [192 + ((x - 16) >> 1), 64 + ((y - 16) >> 1), 60, 255] : [255, 255, 255, 255]);
 const darkPhoto = sample(() => [Math.floor(rand() * 60), Math.floor(rand() * 60), Math.floor(rand() * 60), 255]);
 const empty = sample(() => [0, 0, 0, 0]);
 // a lockup on transparency: a red mark beside dark lettering (about half of the opaque pixels), like Gmail's header logo
@@ -140,11 +144,37 @@ describe('image stats', () => {
         expect(stats(blackLogo).flatness).toBe(1);
         expect(stats(empty).flatness).toBe(0);
     });
+
+    it('exactTop64: the share of opaque pixels in the 64 most common exact colours', () => {
+        // 100 colours, 10 pixels each: the top 64 hold 640 of 1000. Colours 1 apart share a 4-bit bucket
+        // (palette stats merge them) but are told apart here
+        const colours = new Uint8ClampedArray(1000 * 4);
+        for (let i = 0; i < 1000; i++) {
+            colours.set([Math.floor(i / 10), 0, 0, 255], i * 4);
+        }
+        expect(imageStats(colours, 40).exactTop64).toBe(0.64);
+        expect(imageStats(colours, 40).paletteTop8).toBeGreaterThan(0.99);
+        // transparent pixels are not part of the share
+        const withHoles = new Uint8ClampedArray(2000 * 4);
+        withHoles.set(colours);
+        expect(imageStats(withHoles, 40).exactTop64).toBe(0.64);
+        expect(stats(empty).exactTop64).toBe(0);
+    });
+
+    it('exactTop64 is 1 for a chart on white and low for a shaded product on white, however flat', () => {
+        expect(stats(diagram).exactTop64).toBe(1);
+        expect(stats(antialiasedDiagram).exactTop64).toBe(1);
+        expect(stats(photo).exactTop64).toBeLessThan(0.1);
+        expect(stats(productOnWhite).exactTop64).toBeLessThan(0.86);
+        // white (3072 pixels) is one of the 64 colours, and 63 of the 256 shades, 4 pixels each, fill the rest
+        expect(stats(losslessProductOnWhite).exactTop64).toBe((3072 + 63 * 4) / 4096);
+    });
 });
 
 /**
  * The implementation imageStats had before its per-pixel Map update and array literal were
- * dropped (adr/0002), verbatim: the rewrite must return exactly what this returns.
+ * dropped (adr/0002), verbatim, plus exactTop64 computed the plain way (a Map of exact
+ * colours): the rewrite must return exactly what this returns.
  */
 function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number): ImageStats {
     const srgbToLinear = new Float32Array(256);
@@ -156,6 +186,7 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
     const rowBytes = width * 4;
     let pairs = 0, same = 0, opaque = 0, transparent = 0, sumY = 0, nearWhite = 0, dark = 0;
     const buckets = new Map<number, number>();
+    const exact = new Map<number, number>();
     for (let p = 0; p < data.length; p += 4) {
         const a = data[p + 3];
         if (a < 26) {
@@ -175,6 +206,8 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
         }
         const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
         buckets.set(key, (buckets.get(key) || 0) + 1);
+        const colour = r * 65536 + g * 256 + b;
+        exact.set(colour, (exact.get(colour) || 0) + 1);
         const hasRight = width > 0 && (p / 4 + 1) % width !== 0;
         for (const q of [hasRight ? p + 4 : -1, width > 0 ? p + rowBytes : -1]) {
             if (q < 0 || q >= data.length || data[q + 3] < 128) {
@@ -187,6 +220,7 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
         }
     }
     const top8 = [...buckets.values()].sort((x, y) => y - x).slice(0, 8).reduce((s, n) => s + n, 0);
+    const top64 = [...exact.values()].sort((x, y) => y - x).slice(0, 64).reduce((s, n) => s + n, 0);
     return {
         opaque: total ? opaque / total : 0,
         transparent: total ? transparent / total : 0,
@@ -195,6 +229,7 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
         dark: opaque ? dark / opaque : 0,
         paletteTop8: opaque ? top8 / opaque : 0,
         flatness: pairs ? same / pairs : 0,
+        exactTop64: opaque ? top64 / opaque : 0,
     };
 }
 
@@ -249,7 +284,7 @@ describe('imageStats rewrite returns the stats of the original implementation', 
     it('a plain Uint8Array, and the fixtures above', () => {
         const data = new Uint8Array(buffer(64 * 64, 'alpha-edges'));
         expect(imageStats(data, 64)).toEqual(referenceImageStats(data, 64));
-        for (const fixture of [diagram, antialiasedDiagram, photo, brightPhoto, productOnWhite, whiteOnWhite, yellowBanner, blackLogo, darkCutout, darkPhoto, empty, lockup, badge]) {
+        for (const fixture of [diagram, antialiasedDiagram, photo, brightPhoto, productOnWhite, whiteOnWhite, losslessProductOnWhite, yellowBanner, blackLogo, darkCutout, darkPhoto, empty, lockup, badge]) {
             expect(stats(fixture)).toEqual(referenceImageStats(fixture, N));
         }
     });
@@ -283,6 +318,20 @@ describe('triage', () => {
     it('never inverts a photo: a product shot on a white background is dimmed hard', () => {
         expect(triageImage(stats(productOnWhite), BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
         expect(triageImage(stats(whiteOnWhite), BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
+    });
+
+    it('never inverts a lossless product shot on pure white: flat in a palette count and pixel by pixel, but shaded', () => {
+        const s = stats(losslessProductOnWhite);
+        expect(s.nearWhite).toBeGreaterThan(0.45);
+        expect(isFlatGraphic(s)).toBe(true); // the palette and flatness tests alone would invert it
+        expect(triageImage(s, BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
+    });
+
+    it('the exact-colour gate is the cause, and a caller with full-resolution stats can lift it', () => {
+        const s = stats(losslessProductOnWhite);
+        expect(triageImage({...s, exactTop64: 0.86}, BIG)).toEqual({treatment: 'invert', reason: 'diagram'});
+        expect(triageImage({...s, exactTop64: 0.8599}, BIG).treatment).toBe('glare');
+        expect(triageImage(s, BIG, {minExactTop64: 0})).toEqual({treatment: 'invert', reason: 'diagram'});
     });
 
     it('never inverts a JPEG, however flat it looks', () => {
@@ -321,6 +370,16 @@ describe('triage', () => {
         expect(triageImage(s, BIG)).toEqual({treatment: 'invert', reason: 'dark-on-transparent'}); // flat, so even large
     });
 
+    it('a shaded cut-out is told from line art by its flatness alone, wherever the cut is', () => {
+        const art = stats(blackLogo);
+        expect(triageImage({...art, flatness: 0.35}, BIG)).toEqual({treatment: 'invert', reason: 'dark-on-transparent'});
+        expect(triageImage({...art, flatness: 0.3499}, BIG)).toEqual({treatment: 'none', reason: 'ok'});
+        // the palette does not matter (a shaded dark cut-out and antialiased lettering share the 4-bit buckets)
+        expect(triageImage({...art, flatness: 0.4, paletteTop8: 0.5}, BIG).treatment).toBe('invert');
+        // icon-sized, anything dark on transparency is inverted, flat or not
+        expect(triageImage({...art, flatness: 0.1}, ICON).treatment).toBe('invert');
+    });
+
     it('does not invert what has white in it on transparency: that would hide the white', () => {
         const s = stats(badge);
         expect(s.nearWhite).toBeGreaterThan(0.05);
@@ -342,29 +401,41 @@ describe('triage', () => {
 });
 
 /**
- * Stats measured on real images (sampled 64 px, nearest neighbour, as inject/image-triage
- * does), so the thresholds are held to reality and not only to the synthetic samples above.
+ * Stats measured on real images (a 101-image corpus of products, photos, charts, logos and
+ * dark cut-outs; sampled 64 px, nearest neighbour, in Firefox, as inject/image-triage does),
+ * so the thresholds are held to reality and not only to the synthetic samples above.
+ * Only the numbers are kept here, never the images (adr/0003 has the method).
  */
 describe('triage of real images', () => {
-    const real = (opaque: number, transparent: number, meanY: number, nearWhite: number, dark: number, paletteTop8: number, flatness: number): ImageStats =>
-        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness});
+    const real = (opaque: number, transparent: number, meanY: number, nearWhite: number, dark: number, paletteTop8: number, flatness: number, exactTop64: number): ImageStats =>
+        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness, exactTop64});
 
     const cases: Array<[string, ImageStats, boolean, string]> = [
         // [name, stats, stored as JPEG, expected treatment]
-        ['Amazon white mugs on white (JPEG): looks flat in a palette count, is not', real(1, 0, 0.87, 0.65, 0, 1.0, 0.37), true, 'glare'],
-        ['Amazon product shot on white (JPEG)', real(1, 0, 0.71, 0.61, 0.17, 0.8, 0.37), true, 'glare'],
-        ['Amazon product shot on white (JPEG), mostly flat palette', real(1, 0, 0.86, 0.81, 0.04, 0.88, 0.44), true, 'glare'],
-        ['eBay sneaker, half white (WebP)', real(1, 0, 0.41, 0.4, 0.58, 0.99, 0.4), false, 'glare'],
-        ['eBay product, bright (WebP)', real(1, 0, 0.75, 0.42, 0, 0.92, 0.34), false, 'glare'],
-        ['eBay product, mid-bright (WebP)', real(1, 0, 0.58, 0.35, 0.09, 0.46, 0.23), false, 'glare'],
-        ['cat photo', real(1, 0, 0.4, 0.04, 0.2, 0.36, 0.03), true, 'none'],
-        ['GitHub mark: black logo on transparency', real(0.43, 0.56, 0.01, 0, 1, 1, 0.99), false, 'invert'],
-        ['Nike swoosh: black logo on transparency', real(0.26, 0.74, 0, 0, 1, 1, 1), false, 'invert'],
-        ['bar chart on white', real(1, 0, 0.8, 0.73, 0, 0.96, 0.88), false, 'invert'],
-        ['document screenshot', real(1, 0, 0.93, 0.91, 0.02, 0.98, 0.69), false, 'invert'],
-        ['table on white', real(1, 0, 0.92, 0.9, 0.02, 0.98, 0.73), false, 'invert'],
-        ['logo on white', real(1, 0, 0.88, 0.87, 0.11, 0.98, 0.91), false, 'invert'],
-        ['shaded dark product cut-out on transparency', real(0.49, 0.5, 0.03, 0, 1, 0.88, 0.05), false, 'none'],
+        ['Amazon white mugs on white (JPEG): looks flat in a palette count, is not', real(1, 0, 0.86, 0.64, 0, 1.0, 0.36, 1.0), true, 'glare'],
+        ['Amazon product shot on white (JPEG)', real(1, 0, 0.71, 0.6, 0.17, 0.8, 0.36, 0.69), true, 'glare'],
+        ['Amazon product shot on white (JPEG), mostly flat palette', real(1, 0, 0.83, 0.74, 0.03, 0.88, 0.42, 0.82), true, 'glare'],
+        ['eBay sneaker, half white (WebP)', real(1, 0, 0.41, 0.4, 0.59, 0.98, 0.4, 0.92), false, 'glare'],
+        ['eBay product, bright (WebP)', real(1, 0, 0.76, 0.43, 0, 0.93, 0.33, 0.63), false, 'glare'],
+        ['eBay product, mid-bright (WebP)', real(1, 0, 0.58, 0.34, 0.09, 0.47, 0.23, 0.31), false, 'glare'],
+        ['cat photo', real(1, 0, 0.4, 0.04, 0.2, 0.36, 0.02, 0.11), true, 'none'],
+        // a lossless product shot on pure white is not a JPEG, and a palette count and its flatness read it as a graphic
+        ['bottles on pure white (lossless): flat enough to pass the palette tests, held by its shades', real(1, 0, 0.83, 0.77, 0.09, 0.85, 0.69, 0.81), false, 'glare'],
+        ['white mugs on pure white (lossless)', real(1, 0, 0.87, 0.64, 0, 1.0, 0.46, 1.0), false, 'glare'],
+        ['GitHub mark: black logo on transparency', real(0.43, 0.56, 0.01, 0, 1, 1, 0.95, 1.0), false, 'invert'],
+        ['Nike swoosh: black logo on transparency', real(0.26, 0.73, 0, 0, 1, 1, 1, 1.0), false, 'invert'],
+        ['wordmark on transparency, antialiased (Plug.dj)', real(0.24, 0.7, 0.11, 0, 0.91, 1.0, 0.63, 1.0), false, 'invert'],
+        ['wordmark on transparency, thin (flattest of the corpus that is least flat)', real(0.11, 0.86, 0, 0, 1, 1, 0.6, 1.0), false, 'invert'],
+        ['line chart on white (StatCounter)', real(1, 0, 0.94, 0.88, 0, 0.91, 0.75, 0.9), false, 'invert'],
+        ['stacked bar chart on white (Wikimedia statistics)', real(1, 0, 0.81, 0.75, 0.11, 0.91, 0.7, 0.92), false, 'invert'],
+        ['document screenshot (RFC)', real(1, 0, 0.96, 0.94, 0.02, 0.98, 0.85, 0.97), false, 'invert'],
+        ['math formula on white', real(1, 0, 0.96, 0.91, 0, 0.99, 0.85, 0.98), false, 'invert'],
+        ['logo on white (Simon & Schuster)', real(1, 0, 0.87, 0.83, 0.1, 0.95, 0.69, 0.94), false, 'invert'],
+        // the price of the exact-colour gate: a busy table (0.82) is dimmed, not inverted
+        ['Wikipedia table on white: dimmed, not inverted', real(1, 0, 0.85, 0.81, 0.07, 0.87, 0.63, 0.82), false, 'glare'],
+        ['shaded dark phone cut-out (BlackBerry)', real(0.63, 0.36, 0.04, 0, 0.93, 0.91, 0.22, 0.6), false, 'none'],
+        ['shaded dark laptop cut-out (MacBook)', real(0.65, 0.33, 0.29, 0.03, 0.52, 0.78, 0.21, 0.71), false, 'none'],
+        ['dark earbuds cut-out, the flattest of its kind (0.13 here; 0.28 at other sample sizes)', real(0.36, 0.64, 0.02, 0, 0.98, 0.99, 0.13, 0.91), false, 'none'],
     ];
 
     it.each(cases)('%s', (_name, s, photoFormat, treatment) => {
@@ -372,16 +443,19 @@ describe('triage of real images', () => {
     });
 
     // ssl.gstatic.com/ui/v1/icons/mail/rfr/logo_gmail_lockup_default_2x_r7.png (a PNG <img>, not an SVG nor a
-    // CSS background): #1f1f1f lettering beside a coloured M, 82% transparent. Not flat in a 64 px sample
-    // (antialiased strokes), so it is inverted for being icon-sized only, and a large rendering is not.
-    const gmailLogo = real(0.17, 0.82, 0.18, 0, 0.45, 0.78, 0.56);
+    // CSS background): #1f1f1f lettering beside a coloured M, 82% transparent. Antialiased strokes make it
+    // less flat in a 64 px sample (0.41-0.46 at sample sides 48-80) than a vector logo (0.6-1.0), but far
+    // flatter than any dark cut-out measured (0.28 at most), so it is inverted at every size.
+    const gmailLogo = real(0.16, 0.82, 0.19, 0, 0.4, 0.77, 0.46, 0.97);
 
     it('Gmail header logo: dark lettering beside a coloured mark on transparency', () => {
+        expect(isFlatGraphic(gmailLogo)).toBe(false); // so it is not the flat-graphic test that inverts it
         expect(triageImage(gmailLogo, GMAIL_LOGO)).toEqual({treatment: 'invert', reason: 'dark-on-transparent'});
+        expect(triageImage(gmailLogo, ICON)).toEqual({treatment: 'invert', reason: 'dark-on-transparent'});
     });
 
-    it('a large lockup that is not flat is left alone, like a dark product cut-out', () => {
-        expect(triageImage(gmailLogo, BIG)).toEqual({treatment: 'none', reason: 'ok'});
+    it('a large rendering of the Gmail logo is inverted too, unlike a dark product cut-out', () => {
+        expect(triageImage(gmailLogo, BIG)).toEqual({treatment: 'invert', reason: 'dark-on-transparent'});
     });
 });
 
