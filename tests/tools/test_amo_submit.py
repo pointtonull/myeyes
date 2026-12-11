@@ -36,9 +36,9 @@ class ForAmo(unittest.TestCase):
 class Payloads(unittest.TestCase):
     def test_addon_payload_carries_the_listing_fields(self):
         body = amo.addon_payload(LISTING, "Some **text**\n", {"summary": {"de": "alt"}})
-        # "myeyes" belongs to another author on AMO: no slug is sent unless one is named
-        self.assertNotIn("slug", body)
-        self.assertEqual(amo.addon_payload(dict(LISTING, slug="x"), "d", {})["slug"], "x")
+        self.assertEqual(body["slug"], "myeyes-dark-mode")  # "myeyes" belongs to another author on AMO
+        without_slug = {k: v for k, v in LISTING.items() if k != "slug"}
+        self.assertNotIn("slug", amo.addon_payload(without_slug, "d", {}))
         self.assertEqual(body["summary"], {"de": None, "en-US": LISTING["summary"]})
         self.assertEqual(body["description"], {"en-US": "Some **text**"})
         self.assertEqual(body["categories"], {"firefox": ["appearance"]})

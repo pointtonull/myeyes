@@ -1,5 +1,6 @@
 {
     "guid": "myeyes@pointtonull.github.io",
+    "slug": "myeyes-dark-mode",
     "locale": "en-US",
     "summary": "Accessibility-first dark mode for every website. Dark by default, with reusable named themes and keyboard controls.",
     "categories": {
