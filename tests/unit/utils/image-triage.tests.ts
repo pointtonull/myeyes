@@ -1,15 +1,22 @@
 import {
+    DIM_BRIGHTNESS,
+    GLARE_BRIGHTNESS,
     IMAGE_ATTR,
+    INLINE_OVERLAY_ATTR,
+    INLINE_OVERLAY_SELECTOR,
     OVERLAY_SHADOW,
+    PENDING_BRIGHTNESS,
     REVEAL_ATTR,
     elementSelector,
     imageStats,
     isFlatBackgroundGraphic,
     isFlatGraphic,
     isPhotoFormat,
+    isSVG,
     overlayCSS,
     revealSelector,
     shouldDimWhilePending,
+    sizeSVG,
     triageCSS,
     triageImage,
 } from '../../../src/utils/image-triage';
@@ -545,20 +552,76 @@ describe('large light background images: overlay + reveal', () => {
         expect(overlayCSS([])).toBe('');
     });
 
-    it('dimmed images (both strengths) are revealed, inverted diagrams are not', () => {
+    it('dimmed images (both strengths) and pending ones are revealed, inverted diagrams are not', () => {
         const css = triageCSS('dynamic');
-        expect(css).toContain(`img[${IMAGE_ATTR}="dim"][${REVEAL_ATTR}], img[${IMAGE_ATTR}="glare"][${REVEAL_ATTR}] { filter: none !important; }`);
+        expect(css).toContain(
+            `img[${IMAGE_ATTR}="dim"][${REVEAL_ATTR}], img[${IMAGE_ATTR}="glare"][${REVEAL_ATTR}], img[${IMAGE_ATTR}="pending"][${REVEAL_ATTR}] { filter: none !important; }`,
+        );
         expect(css).not.toContain(`img[${IMAGE_ATTR}="invert"][${REVEAL_ATTR}]`);
+    });
+
+    it('an inline-style background photo is marked with an attribute, which overlayCSS styles like a selector', () => {
+        expect(INLINE_OVERLAY_SELECTOR).toBe(`[${INLINE_OVERLAY_ATTR}]`);
+        const css = overlayCSS([INLINE_OVERLAY_SELECTOR]);
+        expect(css).toContain(`${INLINE_OVERLAY_SELECTOR} {`);
+        expect(css).toContain(`[${INLINE_OVERLAY_ATTR}][${REVEAL_ATTR}] {`);
+    });
+});
+
+describe('dim strengths', () => {
+    it('glare is darker than dim, pending is as dark as the darkest verdict, the overlay matches glare', () => {
+        expect(GLARE_BRIGHTNESS).toBeLessThan(DIM_BRIGHTNESS);
+        expect(PENDING_BRIGHTNESS).toBe(GLARE_BRIGHTNESS);
+        // an overlay of alpha a leaves (1 - a) of the colour, as brightness(1 - a) would
+        const alpha = Number(/rgba\(0, 0, 0, ([0-9.]+)\)/.exec(OVERLAY_SHADOW)![1]);
+        expect(Math.round((1 - alpha) * 100)).toBe(GLARE_BRIGHTNESS);
+    });
+});
+
+describe('SVG images', () => {
+    it('knows an SVG by MIME type, data: header or file extension', () => {
+        expect(isSVG('https://cdn.example/a', 'image/svg+xml')).toBe(true);
+        expect(isSVG('https://cdn.example/a.svg', 'image/png')).toBe(false);
+        expect(isSVG('data:image/svg+xml;base64,PHN2Zz4=')).toBe(true);
+        expect(isSVG('data:image/png;base64,iVBOR')).toBe(false);
+        expect(isSVG('https://cdn.example/logo.SVG?v=2')).toBe(true);
+        expect(isSVG('https://cdn.example/logo.svgz')).toBe(true);
+        expect(isSVG('https://cdn.example/logo.png?format=svg')).toBe(false);
+        expect(isSVG('')).toBe(false);
+    });
+
+    it('keeps an SVG that already has a size', () => {
+        const text = '<svg xmlns="http://www.w3.org/2000/svg" width="120px" height=\'40\' viewBox="0 0 12 4"><path/></svg>';
+        expect(sizeSVG(text)).toEqual({text, width: 120, height: 40});
+    });
+
+    it('gives a viewBox-only SVG the size of its viewBox', () => {
+        const sized = sizeSVG('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"><path d="M0 0"/></svg>')!;
+        expect([sized.width, sized.height]).toEqual([24, 12]);
+        expect(sized.text).toBe('<svg width="24" height="12" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"><path d="M0 0"/></svg>');
+    });
+
+    it('replaces a size that is not in pixels (100%) with the viewBox\'s, comma-separated viewBoxes included', () => {
+        const sized = sizeSVG('<svg width="100%" height="100%" viewBox="0,0,50,20"></svg>')!;
+        expect([sized.width, sized.height]).toEqual([50, 20]);
+        expect(sized.text).toBe('<svg width="50" height="20" viewBox="0,0,50,20"></svg>');
+    });
+
+    it('gives up on an SVG with no size and no usable viewBox, or on text that is no SVG', () => {
+        expect(sizeSVG('<svg xmlns="http://www.w3.org/2000/svg"><path/></svg>')).toBeNull();
+        expect(sizeSVG('<svg viewBox="0 0 0 0"></svg>')).toBeNull();
+        expect(sizeSVG('<svg viewBox="0 0 10"></svg>')).toBeNull();
+        expect(sizeSVG('<html></html>')).toBeNull();
     });
 });
 
 describe('stylesheets per engine', () => {
-    it('dynamic: filters on the image itself, glare dimmed harder than dim, motion only when allowed', () => {
+    it('dynamic: filters on the image itself, glare dimmed harder than dim, pending as dark as glare, motion only when allowed', () => {
         const css = triageCSS('dynamic');
         expect(css).toContain(`img[${IMAGE_ATTR}="invert"] { filter: invert(90%) hue-rotate(180deg) !important; }`);
-        expect(css).toContain(`img[${IMAGE_ATTR}="dim"] { filter: brightness(75%) !important; }`);
-        expect(css).toContain(`img[${IMAGE_ATTR}="glare"] { filter: brightness(60%) !important; }`);
-        expect(css).toContain(`img[${IMAGE_ATTR}="pending"]`);
+        expect(css).toContain(`img[${IMAGE_ATTR}="dim"] { filter: brightness(60%) !important; }`);
+        expect(css).toContain(`img[${IMAGE_ATTR}="glare"] { filter: brightness(40%) !important; }`);
+        expect(css).toContain(`img[${IMAGE_ATTR}="pending"] { filter: brightness(40%) !important; }`);
         expect(css).toContain('prefers-reduced-motion: no-preference');
     });
 

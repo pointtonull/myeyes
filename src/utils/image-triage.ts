@@ -202,6 +202,62 @@ export function isFlatGraphic(stats: ImageStats): boolean {
 const JPEG_MIME = /^image\/(?:p?jpeg|jpg)\b/i;
 const JPEG_EXTENSION = /\.(?:jpe?g|jfif)$/i;
 
+const SVG_MIME = /^image\/svg\+xml\b/i;
+const SVG_EXTENSION = /\.svgz?$/i;
+
+/** Whether an image is an SVG: by MIME type when known, else by a data: header or the URL's file extension. */
+export function isSVG(url: string, mime = ''): boolean {
+    if (mime) {
+        return SVG_MIME.test(mime);
+    }
+    if (url.startsWith('data:')) {
+        return SVG_MIME.test(url.slice(5, 40));
+    }
+    try {
+        return SVG_EXTENSION.test(new URL(url, 'https://x.invalid/').pathname);
+    } catch {
+        return false;
+    }
+}
+
+export interface SizedSVG {
+    /** The SVG source, with explicit width and height on its root element. */
+    text: string;
+    width: number;
+    height: number;
+}
+
+const SVG_ROOT = /<svg\b[^>]*>/i;
+const SVG_LENGTH = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(["'])\\s*([0-9.]+)(?:px)?\\s*\\1`, 'i');
+
+/**
+ * An SVG that carries only a viewBox has no size of its own: Firefox can't draw it to a canvas
+ * and a cross-origin one can't be measured. Give its root element the width and height of the
+ * viewBox (what dynamic-theme/image.ts does for the images it analyses). Null when it has
+ * neither a pixel size nor a viewBox, or the text is no SVG.
+ */
+export function sizeSVG(svgText: string): SizedSVG | null {
+    const root = SVG_ROOT.exec(svgText)?.[0];
+    if (!root) {
+        return null;
+    }
+    const width = parseFloat(SVG_LENGTH('width').exec(root)?.[2] ?? '');
+    const height = parseFloat(SVG_LENGTH('height').exec(root)?.[2] ?? '');
+    if (width > 0 && height > 0) {
+        return {text: svgText, width, height};
+    }
+    const box = /\sviewBox\s*=\s*(["'])([^"']*)\1/i.exec(root)?.[2].trim().split(/[\s,]+/).map(parseFloat);
+    if (!box || box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) {
+        return null;
+    }
+    // whatever size the root has (100%, 5em...) goes: two width attributes would be invalid XML
+    const sized = root
+        .replace(/\swidth\s*=\s*(["'])[^"']*\1/i, '')
+        .replace(/\sheight\s*=\s*(["'])[^"']*\1/i, '')
+        .replace(/<svg\b/i, `<svg width="${box[2]}" height="${box[3]}"`);
+    return {text: svgText.replace(root, () => sized), width: box[2], height: box[3]};
+}
+
 /**
  * Whether an image is stored as JPEG, a format for photographs: charts and logos are not
  * JPEGs, product shots mostly are. Judged from the MIME type when known, else from a

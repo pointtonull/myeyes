@@ -6,8 +6,8 @@ import {mediaFilterSelectors} from './dynamic-theme/selectors';
  * MyEyes! reveal: images MyEyes darkened only to tame glare are shown as they
  * are while the pointer rests on them or keyboard focus (Tab) lands on them —
  * dimmed photos (image triage, pending ones included) and light background images
- * under the dynamic theme's overlay, from a stylesheet rule or an inline style — so photo albums and product shots can still be
- * looked at. Inverted diagrams are not revealed (a white flash).
+ * under the dynamic theme's overlay, from a stylesheet rule or an inline style —
+ * so photo albums and product shots can still be looked at. Inverted diagrams are not revealed (a white flash).
  *
  * Focus: images are rarely focusable themselves, the link or button around
  * them is, so focusing an element reveals the dimmed images inside it (a few).
