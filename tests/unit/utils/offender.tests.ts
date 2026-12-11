@@ -1,7 +1,9 @@
 import {
     communityFix,
+    describeInverted,
     describeOffender,
     fixBackground,
+    fixImproved,
     generatedFix,
     isGenericSelector,
     isStableClass,
@@ -9,6 +11,7 @@ import {
     rankMatches,
     relevantDeclaration,
     specificity,
+    unfilterFix,
 } from '../../../src/utils/offender';
 import type {Offender, RuleMatch} from '../../../src/utils/offender';
 
@@ -81,6 +84,24 @@ describe('fix css', () => {
         expect(fixBackground({...WIKI, surround: {color: 'rgb(13, 17, 23)', Y: 0.006}}, '#181a1b')).toBe('rgb(13, 17, 23)');
         expect(fixBackground({...WIKI, surround: {color: 'rgb(255, 255, 255)', Y: 1}}, '#181a1b')).toBe('#181a1b');
         expect(fixBackground({...WIKI, surround: null}, '#181a1b')).toBe('#181a1b');
+    });
+
+    it('an inverted page gets its filter cancelled, with enough specificity to beat the other extension\'s !important rule', () => {
+        const fix = unfilterFix({path: 'html', amount: 0.9});
+        expect(fix.css).toBe('html:not(#z) { filter: none !important; }');
+        expect(specificity('html:not(#z)')).toEqual([1, 0, 1]);
+        expect(unfilterFix({path: 'body > div.app', amount: 1}).css).toBe('body > div.app:not(#z) { filter: none !important; }');
+        expect(describeInverted({path: 'html'})).toBe('html filter');
+        expect(describeInverted({path: 'body > div.app'})).toBe('div.app filter');
+    });
+
+    it('keeps a fix only when the region got dark, and a filter fix only when the whole page did not get brighter', () => {
+        expect(fixImproved(0.6, 0.02)).toBe(true);
+        expect(fixImproved(0.6, 0.3)).toBe(true);
+        expect(fixImproved(0.6, 0.5)).toBe(false);
+        expect(fixImproved(0.6, 0.02, {before: 0.6, after: 0.02})).toBe(true);
+        // a dark band Stylus inverted to bright: cancelling the filter darkens it but turns the page white
+        expect(fixImproved(0.5, 0.02, {before: 0.03, after: 0.85})).toBe(false);
     });
 
     it('describes the offender briefly', () => {

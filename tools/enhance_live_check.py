@@ -61,7 +61,7 @@ body{margin:0;padding:24px;font:16px sans-serif;min-height:100vh}
 """
 COLS = "<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>"
 
-PAGE = """<!doctype html><meta charset=utf-8><title>%(case)s</title>
+PAGE = """<!doctype html><meta charset=utf-8>%(head)s<title>%(case)s</title>
 <style>%(css)s %(body)s</style><style id=stylus>%(stylus)s</style>
 <body><h1>%(title)s</h1>%(cols)s
 <script>
@@ -88,6 +88,17 @@ CASES = {
     "stylus-light": dict(body="body{background:#fff;color:#222}", stylus=STYLUS_INVERT, title="White page under a Stylus inversion theme"),
     "stylus-dark": dict(body="body{background:#131314;color:#e3e3e3}", stylus=STYLUS_INVERT, title="Natively dark page under a Stylus inversion theme"),
     "recolour": dict(body="body{background:#fff;color:#222}", stylus=STYLUS_RECOLOUR, title="White page under a colour-only dark style"),
+    # MyEyes is locked off (the page is not themed), so Stylus' inversion already made it dark, except for a
+    # banner that is dark on its own and so comes out bright. Cancelling the root filter would darken the
+    # banner but turn the whole page white: AI Enhance must see that and keep nothing.
+    "stylus-band": dict(
+        head='<meta name="darkreader-lock">',
+        body="body{background:#fff;color:#222}.band{background:#111;color:#eee;height:30vh;padding:12px}",
+        cols=COLS + "<div class=band>A banner that is dark on its own</div>",
+        stylus=STYLUS_INVERT,
+        title="Page darkened by Stylus, with one banner that comes out bright",
+        expect="unchanged",
+    ),
 }
 
 # the harness script of the throwaway copy: runs in the background page, before the extension's own
@@ -150,7 +161,7 @@ def patched_copy(build_dir: Path, port: int) -> Path:
 
 def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> dict:
     spec = CASES[case]
-    page = (PAGE % {"case": case, "css": BASE_CSS, "cols": COLS, "settle": SETTLE_MS, **spec}).encode()
+    page = (PAGE % {"case": case, "css": BASE_CSS, "cols": COLS, "settle": SETTLE_MS, "head": "", **spec}).encode()
     state = {"phase": "wait", "steps": ["measure", "enhance", "measure"], "ready": False}
     report: dict = {"logs": [], "painted": []}
     done = threading.Event()
@@ -256,10 +267,17 @@ def main() -> int:
         for line in report["logs"]:
             if args.verbose or "AI Enhance" in line:
                 print(f"[{case}]   log {line[:240]}")
-        # contract: whatever the page was, AI Enhance must leave it dark (or never have found glare)
-        ok = not report.get("incomplete") and y_after and "Y" in y_after and y_after["Y"] < 0.2
+        complete = not report.get("incomplete") and y_after and "Y" in y_after
+        if CASES[case].get("expect") == "unchanged":
+            # contract: a fix that would repaint the whole page brighter is reverted, the page stays as it was
+            ok = complete and y_before and "Y" in y_before and y_after["Y"] <= y_before["Y"] + 0.05 and "filter: none" not in after.get("fixSheet", "")
+            claim = "expected the page no brighter than before and no filter fix kept"
+        else:
+            # contract: whatever the page was, AI Enhance must leave it dark (or never have found glare)
+            ok = complete and y_after["Y"] < 0.2
+            claim = "expected a page painted dark ( < 0.2 ) after AI Enhance"
         failures += not ok
-        print(f"[{case}] {'ok' if ok else 'WRONG'}: expected a page painted dark ( < 0.2 ) after AI Enhance")
+        print(f"[{case}] {'ok' if ok else 'WRONG'}: {claim}")
     return 1 if failures else 0
 
 

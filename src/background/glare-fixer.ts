@@ -5,7 +5,7 @@ import type {Box, RGBAImage} from '../utils/glare-metric';
 import {imageStats, triageImage} from '../utils/image-triage';
 import {MessageTypeBGtoCS, MessageTypeCStoBG} from '../utils/message';
 import {resolveSiteTheme} from '../utils/named-themes';
-import {communityFix, describeOffender, fixBackground, generatedFix, rankMatches, relevantDeclaration} from '../utils/offender';
+import {communityFix, describeInverted, describeOffender, fixBackground, fixImproved, generatedFix, rankMatches, relevantDeclaration, unfilterFix} from '../utils/offender';
 import type {FixCandidate, Offender, RuleMatch} from '../utils/offender';
 import type {OSDMessage} from '../utils/osd-message';
 import {addSiteFix, removeSiteFix} from '../utils/site-fixes';
@@ -275,23 +275,32 @@ export default class GlareFixer {
             found.forEach((o) => votes.set(o.index, (votes.get(o.index) || 0) + 1));
             const winner = [...votes.entries()].sort((a, b) => b[1] - a[1])[0][0];
             const target = found.find((o) => o.index === winner)!;
-            const what = describeOffender(target);
+            const inverted = target.inverted || null;
+            const what = inverted ? describeInverted(inverted) : describeOffender(target);
 
-            // 3. community rules, else a generated one
-            say(`Found ${what}`, 'Looking for community fixes');
-            // a region still bright on screen: invert it only when it is flat art, else dim it (a photo never gets inverted)
-            const verdict = triageImage(imageStats(GlareFixer.crop(before.image, worst), worst.width), {width: 999, height: 999}).treatment;
-            const community = await GlareFixer.communityCandidates(tabId, url, host, target);
-            const generated = generatedFix(target, {background: fixBackground(target, theme.darkSchemeBackgroundColor)}, verdict === 'invert' ? 'invert' : 'dim');
-            let chosen: FixCandidate = community[0] || generated;
+            // 3. community rules, else a generated one. A page inverted by another extension's dark theme
+            // (`html { filter: invert(90%) }`) is the exception: colour fixes would be inverted along with it,
+            // so its filter is what gets cancelled, with no community rule or virtual render to try.
+            let chosen: FixCandidate;
+            if (inverted) {
+                say(`Found ${what}`, 'Another extension inverts this page: cancelling its filter');
+                chosen = unfilterFix(inverted);
+            } else {
+                say(`Found ${what}`, 'Looking for community fixes');
+                // a region still bright on screen: invert it only when it is flat art, else dim it (a photo never gets inverted)
+                const verdict = triageImage(imageStats(GlareFixer.crop(before.image, worst), worst.width), {width: 999, height: 999}).treatment;
+                const community = await GlareFixer.communityCandidates(tabId, url, host, target);
+                const generated = generatedFix(target, {background: fixBackground(target, theme.darkSchemeBackgroundColor)}, verdict === 'invert' ? 'invert' : 'dim');
+                chosen = community[0] || generated;
 
-            // 4. colour fixes: try invisibly, keep the first that really darkens it
-            if (target.kind === 'color') {
-                const options = [...community, generated];
-                const tried = await GlareFixer.ask<Array<number | null>>(tabId, 'try', {index: target.index, css: options.map((o) => o.css)});
-                const good = options.find((_, i) => tried?.[i] !== null && tried?.[i] !== undefined && tried[i]! < 0.2);
-                if (good) {
-                    chosen = good;
+                // 4. colour fixes: try invisibly, keep the first that really darkens it
+                if (target.kind === 'color') {
+                    const options = [...community, generated];
+                    const tried = await GlareFixer.ask<Array<number | null>>(tabId, 'try', {index: target.index, css: options.map((o) => o.css)});
+                    const good = options.find((_, i) => tried?.[i] !== null && tried?.[i] !== undefined && tried[i]! < 0.2);
+                    if (good) {
+                        chosen = good;
+                    }
                 }
             }
 
@@ -302,8 +311,12 @@ export default class GlareFixer {
             await sleep(SETTLE_MS);
             const after = await GlareFixer.capture(tab.windowId);
             const afterY = GlareFixer.meanLuminance(after.image, worst);
-            const improved = afterY < 0.2 || afterY < regionY * 0.6;
-            logInfo(`AI Enhance: ${what} via ${chosen.source}: region Y ${regionY.toFixed(3)} → ${afterY.toFixed(3)} (${improved ? 'kept' : 'reverted'})`);
+            // a filter fix repaints the whole page, so the whole screenshot must not get brighter either
+            const wholeFrame = (image: RGBAImage) => GlareFixer.meanLuminance(image, {x: 0, y: 0, width: image.width, height: image.height});
+            const frame = inverted ? {before: wholeFrame(before.image), after: wholeFrame(after.image)} : undefined;
+            const improved = fixImproved(regionY, afterY, frame);
+            const frameNote = frame ? `, whole page ${frame.before.toFixed(3)} → ${frame.after.toFixed(3)}` : '';
+            logInfo(`AI Enhance: ${what} via ${chosen.source}: region Y ${regionY.toFixed(3)} → ${afterY.toFixed(3)}${frameNote} (${improved ? 'kept' : 'reverted'})`);
             if (!improved) {
                 deps.changeSettings(removeSiteFix(deps.settings(), host, what));
                 applied = '';
@@ -311,7 +324,7 @@ export default class GlareFixer {
                 return;
             }
             applied = '';
-            const by = chosen.source === 'generated' ? 'with a new rule' : `using "${chosen.label}"`;
+            const by = inverted ? 'by cancelling the filter that inverts the page' : chosen.source === 'generated' ? 'with a new rule' : `using "${chosen.label}"`;
             say(`Fixed ${what}`, `${Math.round(regionY * 100)}% → ${Math.round(afterY * 100)}% brightness, ${by}`);
         } catch (err) {
             logWarn(`AI Enhance failed: ${String(err)}`);

@@ -159,6 +159,24 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   rebuilds the message from the current settings; read in `tab-manager.ts`, not exercised),
   an iframe reporting the verdict, and a flip to a light page made of pictures only (the
   re-check cannot see it).
+- An unreadable cell weighs the share it covers (2026-12-11). The `icons` case of
+  `tools/auto_live_check.py`: a dark page with chips and white icons and avatars of 20×20 px
+  on probe cell centres (about 6% of a 1366×683 cell each), present at the first look so the
+  re-check's black pictures do not hide them. A first version, 16 icons (8 `<img>`, 8
+  `background-image`), was **themed a second time** by the build before this change (16 whole
+  white cells, +0.1 on a threshold of 0.08). The case was then made 32 icons, 16 of each kind,
+  so that either kind alone is those 16 whole cells and "left alone" shows both branches of
+  the probe weighted; that version was run only on the build of the working tree (**left
+  alone**), not on the old build: the claim that either kind alone would have themed the page
+  rests on the count. All 11 cases ok in one run (light, header, chips, dark, warm, stream,
+  lazy, icons, flip, slow, late), every left-alone page with an empty `residue`; `flip` back to
+  themed 2.1 s after the page turned light, as before. Unit tests (283, six new) pin the linear-light blend (30% white on a
+  dark cell about 0.30, not 0.10), the verdict for 16 icons weighted (redundant) against 16
+  whole cells (kept), and the fallbacks (box empty, off the cell or NaN weighs the whole
+  cell; NaN or negative share counts as the whole cell). tsc (`src` and `tests/unit`) and
+  eslint clean. Not run: `npm run test:inject` and the real calendar.google.com (the
+  hand-measured 0.035 above had four cells at whole white; by their share of about 30% they
+  would weigh less, but the probe was not run there again).
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would

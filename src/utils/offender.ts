@@ -23,6 +23,13 @@ export interface Offender {
     Y: number | null;
     /** The opaque background around it (nearest painted ancestor, else the page's). */
     surround?: {color: string; Y: number} | null;
+    /**
+     * Set when the page is painted through a filter that inverts it (another
+     * extension's dark theme: `html { filter: invert(90%) }`): the outermost
+     * element carrying it. A colour fix would be inverted too, so it is this
+     * filter that gets cancelled instead (utils/css-filter.ts).
+     */
+    inverted?: {path: string; amount: number} | null;
 }
 
 export interface RuleMatch {
@@ -193,6 +200,32 @@ export function generatedFix(target: Offender, colors: ThemeColors, verdict: 'in
         declarations = `background-color: ${colors.background} !important; background-image: none !important`;
     }
     return {css: `${target.path} { ${declarations}; }`, source: 'generated', label: 'new rule'};
+}
+
+/**
+ * Cancel the filter that inverts the page. `:not(#z)` lifts the specificity
+ * above the other extension's `!important` rule (`html { filter: … !important }`),
+ * which would otherwise win on source order or ties.
+ */
+export function unfilterFix(inverted: {path: string; amount: number}): FixCandidate {
+    return {css: `${inverted.path}:not(#z) { filter: none !important; }`, source: 'generated', label: 'cancel inverting filter'};
+}
+
+/**
+ * Did the fix help? The region it targeted must be dark or at least 40 % darker.
+ * A fix that cancels a filter repaints the whole page, not one region, so it also
+ * passes `frame` (mean luminance of the whole screenshot, before and after) and
+ * must not leave the page brighter: otherwise a dark band that Stylus inverted
+ * to bright would "improve" while the rest of the page turned white.
+ */
+export function fixImproved(regionBefore: number, regionAfter: number, frame?: {before: number; after: number}): boolean {
+    const regionOk = regionAfter < 0.2 || regionAfter < regionBefore * 0.6;
+    return regionOk && (!frame || frame.after <= frame.before + 0.05);
+}
+
+/** What a fix to an inverted page is called: it targets the filter, not the element that painted bright. */
+export function describeInverted(inverted: {path: string}): string {
+    return `${inverted.path.split(/\s*>\s*/).pop()} filter`;
 }
 
 /** Short human name for the offender ("div.mw-page-container", "img", "#hnmain"). */
