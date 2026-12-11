@@ -22,9 +22,9 @@ measured below, and it does not work.
 
 ## Measurements
 
-A corpus of 100 real images, fetched into a scratch directory (never committed: they are other
+A corpus of 101 real images, fetched into a scratch directory (never committed: they are other
 people's files): 33 graphics (charts, plots, formulas, documents, logos on white and on
-transparency), 15 wordmarks on transparency, 12 dark cut-outs on transparency (phones, cameras,
+transparency), 16 wordmarks, 12 dark cut-outs on transparency (phones, cameras,
 laptops, earbuds), 38 product shots on white (12 JPEG/lossy WebP from Amazon and eBay, 26
 lossless: 14 Commons/System76 images and 12 PNG re-encodings of the lossy ones) and 2 photos.
 Each image was drawn the way `src/inject/image-triage.ts` does (canvas `drawImage`, smoothing off)
@@ -58,8 +58,9 @@ sample sides 48-192.
 
 `paletteTop8` does not separate them (dark shading falls in the same 4-bit buckets as dark
 lettering), so the rule is `flatness >= 0.35` on this branch, in place of `isFlatGraphic`. The
-margin is 0.07 below and 0.06 above. `isFlatGraphic` is unchanged, because `dynamic-theme/image.ts`
-(a 32 px sample of CSS images) uses it and was not part of the problem.
+margin is 0.07 below and 0.06 above. `isFlatGraphic` is unchanged: `dynamic-theme/image.ts` (a
+32 px sample of CSS background images) uses it too, and that path is not covered here (see
+Consequences).
 
 ### Diagram rule on white: the exact-colour share
 
@@ -78,18 +79,20 @@ A chart is a few dozen exact colours; a shaded product has hundreds of lighting 
 the 4-bit palette folds them together. The rule is `exactTop64 >= 0.86`, the middle of the
 0.83-0.88 plateau.
 
-Verdict changes of the final rules against the old ones, over 100 images × 5 sample sides: the
-Gmail lockup now inverts at every size (task 2's partner case), the bottles stop being inverted
-(glare, a dim), and the Wikipedia table becomes glare instead of inverted. Nothing else moves:
-no product, photo or cut-out inverts at any of the five sides, and all 10 wordmarks that enter
-the branch invert. (Five more wordmarks never enter it, and stay as they were: grey lettering
-under the 0.35 dark share, lettering with white parts, two mostly opaque. That is a limit of the
-branch's entry test, not of this change.)
+Verdict changes of the final rules against the old ones, over 101 images × 5 sample sides: the
+Gmail lockup now inverts at every size, the bottles stop being inverted (glare, a dim), and the
+Wikipedia table becomes glare instead of inverted. Nothing else moves: no product, photo or
+cut-out inverts at any of the five sides, and all 10 wordmarks that enter the branch invert.
+(Six more wordmarks never enter it. One, an opaque logo on white (Simon & Schuster), is inverted
+by the diagram rule. The other five stay as they were: grey lettering under the 0.35 dark share
+(SealGate), lettering with white parts (Brooklyn, Clarion), and two with too little
+transparency for the 0.3 cut (Collie 0.27, Giant 0). That is a limit of the branch's entry
+test, not of this change.)
 
 ### Cost
 
 `exactTop64` sorts one packed `Int32Array` of the sample's exact colours. Warm mean of 29 calls
-per sample, Firefox 162, microsecond timers in a throwaway profile, over the 100 samples:
+per sample, Firefox 162, microsecond timers in a throwaway profile, over the 101 samples:
 `imageStats` median 69-72 µs → 147-152 µs at 64 px (p90 131-135 → 228-258 µs) and 279-297 →
 532-575 µs at 128 px; the browser's own `drawImage` + `getImageData` is about 140 µs at 64 px. So
 about 80 µs more per image: 24 ms at the 300-image cap. Node (V8) shows the same shape, 71 → 203
@@ -126,8 +129,13 @@ BlackBerry cut-out left alone.
   `flatness` at 64 px (0.46), not by this gate; at a sample side of 128 or more its flatness rises
   past 0.6 and it would be inverted. This is one more reason to keep the sample at 64.
 - `imageStats` costs about 80 µs more per image (ADR 0002's rewrite saved far more).
-- `dynamic-theme/image.ts` calls `imageStats` for its flatness only and now also pays that sort
-  on its 32 px sample (about 20 µs); it is not worth a second function yet.
+- **Only `<img>` triage is fixed.** The CSS background path (`dynamic-theme/image.ts`) inverts a
+  light, non-transparent image when `isConfidentGraphic` says so (`isFlatGraphic` of a 32 px
+  sample, and not a JPEG), so a lossless product shot used as a `background-image` can still be
+  inverted there. A gate cannot be copied over: 32 px is 1024 pixels, so the 0.86 cut, calibrated
+  on 64 px samples, means something else. It needs its own measurement (a TODO task).
+  That path also pays the new sort on its 32 px sample now (about 20 µs) although it needs
+  only the flatness; not worth a second function yet.
 
 ## Revisit when
 
@@ -141,9 +149,10 @@ BlackBerry cut-out left alone.
 
 ## Evidence
 
-- `tests/unit/utils/image-triage.tests.ts`: "triage of real images" (23 rows of real stats),
-  the `exactTop64` and gate tests, and the equivalence tests against an independent `Map`-based
-  reference.
-- The corpus method above; the measuring scripts are scratch tools, not in the repo yet.
+- `tests/unit/utils/image-triage.tests.ts`: "triage of real images" (22 rows of real stats and
+  the Gmail lockup), the `exactTop64` and gate tests, and the equivalence tests against an
+  independent `Map`-based reference.
+- The corpus method above. The measuring scripts (fetch, measure, verdicts, old against new)
+  are scratch tools, not in the repo yet: a TODO task keeps them and the list of sources.
 - `tools/triage_live_check.py`, run against `build/debug/firefox` built from this commit and from
   the one before it.

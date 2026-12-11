@@ -118,7 +118,7 @@ a task of its own, not part of this decision.
   the old implementation, kept verbatim in `tests/unit/utils/image-triage.tests.ts`, on random
   and structured buffers of 13 shapes. The 2.5-8× above stands; it was measured on the harness
   copy (`imageStatsFast`), which is the same loop.
-- The real module over a corpus of 100 real images (Firefox 162, throwaway profile, microsecond
+- The real module over a corpus of 101 real images (Firefox 162, throwaway profile, microsecond
   timers, warm mean of 29 calls): a 64 px sample takes a median of 69-72 µs in `imageStats`
   against 140 µs for `drawImage` + `getImageData`, so the arithmetic is about half of the
   per-image time now, not 75-94%. Those are warm calls, not the cold single calls of the table
