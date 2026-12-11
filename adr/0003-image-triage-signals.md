@@ -208,6 +208,6 @@ shadow, on this one; StatCounter's chart is inverted on both.
 - The CSS background section: unit rows in `tests/unit/utils/image-triage.tests.ts` ("flat
   background graphic": the bottles at three budgets, seven charts, the cut). The measuring was
   `tools/triage_corpus/`'s method with the sample drawn as `analyzeImage` draws it (budgets as
-  above, plus the resized variants); those scripts (`measure.js` with area budgets, `css_gate.py`,
-  `gate_sweep.py`) are scratch in `/tmp/triage_css_tool`, not in the repo (a TODO task adds them
-  to `tools/triage_corpus/`).
+  above, plus the resized variants); those scripts and the two runs' stats (`measure.js` with area
+  budgets, `css_gate.py`, `gate_sweep.py`) are in `tools/triage_css_sample/` (its README says what
+  each does; the 32 px pixels are not kept). A TODO task folds them into `tools/triage_corpus/`.

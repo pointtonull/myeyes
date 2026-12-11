@@ -1,12 +1,12 @@
-import {IMAGE_ATTR, REVEAL_ATTR, elementSelector} from '../utils/image-triage';
+import {IMAGE_ATTR, INLINE_OVERLAY_SELECTOR, REVEAL_ATTR, elementSelector} from '../utils/image-triage';
 
 import {mediaFilterSelectors} from './dynamic-theme/selectors';
 
 /**
  * MyEyes! reveal: images MyEyes darkened only to tame glare are shown as they
  * are while the pointer rests on them or keyboard focus (Tab) lands on them —
- * dimmed photos (image triage) and large light background images under the
- * dynamic theme's overlay — so photo albums and product shots can still be
+ * dimmed photos (image triage, pending ones included) and light background images
+ * under the dynamic theme's overlay, from a stylesheet rule or an inline style — so photo albums and product shots can still be
  * looked at. Inverted diagrams are not revealed (a white flash).
  *
  * Focus: images are rarely focusable themselves, the link or button around
@@ -24,7 +24,8 @@ const INTENT_MS = 350;
 const MAX_VIEWPORT_SHARE = 0.75;
 /** Dimmed images inside one focused element that are revealed together (a card, not a whole grid). */
 const MAX_FOCUS_REVEALS = 6;
-const DIMMED_IMG = `img[${IMAGE_ATTR}="dim"], img[${IMAGE_ATTR}="glare"]`;
+// a pending image is revealed too: some never get a verdict (adr/0005)
+const DIMMED_IMG = `img[${IMAGE_ATTR}="dim"], img[${IMAGE_ATTR}="glare"], img[${IMAGE_ATTR}="pending"]`;
 
 let active = false;
 
@@ -42,9 +43,12 @@ let applied = new Set<Element>();
 let cachedKey = '';
 let cachedSelector = '';
 
-/** One selector for every overlaid element (pseudo-element parts dropped, invalid ones skipped). */
+/**
+ * One selector for every overlaid element (pseudo-element parts dropped, invalid ones skipped):
+ * those a stylesheet rule overlays, and those marked for an inline-style background photo.
+ */
 function overlaySelector(): string {
-    const all: string[] = [];
+    const all: string[] = [INLINE_OVERLAY_SELECTOR];
     mediaFilterSelectors.forEach(({overlay}) => overlay.forEach((s) => all.push(elementSelector(s))));
     const key = all.join('\n');
     if (key !== cachedKey) {

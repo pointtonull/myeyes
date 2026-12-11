@@ -1,6 +1,7 @@
 import {setInlineStyleValue} from '@plus/dynamic/inject';
 import type {Theme} from '../../definitions';
 import {forEach, push} from '../../utils/array';
+import {INLINE_OVERLAY_ATTR, INLINE_OVERLAY_SELECTOR, overlayCSS} from '../../utils/image-triage';
 import {isShadowDomSupported} from '../../utils/platform';
 import {throttle} from '../../utils/throttle';
 import {getDuration} from '../../utils/time';
@@ -425,7 +426,18 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
 
     const unsetProps = new Set(Object.keys(overrides));
 
-    function overrideValue(sourceAttr: string, sourceCSSProp: string, targetCSSProp: string, modifierCSSProp: string, srcVal: string, cssVal: string) {
+    function overrideValue(
+        sourceAttr: string,
+        sourceCSSProp: string,
+        targetCSSProp: string,
+        modifierCSSProp: string,
+        srcVal: string,
+        cssVal: string,
+        // MyEyes!: what to do with the element itself when its background image needs a filter,
+        // and what to do once that is known (for an inline background photo: see overrideBackgroundPhoto)
+        pushElementFilter: ((type: FilterType) => void) | null = null,
+        onSettled: (() => void) | null = null,
+    ) {
         if (sourceAttr !== 'style' && cssVal.includes('var(')) {
             variablesStore.addVarDependantForMatching(modifierCSSProp, cssVal);
         }
@@ -433,6 +445,7 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
         const cachedStringValue = inlineStringValueCache.get(modifierCSSProp)?.get(cssVal);
         if (cachedStringValue) {
             setStaticValue(cachedStringValue);
+            onSettled?.();
             return;
         }
 
@@ -444,8 +457,10 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
             variablesStore,
             ignoreImageSelectors,
             isAsyncCancelled,
+            pushElementFilter,
         );
         if (!mod) {
+            onSettled?.();
             return;
         }
 

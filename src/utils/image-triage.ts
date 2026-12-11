@@ -18,7 +18,8 @@
  *   lettering next to a coloured mark (Gmail's header logo), antialiased and so
  *   less flat than a vector logo, but far flatter than a shaded cut-out;
  * - mostly white (a product shot on white, a page-like image) → "glare":
- *   dimmed hard, because dimmed white is still the brightest thing on the page;
+ *   dimmed hard, because dimmed white is still the brightest thing on the page
+ *   (strengths: GLARE_BRIGHTNESS, DIM_BRIGHTNESS);
  * - bright → "dim", gentler;
  * - everything else → leave alone.
  *
@@ -323,11 +324,35 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
 export const REVEAL_ATTR = 'data-myeyes-reveal';
 
 /**
+ * Set (by the dynamic theme's inline-style pass) on an element whose inline-style
+ * `background-image` is a light photo: it has no selector to overlay, so it is marked instead.
+ */
+export const INLINE_OVERLAY_ATTR = 'data-myeyes-overlay';
+export const INLINE_OVERLAY_SELECTOR = `[${INLINE_OVERLAY_ATTR}]`;
+
+/**
+ * How bright (% of the original) each tier of a dimmed image is. Measured in Firefox on white
+ * over a #181a1b page, `brightness()` scales the sRGB channels: 60% is #999 (contrast 6.1:1 with
+ * the page: still a mid-grey slab), 40% is #666 (3.04:1, WCAG's floor for a graphic that must
+ * still be told from the page: dark enough to rest the eyes, not so dark it vanishes).
+ * - glare (mostly white): 40%, the same as the dark overlay of CSS background images
+ *   (OVERLAY_SHADOW), so a product shot looks the same whichever way the page paints it;
+ * - dim (bright, not mostly white): 60%, which lands a typical bright photo (mean sRGB 180-190)
+ *   at the luminance a white glare image has at 40%;
+ * - pending: as dark as glare, the darkest it can turn into, so the first paint is never
+ *   brighter than the final one (adr/0005).
+ */
+export const DIM_BRIGHTNESS = 60;
+export const GLARE_BRIGHTNESS = 40;
+export const PENDING_BRIGHTNESS = GLARE_BRIGHTNESS;
+
+/**
  * An inset shadow paints over an element's background but under its content,
  * so it darkens a background image while text on top stays crisp — unlike a
- * filter, which would dim the text too.
+ * filter, which would dim the text too. Black at (100 - GLARE_BRIGHTNESS)% alpha
+ * leaves GLARE_BRIGHTNESS% of the colour: the same as a glare image.
  */
-export const OVERLAY_SHADOW = 'inset 0 0 0 100vmax rgba(0, 0, 0, 0.6)';
+export const OVERLAY_SHADOW = `inset 0 0 0 100vmax rgba(0, 0, 0, ${(100 - GLARE_BRIGHTNESS) / 100})`;
 
 const PSEUDO_ELEMENT_END = /(::?(?:before|after))$/i;
 
@@ -385,12 +410,13 @@ export function triageCSS(engine: 'dynamic' | 'filter'): string {
     }
     return [
         `${sel('invert')} { filter: invert(90%) hue-rotate(180deg) !important; }`,
-        `${sel('dim')} { filter: brightness(75%) !important; }`,
-        `${sel('glare')} { filter: brightness(60%) !important; }`,
+        `${sel('dim')} { filter: brightness(${DIM_BRIGHTNESS}%) !important; }`,
+        `${sel('glare')} { filter: brightness(${GLARE_BRIGHTNESS}%) !important; }`,
+        `${sel('pending')} { filter: brightness(${PENDING_BRIGHTNESS}%) !important; }`,
         // a dimmed image is shown as it is while the pointer rests on it or keyboard focus
-        // is on it (inject/hover-reveal); inverted diagrams are not: revealing them would flash white
-        `${sel('dim')}[${REVEAL_ATTR}], ${sel('glare')}[${REVEAL_ATTR}] { filter: none !important; }`,
-        `${sel('pending')} { filter: brightness(60%) !important; }`,
+        // is on it (inject/hover-reveal); inverted diagrams are not: revealing them would flash white.
+        // A pending one is revealed too: some never get a verdict (adr/0005), and dim is all they have
+        `${sel('dim')}[${REVEAL_ATTR}], ${sel('glare')}[${REVEAL_ATTR}], ${sel('pending')}[${REVEAL_ATTR}] { filter: none !important; }`,
         `@media (prefers-reduced-motion: no-preference) { img[${IMAGE_ATTR}] { transition: filter 150ms ease-out; } }`,
         '',
     ].join('\n');

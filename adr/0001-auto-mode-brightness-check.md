@@ -215,6 +215,26 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   eslint clean. Not run: `npm run test:inject` and the real calendar.google.com (the
   hand-measured 0.035 above had four cells at whole white; by their share of about 30% they
   would weigh less, but the probe was not run there again).
+- A page another extension inverts is read as painted (2026-12-11). Three new cases of
+  `tools/auto_live_check.py`, each with `html { filter: invert(90%) hue-rotate(180deg) }` in a head
+  `<style>` (there at the first look), run on a debug build of the commit before the change and on
+  one of the working tree: `stylus` (white page, `color-scheme: light` meta, pictures counter-
+  inverted) was **themed** before (body `rgb(24, 26, 27)`, bright through the filter) and is left
+  alone after; `stylusdark` (dark page, no declaration) and `stylusdecl` (the same, declaring
+  `color-scheme: dark`) were **skipped** before and are themed after. The first run also showed
+  the harness counting the debug build's `data-myeyes-debug` marker as a trace of the theme, so
+  every left-alone case read WRONG on a debug build (`chips` and `dark` too, untouched by this
+  change); the marker is now ignored. All 14 cases ok on the working tree afterwards, `flip` back
+  to themed 2.1 s after the page turned light, as before. Unit tests (345 in all, six new in
+  `brightness-effect.tests.ts`): `invertColor` per channel, clamped, alpha kept, and inverting
+  every layer then compositing equal to compositing then inverting; a white page under
+  `invert(0.9)` is "not needed" and a dark one is not; the theme's dark colours read brighter
+  through the filter, so not a drop. tsc (`src` and `tests/unit`) and eslint clean. The canvas
+  was settled by headless screenshots of a page with the filter on `html` and no background, a
+  background on `html`, one on `body`, and none (Firefox, `invert(0.9)`: 25 in all three, 255
+  without the filter; `invert(1)`: 0). Not run: the real calendar.google.com with Stylus (the
+  cases are pages that imitate its filter), Chrome, a filter on `body` only or one nested in
+  the page (the per-element chain is unit-tested only through `invertColor`, the DOM walk is not).
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would

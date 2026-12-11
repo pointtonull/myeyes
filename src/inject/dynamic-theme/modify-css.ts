@@ -3,6 +3,7 @@ import {parseColorWithCache, rgbToHSL, hslToString} from '../../utils/color';
 import type {RGBA} from '../../utils/color';
 import type {ParsedGradient} from '../../utils/css-text/parse-gradient';
 import {parseGradient} from '../../utils/css-text/parse-gradient';
+import {GLARE_BRIGHTNESS} from '../../utils/image-triage';
 import {clamp} from '../../utils/math';
 import {isCSSColorSchemePropSupported, isLayerRuleSupported} from '../../utils/platform';
 import {getMatches} from '../../utils/text';
@@ -72,6 +73,11 @@ export function getModifiableCSSDeclaration(
     variablesStore: VariablesStore,
     ignoreImageSelectors: string[],
     isCancelled: () => boolean,
+    /**
+     * MyEyes!: for an inline style (no selector to push): what to do with the element itself
+     * when its background image needs a filter (inline-style.ts handles 'overlay' only).
+     */
+    pushElementFilter: ((type: FilterType) => void) | null = null,
 ): ModifiableCSSDeclaration | null {
     let modifier: ModifiableCSSDeclaration['value'] | null = null;
     if (property.startsWith('--')) {
@@ -109,7 +115,7 @@ export function getModifiableCSSDeclaration(
         const media = getRuleMediaText(rule);
         const pushFilter = selectorText
             ? (type: FilterType) => pushFilterSelector(selectorText, type, media)
-            : null;
+            : pushElementFilter;
         modifier = getBgImageModifier(value, rule, ignoreImageSelectors, isCancelled, pushFilter);
     } else if (property.includes('shadow')) {
         modifier = getShadowModifier(value);
@@ -597,7 +603,9 @@ export function getBgImageModifier(
                 // MyEyes!: upstream hid these ('none') — glare-safe, but the content is gone
                 // (banners, hero photos, albums). Keep the image under a dark overlay instead
                 // (index.ts overlay rules), shown again on hover (inject/hover-reveal). Without a
-                // selector (inline style) there is nothing to overlay: hide it as upstream did.
+                // selector or element to mark (the <html> and <body> inline backgrounds, which
+                // paint the canvas where no shadow reaches) there is nothing to overlay: hide it
+                // as upstream did.
                 if (pushFilter) {
                     logInfo(`Overlaying large light image ${logSrc}`);
                     pushFilter('overlay');
@@ -623,7 +631,8 @@ export function getBgImageModifier(
                     // MyEyes!: a light image that is not confidently a graphic is most likely a
                     // photo (product tiles, cards, albums): inverting it makes a negative. Keep it
                     // under a dark overlay, shown again on hover / Tab focus (like large light
-                    // images). Without a selector (inline style) nothing can be overlaid: swap in
+                    // images; an inline style marks its element, see inline-style.ts). Without
+                    // either (<html> and <body> inline backgrounds) nothing can be overlaid: swap in
                     // a dimmed copy of the image (no inversion; as dark as the overlay), with no
                     // reveal. Left at full brightness only when the image can't be read (CORS).
                     if (pushFilter) {
@@ -631,7 +640,7 @@ export function getBgImageModifier(
                         pushFilter('overlay');
                     } else if (canFilterImage(imageDetails.src) && imageDetails.dataURL) {
                         logInfo(`Dimming light photo ${logSrc}`);
-                        const dimmed = getFilteredImageURL(imageDetails, {...theme, mode: 0, brightness: 40, contrast: 100, sepia: 0, grayscale: 0});
+                        const dimmed = getFilteredImageURL(imageDetails, {...theme, mode: 0, brightness: GLARE_BRIGHTNESS, contrast: 100, sepia: 0, grayscale: 0});
                         result = `url("${dimmed}")`;
                     } else {
                         logInfo(`Not modifying light photo ${logSrc}`);
