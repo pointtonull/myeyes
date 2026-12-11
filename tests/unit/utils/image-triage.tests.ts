@@ -142,6 +142,127 @@ describe('image stats', () => {
     });
 });
 
+/**
+ * The implementation imageStats had before its per-pixel Map update and array literal were
+ * dropped (adr/0002), verbatim: the rewrite must return exactly what this returns.
+ */
+function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number): ImageStats {
+    const srgbToLinear = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+        const c = i / 255;
+        srgbToLinear[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }
+    const total = data.length / 4;
+    const rowBytes = width * 4;
+    let pairs = 0, same = 0, opaque = 0, transparent = 0, sumY = 0, nearWhite = 0, dark = 0;
+    const buckets = new Map<number, number>();
+    for (let p = 0; p < data.length; p += 4) {
+        const a = data[p + 3];
+        if (a < 26) {
+            transparent++;
+        }
+        if (a < 128) {
+            continue;
+        }
+        opaque++;
+        const r = data[p], g = data[p + 1], b = data[p + 2];
+        const y = 0.2126 * srgbToLinear[r] + 0.7152 * srgbToLinear[g] + 0.0722 * srgbToLinear[b];
+        sumY += y;
+        if (y > 0.8) {
+            nearWhite++;
+        } else if (y < 0.11) {
+            dark++;
+        }
+        const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+        buckets.set(key, (buckets.get(key) || 0) + 1);
+        const hasRight = width > 0 && (p / 4 + 1) % width !== 0;
+        for (const q of [hasRight ? p + 4 : -1, width > 0 ? p + rowBytes : -1]) {
+            if (q < 0 || q >= data.length || data[q + 3] < 128) {
+                continue;
+            }
+            pairs++;
+            if (data[q] === r && data[q + 1] === g && data[q + 2] === b) {
+                same++;
+            }
+        }
+    }
+    const top8 = [...buckets.values()].sort((x, y) => y - x).slice(0, 8).reduce((s, n) => s + n, 0);
+    return {
+        opaque: total ? opaque / total : 0,
+        transparent: total ? transparent / total : 0,
+        meanY: opaque ? sumY / opaque : 0,
+        nearWhite: opaque ? nearWhite / opaque : 0,
+        dark: opaque ? dark / opaque : 0,
+        paletteTop8: opaque ? top8 / opaque : 0,
+        flatness: pairs ? same / pairs : 0,
+    };
+}
+
+describe('imageStats rewrite returns the stats of the original implementation', () => {
+    /** Random RGBA with a few colours (flat runs), partial alpha around the 26 / 128 cut-offs, or full noise. */
+    function buffer(pixels: number, kind: 'noise' | 'few-colours' | 'alpha-edges' | 'many-colours'): Uint8ClampedArray {
+        const data = new Uint8ClampedArray(pixels * 4);
+        const palette = [[255, 255, 255], [0, 0, 0], [31, 31, 31], [252, 65, 61], [70, 130, 200], [200, 200, 201]];
+        for (let i = 0; i < pixels; i++) {
+            let px: number[];
+            if (kind === 'noise') {
+                px = [rand() * 256, rand() * 256, rand() * 256, rand() * 256];
+            } else if (kind === 'alpha-edges') {
+                px = [...palette[Math.floor(rand() * palette.length)], [0, 25, 26, 127, 128, 255][Math.floor(rand() * 6)]];
+            } else if (kind === 'many-colours') {
+                // 4096 buckets' worth of distinct colours, to fill the histogram
+                px = [(i % 16) * 16 + 3, (Math.floor(i / 16) % 16) * 16 + 5, (Math.floor(i / 256) % 16) * 16 + 9, 255];
+            } else {
+                px = [...palette[Math.floor(rand() * 3 + (i % 7 === 0 ? 3 : 0))], rand() < 0.1 ? 0 : 255];
+            }
+            data.set(px, i * 4);
+        }
+        return data;
+    }
+
+    const shapes: Array<[number, number]> = [
+        [1, 1], [1, 7], [7, 1], [2, 2], [3, 5], [8, 8], [13, 9], [32, 32], [64, 64], [64, 23], [100, 100], [128, 128], [200, 80],
+    ];
+
+    it.each(shapes)('%i × %i pixels, every kind of content', (w, h) => {
+        for (const kind of ['noise', 'few-colours', 'alpha-edges', 'many-colours'] as const) {
+            const data = buffer(w * h, kind);
+            expect(imageStats(data, w)).toEqual(referenceImageStats(data, w));
+        }
+    });
+
+    it('a width that does not divide the buffer (a ragged last row)', () => {
+        for (const [pixels, w] of [[10, 3], [17, 4], [50, 7], [4096, 63]]) {
+            const data = buffer(pixels, 'few-colours');
+            expect(imageStats(data, w)).toEqual(referenceImageStats(data, w));
+        }
+    });
+
+    it('width 0, a width past the buffer, no pixels', () => {
+        const data = buffer(16, 'few-colours');
+        expect(imageStats(data, 0)).toEqual(referenceImageStats(data, 0));
+        expect(imageStats(data, 99)).toEqual(referenceImageStats(data, 99));
+        expect(imageStats(new Uint8ClampedArray(0), 4)).toEqual(referenceImageStats(new Uint8ClampedArray(0), 4));
+        expect(imageStats(new Uint8ClampedArray(0), 0)).toEqual(referenceImageStats(new Uint8ClampedArray(0), 0));
+    });
+
+    it('a plain Uint8Array, and the fixtures above', () => {
+        const data = new Uint8Array(buffer(64 * 64, 'alpha-edges'));
+        expect(imageStats(data, 64)).toEqual(referenceImageStats(data, 64));
+        for (const fixture of [diagram, antialiasedDiagram, photo, brightPhoto, productOnWhite, whiteOnWhite, yellowBanner, blackLogo, darkCutout, darkPhoto, empty, lockup, badge]) {
+            expect(stats(fixture)).toEqual(referenceImageStats(fixture, N));
+        }
+    });
+
+    it('keeps no state between calls (the histogram is fresh each time)', () => {
+        const a = buffer(64 * 64, 'many-colours');
+        const b = buffer(64 * 64, 'few-colours');
+        const first = imageStats(b, 64);
+        imageStats(a, 64);
+        expect(imageStats(b, 64)).toEqual(first);
+    });
+});
+
 describe('flat graphic test', () => {
     it('needs few colours and exactly-flat runs of them', () => {
         expect(isFlatGraphic(stats(diagram))).toBe(true);

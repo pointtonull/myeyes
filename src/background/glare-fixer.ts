@@ -288,7 +288,8 @@ export default class GlareFixer {
             } else {
                 say(`Found ${what}`, 'Looking for community fixes');
                 // a region still bright on screen: invert it only when it is flat art, else dim it (a photo never gets inverted)
-                const verdict = triageImage(imageStats(GlareFixer.crop(before.image, worst), worst.width), {width: 999, height: 999}).treatment;
+                // (a full-resolution crop, not the 64 px sample the exact-colour gate is calibrated on: it keeps its flatness-only test)
+                const verdict = triageImage(imageStats(GlareFixer.crop(before.image, worst), worst.width), {width: 999, height: 999}, {minExactTop64: 0}).treatment;
                 const community = await GlareFixer.communityCandidates(tabId, url, host, target);
                 const generated = generatedFix(target, {background: fixBackground(target, theme.darkSchemeBackgroundColor)}, verdict === 'invert' ? 'invert' : 'dim');
                 chosen = community[0] || generated;

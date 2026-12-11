@@ -8,14 +8,15 @@
  * Inverting is reserved for what is confidently NOT a photo (an inverted photo
  * is a negative); everything bright that is not that gets dimmed instead:
  *
- * - flat graphic (mostly near-white, made of exactly-equal colour runs: charts,
- *   plots, screenshots of documents, math, logos on white) → invert, so it
- *   sits dark like the page. Never for JPEGs, never for a photo on a white
- *   background (a product shot looks flat in a palette count; it is not
- *   flat pixel by pixel);
- * - dark flat line art on a transparent background (black logos, formulas,
- *   icons) → invert too, or it vanishes into the dark page. That includes a
- *   lockup: dark lettering next to a coloured mark (Gmail's header logo);
+ * - flat graphic (mostly near-white, made of exactly-equal colour runs in a few
+ *   dozen exact colours: charts, plots, screenshots of documents, math, logos on
+ *   white) → invert, so it sits dark like the page. Never for JPEGs, never for
+ *   a photo on a white background (a product shot looks flat in a palette count;
+ *   it is not flat pixel by pixel, and has the many shades of its lighting);
+ * - dark line art on a transparent background (black logos, formulas, icons) →
+ *   invert too, or it vanishes into the dark page. That includes a lockup: dark
+ *   lettering next to a coloured mark (Gmail's header logo), antialiased and so
+ *   less flat than a vector logo, but far flatter than a shaded cut-out;
  * - mostly white (a product shot on white, a page-like image) → "glare":
  *   dimmed hard, because dimmed white is still the brightest thing on the page;
  * - bright → "dim", gentler;
@@ -54,6 +55,13 @@ export interface ImageStats {
      * the edges of graphics and understate this).
      */
     flatness: number;
+    /**
+     * Share of opaque pixels in the 64 most common EXACT colours (8 bits/channel): a chart or a
+     * document has a few dozen, a product shot on white has as many shades as its lighting made
+     * (paletteTop8 cannot see them: its 4-bit buckets swallow the shading). Held to ≥ 0.86 by
+     * the diagram rule; see MIN_DIAGRAM_EXACT_TOP64.
+     */
+    exactTop64: number;
 }
 
 export interface Triage {
@@ -67,10 +75,20 @@ for (let i = 0; i < 256; i++) {
     SRGB_TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-/** Stats of an RGBA sample (ImageData.data of a small downscaled draw, `width` pixels wide). */
+/**
+ * Stats of an RGBA sample (ImageData.data of a small downscaled draw, `width` pixels wide).
+ *
+ * Runs once per image, in every frame, so the pixel loop allocates nothing: the colour
+ * histogram is a typed array (a Map update and a two-element array literal per pixel made
+ * it 2.5-8× slower in Firefox; adr/0002) and the column is counted, not divided out.
+ * The exact colours (exactTop64) are packed into one typed array and sorted afterwards, for
+ * the same reason.
+ */
 export function imageStats(data: Uint8ClampedArray | Uint8Array, width: number): ImageStats {
-    const total = data.length / 4;
+    const length = data.length;
+    const total = length / 4;
     const rowBytes = width * 4;
+    const pairing = width > 0;
     let pairs = 0;
     let same = 0;
     let opaque = 0;
@@ -78,8 +96,13 @@ export function imageStats(data: Uint8ClampedArray | Uint8Array, width: number):
     let sumY = 0;
     let nearWhite = 0;
     let dark = 0;
-    const buckets = new Map<number, number>();
-    for (let p = 0; p < data.length; p += 4) {
+    // 4 bits per channel; the colours seen are listed, so finding the top 8 sorts them, not all 4096 buckets
+    const buckets = new Int32Array(4096);
+    const seen = new Uint16Array(Math.min(Math.ceil(total), 4096));
+    let seenCount = 0;
+    // every opaque pixel's exact colour, for exactTop64
+    const exact = new Int32Array(Math.ceil(total));
+    for (let p = 0, col = 0; p < length; p += 4, col = col + 1 === width ? 0 : col + 1) {
         const a = data[p + 3];
         if (a < 26) {
             transparent++;
@@ -97,20 +120,38 @@ export function imageStats(data: Uint8ClampedArray | Uint8Array, width: number):
             dark++;
         }
         const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
-        buckets.set(key, (buckets.get(key) || 0) + 1);
+        if (buckets[key]++ === 0) {
+            seen[seenCount++] = key;
+        }
+        exact[opaque - 1] = (r << 16) | (g << 8) | b;
+        if (!pairing) {
+            continue;
+        }
         // the neighbours to the right and below, when they are opaque too
-        const hasRight = width > 0 && (p / 4 + 1) % width !== 0;
-        for (const q of [hasRight ? p + 4 : -1, width > 0 ? p + rowBytes : -1]) {
-            if (q < 0 || q >= data.length || data[q + 3] < 128) {
-                continue;
-            }
+        const right = p + 4;
+        if (col + 1 !== width && right < length && data[right + 3] >= 128) {
             pairs++;
-            if (data[q] === r && data[q + 1] === g && data[q + 2] === b) {
+            if (data[right] === r && data[right + 1] === g && data[right + 2] === b) {
+                same++;
+            }
+        }
+        const below = p + rowBytes;
+        if (below < length && data[below + 3] >= 128) {
+            pairs++;
+            if (data[below] === r && data[below + 1] === g && data[below + 2] === b) {
                 same++;
             }
         }
     }
-    const top8 = [...buckets.values()].sort((x, y) => y - x).slice(0, 8).reduce((s, n) => s + n, 0);
+    const counts = new Int32Array(seenCount);
+    for (let i = 0; i < seenCount; i++) {
+        counts[i] = buckets[seen[i]];
+    }
+    counts.sort(); // typed arrays sort numerically, ascending: the 8 most common colours are the last 8
+    let top8 = 0;
+    for (let i = Math.max(0, seenCount - 8); i < seenCount; i++) {
+        top8 += counts[i];
+    }
     return {
         opaque: total ? opaque / total : 0,
         transparent: total ? transparent / total : 0,
@@ -119,7 +160,34 @@ export function imageStats(data: Uint8ClampedArray | Uint8Array, width: number):
         dark: opaque ? dark / opaque : 0,
         paletteTop8: opaque ? top8 / opaque : 0,
         flatness: pairs ? same / pairs : 0,
+        exactTop64: opaque ? topShare(exact.subarray(0, opaque), 64) / opaque : 0,
     };
+}
+
+/** How many of the pixels `values` lists hold one of its `top` most common values. Sorts `values` in place. */
+function topShare(values: Int32Array, top: number): number {
+    values.sort();
+    let distinct = 1;
+    for (let i = 1; i < values.length; i++) {
+        if (values[i] !== values[i - 1]) {
+            distinct++;
+        }
+    }
+    const counts = new Int32Array(distinct);
+    let run = 0;
+    counts[0] = 1;
+    for (let i = 1; i < values.length; i++) {
+        if (values[i] !== values[i - 1]) {
+            run++;
+        }
+        counts[run]++;
+    }
+    counts.sort();
+    let share = 0;
+    for (let i = Math.max(0, distinct - top); i < distinct; i++) {
+        share += counts[i];
+    }
+    return share;
 }
 
 /** The least flatness (see ImageStats) at which an image counts as a graphic: photos stay ≤ ~0.5, charts and logos ≥ ~0.7. */
@@ -152,15 +220,27 @@ export function isPhotoFormat(url: string, mime = ''): boolean {
     }
 }
 
+/**
+ * A chart, a document or a table on white has a few dozen exact colours (a 64 px sample
+ * of it: 0.88 or more of its pixels in the 64 most common); a lossless product shot on pure
+ * white has the shades of its lighting (0.81 for the flattest one measured, bottles on
+ * white). Below this share the image is not inverted, only dimmed. It costs the odd
+ * busy chart its inversion (a Wikipedia table at 0.82-0.85), which a dim survives.
+ * Calibrated on 64 px samples (adr/0003); a bigger sample has more shades.
+ */
+const MIN_DIAGRAM_EXACT_TOP64 = 0.86;
+
 export interface TriageOptions {
     /** Rendered size (CSS px) below which only dark line art is treated (icons). */
     minSide: number;
     minDarkArtSide: number;
     /** The image is stored as a photo format (see isPhotoFormat): it is never inverted as a graphic. */
     photoFormat: boolean;
+    /** The least exactTop64 of an image the diagram rule inverts; 0 for stats of a sample that is not 64 px (a full-resolution crop). */
+    minExactTop64: number;
 }
 
-const DEFAULT_OPTIONS: TriageOptions = {minSide: 48, minDarkArtSide: 12, photoFormat: false};
+const DEFAULT_OPTIONS: TriageOptions = {minSide: 48, minDarkArtSide: 12, photoFormat: false, minExactTop64: MIN_DIAGRAM_EXACT_TOP64};
 
 /**
  * A lockup (dark lettering beside a coloured mark, on transparency) has less dark than a
@@ -175,9 +255,19 @@ const MIN_LOCKUP_DARK = 0.35;
  */
 const MAX_LOCKUP_WHITE = 0.05;
 
+/**
+ * Dark art on transparency that is bigger than an icon must still be line art, not a shaded
+ * cut-out (a black phone, headphones, a shoe: left alone, dark on a dark page is no glare).
+ * What tells them apart is flatness, not the palette (dark shading falls into the same 4-bit
+ * buckets): of 9 dark device cut-outs the flattest scored 0.28 at sample sides 48-192, while
+ * antialiased lettering scores 0.41-0.46 (Gmail's lockup) and other wordmarks 0.60-1.0
+ * (adr/0003). Not MIN_GRAPHIC_FLATNESS: 0.6 left the lockup out at every sample size tried.
+ */
+const MIN_LINE_ART_FLATNESS = 0.35;
+
 /** Decide what to do with an image from its pixel stats and rendered size (CSS px). */
 export function triageImage(stats: ImageStats, size: {width: number; height: number}, options: Partial<TriageOptions> = {}): Triage {
-    const {minSide, minDarkArtSide, photoFormat} = {...DEFAULT_OPTIONS, ...options};
+    const {minSide, minDarkArtSide, photoFormat, minExactTop64} = {...DEFAULT_OPTIONS, ...options};
     const side = Math.min(size.width, size.height);
     if (stats.opaque < 0.02) {
         return {treatment: 'none', reason: 'empty'};
@@ -190,12 +280,12 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
         if (side < minDarkArtSide) {
             return {treatment: 'none', reason: 'too-small'};
         }
-        return side < minSide || isFlatGraphic(stats) ? {treatment: 'invert', reason: 'dark-on-transparent'} : {treatment: 'none', reason: 'ok'};
+        return side < minSide || stats.flatness >= MIN_LINE_ART_FLATNESS ? {treatment: 'invert', reason: 'dark-on-transparent'} : {treatment: 'none', reason: 'ok'};
     }
     if (side < minSide) {
         return {treatment: 'none', reason: 'too-small'};
     }
-    if (!photoFormat && stats.transparent < 0.3 && stats.nearWhite >= 0.45 && isFlatGraphic(stats)) {
+    if (!photoFormat && stats.transparent < 0.3 && stats.nearWhite >= 0.45 && isFlatGraphic(stats) && stats.exactTop64 >= minExactTop64) {
         return {treatment: 'invert', reason: 'diagram'};
     }
     // not confidently a graphic: never invert, dim. White-dominated images hardest

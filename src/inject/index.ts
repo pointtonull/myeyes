@@ -287,6 +287,12 @@ chrome.runtime.onMessage.addListener(onMessage);
 sendConnectionOrResumeMessage(MessageTypeCStoBG.DOCUMENT_CONNECT);
 scheduleConnectionRetry();
 
+// MyEyes!: debug builds mark every page they run on, so foxmcp.load_temp_addon can tell a loaded dev
+// build from the installed signed release (which never sets it). `__DEBUG__` is false in release builds.
+if (__DEBUG__) {
+    document.documentElement?.setAttribute('data-myeyes-debug', '1');
+}
+
 function onPageHide(e: PageTransitionEvent) {
     if (e.persisted === false) {
         sendMessage({type: MessageTypeCStoBG.DOCUMENT_FORGET, scriptId});
