@@ -25,7 +25,9 @@ class Translated(unittest.TestCase):
 class Payloads(unittest.TestCase):
     def test_addon_payload_carries_the_listing_fields(self):
         body = amo.addon_payload(LISTING, "Some **text**\n", {"summary": {"de": "alt"}})
-        self.assertEqual(body["slug"], "myeyes")
+        # "myeyes" belongs to another author on AMO: no slug is sent unless one is named
+        self.assertNotIn("slug", body)
+        self.assertEqual(amo.addon_payload(dict(LISTING, slug="x"), "d", {})["slug"], "x")
         self.assertEqual(body["summary"], {"de": None, "en-US": LISTING["summary"]})
         self.assertEqual(body["description"], {"en-US": "Some **text**"})
         self.assertEqual(body["categories"], {"firefox": ["appearance"]})

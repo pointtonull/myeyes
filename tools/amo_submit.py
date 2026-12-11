@@ -6,7 +6,9 @@
 """Maintainer tool: put MyEyes! on addons.mozilla.org (the listed channel) through AMO's API v5.
 
     amo_submit.py status                       what AMO has: add-on state, versions, previews
-    amo_submit.py listing [--dry-run]          apply amo/listing.json, description.md and PRIVACY.md
+    amo_submit.py listing [--dry-run] [--slug S]
+                                               apply amo/listing.json, description.md and PRIVACY.md; the
+                                               slug is left alone unless listing.json or --slug names one
     amo_submit.py submit PACKAGE.zip --source SOURCE.zip --release-notes "..."
                           [--validate-only]    upload, wait for AMO's validation, create the listed
                                                version with the source and the reviewer notes
@@ -47,8 +49,7 @@ def translated(text, locale, existing=None):
 def addon_payload(listing, description, existing):
     """The PATCH body for the add-on from amo/listing.json, amo/description.md and AMO's current state."""
     loc = listing["locale"]
-    return {
-        "slug": listing["slug"],
+    body = {
         "default_locale": loc,
         "summary": translated(listing["summary"], loc, existing.get("summary")),
         "description": translated(description.strip(), loc, existing.get("description")),
@@ -56,6 +57,9 @@ def addon_payload(listing, description, existing):
         "homepage": translated(listing["homepage"], loc, existing.get("homepage")),
         "support_url": translated(listing["support_url"], loc, existing.get("support_url")),
     }
+    if listing.get("slug"):
+        body["slug"] = listing["slug"]
+    return body
 
 
 def version_payload(listing, upload_uuid, approval_notes, release_notes):
@@ -160,6 +164,7 @@ def main():
     sub.add_parser("status")
     p = sub.add_parser("listing")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--slug", help="the URL name on AMO; it must be free, or the whole PATCH fails")
     p = sub.add_parser("submit")
     p.add_argument("package")
     p.add_argument("--source", required=True)
@@ -167,6 +172,8 @@ def main():
     p.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
     listing = load_listing()
+    if getattr(args, "slug", None):
+        listing["slug"] = args.slug
     amo = Amo()
     if args.command == "status":
         cmd_status(amo, listing)
