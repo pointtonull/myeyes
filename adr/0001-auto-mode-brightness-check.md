@@ -46,6 +46,27 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   when the page is already dark (`DARK_ENOUGH` = 0.08, about L\* 34) **and** the theme
   drops the brightness by less than `MIN_DROP` = 0.05. A bright "before" always keeps the
   theme, so an unfinished "after" cannot talk the theme away.
+- **A page another extension inverts is read as painted** (2026-12-11). Stylus' dark themes
+  darken a light page with `html { filter: invert(90%) hue-rotate(180deg) }` (Firefox writes
+  `invert(0.9)`). Computed colours ignore a filter on an ancestor, so the page read the
+  opposite of what the screen showed, in both directions: a light page that paints dark was
+  themed, and the theme's dark colours came out bright through the filter (the reported
+  calendar.google.com white-out); a dark page that paints light was skipped as "already dark".
+  Now the probe inverts each readable layer by what its own filter and its ancestors' filters
+  invert together (`invertedBy`, from `utils/css-filter`), and the canvas by the root's: a root
+  filter inverts the whole canvas, the default white included (headless Firefox screenshots:
+  a page with no background anywhere under `invert(0.9)` paints 25). The invert is affine in the
+  colour, so inverting each layer and then compositing is the same as the other way round. The
+  stand-in for what cannot be read (pictures, gradients) is **not** inverted: it is an
+  assumption about pixels, and an image another extension filters back is unknown either way.
+  `hue-rotate` is not modelled (it keeps greys). When the root or the body inverts by at least
+  half (`pageIsInverted`, read with the theme's sheets off), the shortcuts that read computed
+  colours are skipped and the probe decides alone: the `color-scheme` meta, the `dark`
+  class and `data-theme`, and the strict sampling in `hasBuiltInDarkTheme`, which also lost
+  upstream's `filter.includes('invert(1)')` guess ("a root inverted by 100% is a dark page").
+  Detector hints are not touched. The "after" is read through the same inversion, so the
+  theme's darker colours show as a brighter page, never as a drop: a page that paints dark
+  stays "not needed".
 - **Filter engines** invert in the compositor, so their "after" cannot be measured: the
   dark "before" decides alone.
 - **The first check does not wait for `load`** (amended 2026-12-10). It runs as soon as the
@@ -91,8 +112,23 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   pictures is therefore read darker than it is. The box is also bigger than the painted
   shape for a rounded avatar (about 27%), which errs the other way.
 
+- Under another extension's inverting filter the theme cannot make the screen darker: it
+  darkens computed colours and the filter flips them. So a natively dark page that Stylus
+  turned bright (2026-12-11) is no longer skipped, but it is not fixed either: the theme stays
+  on a page that stays bright. Only cancelling the filter helps, which AI Enhance does on
+  request (`unfilterFix`); Auto does not.
+- Before the verdict, `fallback.js` still flattens every background to `#181a1b` (a dark
+  system only), and under an inverting root that paints light for the same 130 to 450 ms,
+  until the verdict removes it. Not measured.
+- The reading does not model `hue-rotate` (greys are kept; a saturated background moves a
+  little in luminance), nor a `filter` that blurs, dims or brightens. Detector hints
+  (`src/config/detector-hints.config`) still decide as before for the sites that have one.
+
 ## Revisit when
 
+- A page bright on screen under another extension's filter should be fixed by Auto itself:
+  cancel the root's filter as AI Enhance does (`unfilterFix`), with the same check that the
+  whole frame does not get brighter. Not done: it changes a page the user themed on purpose.
 - A natively dark page is still darkened a second time (look at the
   `brightness without theme X, with Y` log line: it shows both numbers).
 - A page that still needs a theme is left light (read the same log line before touching

@@ -17,6 +17,16 @@ Cases (what Auto must do, see utils/brightness-effect.ts):
   late     white loading shell that turns dark after the DOM is ready, chips included
            -> left alone (the re-check after load sees the finished page)
 
+Another extension's dark theme inverts the root (Stylus: `html { filter: invert(90%) hue-rotate(180deg) }`,
+in a head <style>, so it is there at the first look): computed colours then say the opposite of the screen
+(adr/0001, "inverted by another extension"):
+  stylus      white page, `color-scheme: light` meta, pictures counter-inverted as Stylus themes do ->
+              left alone: it already paints dark, and theming it would be inverted back to white
+  stylusdark  natively dark page, no declaration -> themed: it paints light (the strict colour test
+              would say "dark" and skip it). The theme cannot make it dark, only the filter could
+  stylusdecl  the same page declaring `color-scheme: dark` -> themed: the declaration describes the
+              colours under the filter, not the screen
+
 Audit of the pages that must be left alone ("don't apply any change"): a head script logs every
 DOM change of the extension (`darkreader*` nodes, `data-darkreader*` / `data-myeyes*` attributes)
 with its time, and the report lists what is still on the page afterwards (`residue`, must be
@@ -259,6 +269,26 @@ setTimeout(() => { window.flipAt = Math.round(performance.now() - T0); document.
 <body><h1>Natively dark, still loading a big picture</h1><img src="/slow.png" width=240 height=160 alt="">
 <div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <script>const CASE = 'slow'; %(script)s addChips();</script>""",
+    # a Stylus-style dark theme on a light page: the root is inverted (the canvas too), pictures are
+    # inverted back. The page paints dark, so Auto must not darken it a second time
+    "stylus": """<!doctype html><meta charset=utf-8><meta name=color-scheme content=light><script>%(head)s</script><title>stylus</title>
+<style>%(css)s html{filter:invert(90%%) hue-rotate(180deg)} body{background:#fff;color:#222}
+img{display:block;margin:24px 0;filter:invert(1) hue-rotate(180deg)}</style>
+<body><h1>Light page under an inverting dark theme</h1><img src="/white.png" width=240 height=160 alt="">
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'stylus'; %(script)s</script>""",
+    # a natively dark page under the same theme: it paints light. No declaration, so the strict colour
+    # test (computed colours are dark) would have said "already dark"
+    "stylusdark": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>stylusdark</title>
+<style>%(css)s html{filter:invert(90%%) hue-rotate(180deg)} body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Dark page under an inverting dark theme</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'stylusdark'; %(script)s</script>""",
+    "stylusdecl": """<!doctype html><meta charset=utf-8><meta name=color-scheme content=dark><script>%(head)s</script><title>stylusdecl</title>
+<style>%(css)s html{filter:invert(90%%) hue-rotate(180deg)} body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Dark page declaring color-scheme: dark, under an inverting dark theme</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'stylusdecl'; %(script)s</script>""",
     "late": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>late</title>
 <style>%(css)s body{background:#fff;color:#222} body.dark{background:#131314;color:#e3e3e3}</style>
 <body><h1>Loading shell, then dark</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
@@ -266,7 +296,8 @@ setTimeout(() => { window.flipAt = Math.round(performance.now() - T0); document.
 addEventListener('DOMContentLoaded', () => setTimeout(() => { document.body.classList.add('dark'); addChips(); }, 400));</script>""",
 }
 
-EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True}
+EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True,
+                 "stylus": False, "stylusdark": True, "stylusdecl": True}
 
 THEME_NODE = "style.darkreader.darkreader--user-agent"
 

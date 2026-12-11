@@ -11,6 +11,15 @@ fetch-through-the-background path as on a real site.
     python3 tools/triage_live_check.py --expect invert       # exit 1 unless it is inverted
     python3 tools/triage_live_check.py --image https://example.org/logo.png --size 200x80 --expect none
 
+The CSS background path (dynamic-theme/image.ts, a 32 px sample: adr/0003) is a different code path
+from <img> triage. `--background` puts the image under test as the `background-image` of a <div> (from
+a stylesheet rule, so it can be overlaid) and reports what the theme did to it: `invert` (the image
+was swapped for an inverted copy), `overlay` (kept, under a dark box-shadow, shown again on hover) or
+`none`. `--image-file` serves a local file same-origin instead of fetching a URL:
+
+    python3 tools/triage_live_check.py --background --image-file bottles.png --size 330x257 --expect overlay
+    python3 tools/triage_live_check.py --background --image-file chart.png --size 330x186 --expect invert
+
 Needs: a Firefox debug build (`npm run debug -- --firefox`, i.e. build/debug/firefox), the
 devDependency web-ext (`npm install`) and Firefox itself. Python standard library only.
 
@@ -20,6 +29,7 @@ the page waits a few seconds after the control's verdict before it reports.
 """
 import argparse
 import json
+import mimetypes
 import os
 import signal
 import struct
@@ -39,7 +49,7 @@ GMAIL_LOGO = "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/logo_gmail_lockup_def
 PAGE = """<!doctype html><meta charset=utf-8><title>triage live check</title>
 <body style="background:#fff;color:#222;font:16px sans-serif;padding:24px">
 <p>Image under test:</p>
-<img id=subject src="%(image)s" width=%(width)d height=%(height)d>
+%(subject)s
 <p>Control (same-origin black logo on transparency):</p>
 <img id=control src="/control.png" width=64 height=64>
 <script>
@@ -47,8 +57,10 @@ const ids = ['subject', 'control'];
 const t0 = performance.now();
 const state = () => Object.fromEntries(ids.map((id) => {
     const el = document.getElementById(id);
-    return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: getComputedStyle(el).filter,
-                 complete: el.complete, natural: [el.naturalWidth, el.naturalHeight]}];
+    const cs = getComputedStyle(el);
+    return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter,
+                 complete: el.complete, natural: [el.naturalWidth, el.naturalHeight],
+                 backgroundImage: cs.backgroundImage.slice(0, 60), boxShadow: cs.boxShadow}];
 }));
 let seen = 0;
 const timer = setInterval(() => {
@@ -67,6 +79,21 @@ const timer = setInterval(() => {
 }, 500);
 </script>
 """
+
+SUBJECT_IMG = '<img id=subject src="%(image)s" width=%(width)d height=%(height)d>'
+# a rule from a stylesheet (not an inline style): only then can the theme overlay the element
+SUBJECT_BACKGROUND = """<style>#subject { width: %(width)dpx; height: %(height)dpx; background: url("%(image)s") no-repeat 0 0; }</style>
+<div id=subject></div>"""
+OVERLAY_SHADOW = "rgba(0, 0, 0, 0.6)"  # utils/image-triage OVERLAY_SHADOW
+
+
+def background_treatment(subject: dict, original: str) -> str:
+    """What the theme did to a CSS background: invert (swapped for another image), overlay (dark box-shadow) or none."""
+    if OVERLAY_SHADOW in subject["boxShadow"]:
+        return "overlay"
+    if original not in subject["backgroundImage"]:
+        return "invert"
+    return "none"
 
 
 def control_png() -> bytes:
@@ -87,8 +114,10 @@ def control_png() -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")
 
 
-def serve(page: str, report: dict, got: threading.Event) -> ThreadingHTTPServer:
+def serve(page: str, report: dict, got: threading.Event, image_file: Path | None = None) -> ThreadingHTTPServer:
     control = control_png()
+    subject = image_file.read_bytes() if image_file else b""
+    subject_type = (mimetypes.guess_type(image_file.name)[0] if image_file else None) or "application/octet-stream"
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):  # silence the per-request log
@@ -104,6 +133,8 @@ def serve(page: str, report: dict, got: threading.Event) -> ThreadingHTTPServer:
         def do_GET(self):
             if self.path == "/control.png":
                 self._send(control, "image/png")
+            elif self.path.startswith("/subject") and image_file:
+                self._send(subject, subject_type)
             else:
                 self._send(page.encode(), "text/html; charset=utf-8")
 
@@ -121,7 +152,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", default=GMAIL_LOGO, help="URL of the image under test (default: Gmail's header logo)")
     ap.add_argument("--size", default="109x40", help="rendered size WxH in CSS px (default: 109x40, as Gmail renders it)")
-    ap.add_argument("--expect", choices=["invert", "dim", "glare", "none"], help="exit 1 unless the image gets this treatment")
+    ap.add_argument("--image-file", type=Path, help="serve this local image same-origin as the image under test (instead of --image)")
+    ap.add_argument("--background", action="store_true", help="test the image as a CSS background-image (dynamic-theme/image.ts), not an <img>")
+    ap.add_argument("--expect", choices=["invert", "dim", "glare", "overlay", "none"], help="exit 1 unless the image gets this treatment (overlay: --background only)")
     ap.add_argument("--build-dir", type=Path, default=REPO / "build/debug/firefox")
     ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None, help="Firefox binary (default: web-ext's own lookup)")
     ap.add_argument("--timeout", type=int, default=120, help="seconds to wait for the report")
@@ -133,10 +166,15 @@ def main() -> int:
         print(f"need a debug build in {args.build_dir} and web-ext ({web_ext}): npm install && npm run debug -- --firefox", file=sys.stderr)
         return 2
 
-    page = PAGE % {"image": args.image, "width": width, "height": height, "limit": (args.timeout - 20) * 1000}
+    if args.image_file and not args.image_file.is_file():
+        print(f"no such file: {args.image_file}", file=sys.stderr)
+        return 2
+    image = f"/subject{args.image_file.suffix}" if args.image_file else args.image
+    subject = (SUBJECT_BACKGROUND if args.background else SUBJECT_IMG) % {"image": image, "width": width, "height": height}
+    page = PAGE % {"subject": subject, "limit": (args.timeout - 20) * 1000}
     report: dict = {}
     got = threading.Event()
-    server = serve(page, report, got)
+    server = serve(page, report, got, args.image_file)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
 
     cmd = [str(web_ext), "run", "--source-dir", str(args.build_dir), "--start-url", url,
@@ -157,12 +195,14 @@ def main() -> int:
     if not ok:
         print(f"no report within {args.timeout} s: see {log_path}", file=sys.stderr)
         return 1
+    if args.background:
+        report["background_treatment"] = background_treatment(report["images"]["subject"], image)
     print(json.dumps(report, indent=1))
     if not report["theme"]["triageSheet"] or report["images"]["control"]["verdict"] != "invert":
         print("harness problem: the theme or triage did not run (the control should be inverted)", file=sys.stderr)
         return 1
     if args.expect:
-        got_treatment = report["images"]["subject"]["verdict"] or "none"
+        got_treatment = report["background_treatment"] if args.background else (report["images"]["subject"]["verdict"] or "none")
         if got_treatment != args.expect:
             print(f"expected {args.expect}, got {got_treatment}", file=sys.stderr)
             return 1

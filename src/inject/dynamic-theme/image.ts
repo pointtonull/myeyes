@@ -3,7 +3,7 @@ import {getSVGFilterMatrixValue} from '../../generators/svg-filter';
 import AsyncQueue from '../../utils/async-queue';
 import {getSRGBLightness} from '../../utils/color';
 import type {RGBA} from '../../utils/color';
-import {imageStats, isFlatGraphic, isPhotoFormat} from '../../utils/image-triage';
+import {imageStats, isFlatBackgroundGraphic, isPhotoFormat} from '../../utils/image-triage';
 import {loadAsBlob, loadAsDataURL} from '../../utils/network';
 import {getHashCode} from '../../utils/text';
 import {addReadyStateCompleteListener, isReadyStateComplete} from '../utils/dom';
@@ -20,17 +20,21 @@ export interface ImageDetails {
     isLight: boolean;
     isTransparent: boolean;
     isLarge: boolean;
-    /** MyEyes!: made of flat, exactly-equal colour runs (a graphic, not a photo): see utils/image-triage isFlatGraphic. */
-    isFlat?: boolean;
+    /**
+     * MyEyes!: made of flat, exactly-equal runs of few exact colours (a chart, a document, a logo; not a
+     * photo, not a lossless product shot on white): see utils/image-triage isFlatBackgroundGraphic.
+     * Replaces an earlier `isFlat` (no exact-colour gate), so an entry cached by that build has none: not sure.
+     */
+    isDiagram?: boolean;
     /** MyEyes!: stored as JPEG, a photo format: never inverted as a graphic (utils/image-triage isPhotoFormat). */
     isPhotoFormat?: boolean;
     solidColor?: RGBA | null;
     useViewBox?: boolean;
 }
 
-/** MyEyes!: confidently not a photo (flat colour runs, not a JPEG). Stats missing from an old cache entry mean "not sure". */
+/** MyEyes!: confidently not a photo (a flat diagram, not a JPEG). Stats missing from an old cache entry mean "not sure". */
 export function isConfidentGraphic(details: ImageDetails): boolean {
-    return details.isFlat === true && details.isPhotoFormat !== true;
+    return details.isDiagram === true && details.isPhotoFormat !== true;
 }
 
 const imageManager = new AsyncQueue();
@@ -130,6 +134,7 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
     });
 }
 
+// MyEyes!: the exact-colour gate of isFlatBackgroundGraphic (utils/image-triage) is calibrated on samples of this size
 const MAX_ANALYSIS_PIXELS_COUNT = 32 * 32;
 let canvas: HTMLCanvasElement | OffscreenCanvas | null;
 let context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
@@ -173,7 +178,7 @@ function analyzeImage(image: ImageBitmap | HTMLImageElement) {
             isLight: false,
             isTransparent: false,
             isLarge: false,
-            isFlat: false,
+            isDiagram: false,
             averageColor: null,
         };
     }
@@ -266,7 +271,7 @@ function analyzeImage(image: ImageBitmap | HTMLImageElement) {
         isTransparent: ((transparentPixelsCount / totalPixelsCount) >= TRANSPARENT_IMAGE_THRESHOLD),
         isLarge,
         // drawn without smoothing (see createCanvas), as the flatness stat expects
-        isFlat: isFlatGraphic(imageStats(d, width)),
+        isDiagram: isFlatBackgroundGraphic(imageStats(d, width)),
         solidColor,
     };
 }

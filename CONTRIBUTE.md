@@ -143,6 +143,7 @@ npm test
 - 🌓 **Auto mode in a real browser:** `python3 tools/auto_live_check.py [--case light|header|chips|late]` loads the debug build into a headless throwaway Firefox, serves a light page, a page with a dark header, a natively dark page with pastel chips and a page that turns dark after load, and reports whether the theme is still on each. Exits 1 on a surprise. Rationale: `adr/0001-auto-mode-brightness-check.md`.
 - 🌐 **A real site:** run `web-ext` (above) and visit a page. The extension only touches pages while loaded, and `web-ext`'s throwaway profile keeps it away from your real logins.
 - 🖼️ **Image triage in a real browser:** `python3 tools/triage_live_check.py --image <url> --size 109x40 --expect invert` loads the debug build into a headless throwaway Firefox, shows that one image on a light page and reports what the extension did to it (the verdict and the filter). With no arguments it checks Gmail's header logo. Exits 1 when the verdict isn't the expected one.
+- 🧮 **Re-cutting the image-triage thresholds:** `tools/triage_corpus/` rebuilds the 101-image corpus that `adr/0003-image-triage-signals.md` was measured on from `corpus.json` (no image is committed), measures it in a throwaway headless Firefox and prints the verdicts of the current rules. Steps: `tools/triage_corpus/README.md`.
 
 **Upstream & provenance**
 
@@ -161,7 +162,7 @@ src/inject/osd.ts         the on-screen confirmations (drawn); src/utils/osd-mes
 src/background/extension.ts   keyboard commands & settings plumbing
 src/utils/                pure, tested logic: named-themes, site-enable, image-triage, usercss, glare-metric…
 src/config/               bundled per-site fixes (offline fallback; updated from upstream at runtime)
-tools/                    preview_popup.py, compare_shots.py, triage_live_check.py, auto_live_check.py, sync_locales.py, icon & mascot scripts
+tools/                    preview_popup.py, compare_shots.py, triage_live_check.py, auto_live_check.py, sync_locales.py, triage_corpus/, icon & mascot scripts
 tests/unit/               Jest tests
 brand/                    logo, UI kit, the design mockups (brand/reference/*) our UI is aiming at
 ```

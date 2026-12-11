@@ -5,6 +5,7 @@ import {
     WHITE,
     compositeLayers,
     coverShare,
+    invertColor,
     isThemeRedundant,
     meanLuminance,
     meanLuminanceBlended,
@@ -53,6 +54,63 @@ describe('compositeLayers', () => {
         // top first: white 50% sits on top of black 50% which sits on the white backdrop
         expect(compositeLayers(layers)).toEqual({r: 191, g: 191, b: 191});
         expect(compositeLayers([{r: 0, g: 0, b: 0, a: 0.5}])).toEqual({r: 128, g: 128, b: 128});
+    });
+});
+
+describe('invertColor', () => {
+    it('is what filter: invert(amount) paints, per channel', () => {
+        expect(invertColor(WHITE, 1)).toEqual({r: 0, g: 0, b: 0});
+        expect(invertColor({r: 0, g: 100, b: 255}, 1)).toEqual({r: 255, g: 155, b: 0});
+        // Stylus' invert(90%) on white leaves a dark grey (25.5; Firefox paints a white page under it as 25)
+        expect(invertColor(WHITE, 0.9)).toEqual({r: 26, g: 26, b: 26});
+        expect(invertColor(DARK_CANVAS, 0)).toEqual(DARK_CANVAS);
+    });
+
+    it('leaves mid grey where it is and keeps alpha, clamping the amount', () => {
+        expect(invertColor({r: 127.5, g: 127.5, b: 127.5, a: 0.4}, 0.7)).toEqual({r: 128, g: 128, b: 128, a: 0.4});
+        expect(invertColor(WHITE, 3)).toEqual({r: 0, g: 0, b: 0});
+        expect(invertColor(WHITE, -1)).toEqual(WHITE);
+    });
+
+    it('inverting every layer then compositing equals compositing then inverting', () => {
+        const layers: Layer[] = [
+            {r: 200, g: 40, b: 90, a: 0.3},
+            {r: 20, g: 220, b: 60, a: 0.5},
+            {r: 255, g: 255, b: 255, a: 1},
+        ];
+        const amount = 0.9;
+        const viaLayers = compositeLayers(layers.map((l) => invertColor(l, amount)), invertColor(WHITE, amount));
+        const viaResult = invertColor(compositeLayers(layers, WHITE), amount);
+        for (const channel of ['r', 'g', 'b'] as const) {
+            expect(Math.abs(viaLayers[channel] - viaResult[channel])).toBeLessThanOrEqual(1);
+        }
+    });
+});
+
+describe('a page another extension inverts (Stylus: html { filter: invert(90%) hue-rotate(180deg) })', () => {
+    const luminanceOf = (cells: Color[], amount: number) =>
+        meanLuminance(grid(cells.map(([r, g, b]) => {
+            const c = invertColor({r, g, b}, amount);
+            return [c.r, c.g, c.b] as Color;
+        })));
+
+    it('a white page paints dark, so the theme is not needed', () => {
+        const white = fill(100, [255, 255, 255]);
+        expect(isThemeRedundant(meanLuminance(grid(white)), null)).toBe(false); // read as computed: kept, the old mistake
+        expect(isThemeRedundant(luminanceOf(white, 0.9), null)).toBe(true);
+    });
+
+    it('a dark page paints light, so Auto no longer skips it', () => {
+        const dark = fill(100, CALENDAR_DARK);
+        expect(isThemeRedundant(meanLuminance(grid(dark)), null)).toBe(true); // read as computed: skipped, the old mistake
+        expect(isThemeRedundant(luminanceOf(dark, 0.9), null)).toBe(false);
+    });
+
+    it('the theme only makes it brighter on screen, which is not a drop', () => {
+        const before = luminanceOf(fill(100, [255, 255, 255]), 0.9);
+        const after = luminanceOf(fill(100, DR_DARK), 0.9); // the theme darkens the computed colours, the filter flips them
+        expect(after).toBeGreaterThan(before);
+        expect(isThemeRedundant(before, after)).toBe(true);
     });
 });
 

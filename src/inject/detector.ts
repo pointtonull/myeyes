@@ -4,14 +4,18 @@ import type {RGB} from '../utils/brightness-effect';
 import {getSRGBLightness, parseColorWithCache} from '../utils/color';
 import {isSystemDarkModeEnabled} from '../utils/media-query';
 
-import {sampleViewportBrightness} from './brightness-probe';
+import {pageIsInverted, sampleViewportBrightness} from './brightness-probe';
 import {logInfo} from './utils/log';
 
 const COLOR_SCHEME_META_SELECTOR = 'meta[name="color-scheme"]';
 
+// MyEyes!: upstream also said "dark" for a root filter containing `invert(1)`. That guessed the page
+// was light and inverted, and missed `invert(90%)` (Stylus), which Firefox writes `invert(0.9)`. A page
+// inverted by another extension is now left to the probe, which reads what the screen shows
+// (see runCheck, isAlreadyDark and brightness-probe).
 function hasBuiltInDarkTheme() {
     const rootStyle = getComputedStyle(document.documentElement);
-    if (rootStyle.filter.includes('invert(1)') || rootStyle.colorScheme === 'dark') {
+    if (rootStyle.colorScheme === 'dark') {
         return true;
     }
 
@@ -84,8 +88,32 @@ function hasBuiltInDarkTheme() {
     return finalLightness < 0.5;
 }
 
+/** The sheets of the theme (any engine), the ones the verdict switches off to look at the page without it. */
+function themeSheets(): CSSStyleSheet[] {
+    return Array.from(document.styleSheets).filter((s) => (s.ownerNode as HTMLElement)?.classList.contains('darkreader'))
+        .concat(
+            Array.isArray(document.adoptedStyleSheets) ? Array.from(document.adoptedStyleSheets).filter(
+                (s) => (s.cssRules?.[0] as CSSStyleRule)?.selectorText?.startsWith('#__darkreader')
+            ) : [],
+        );
+}
+
+/** Does something other than the theme invert the page (see pageIsInverted)? Looks with the theme's sheets off. */
+function invertedWithoutTheme(): boolean {
+    const sheets = themeSheets();
+    sheets.forEach((sheet) => sheet.disabled = true);
+    try {
+        return pageIsInverted();
+    } finally {
+        sheets.forEach((sheet) => sheet.disabled = false);
+    }
+}
+
 function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () => void) {
-    const colorSchemeMeta = document.querySelector(COLOR_SCHEME_META_SELECTOR) as HTMLMetaElement;
+    // an explicit declaration (color-scheme meta, a `dark` class) describes the page's own colours; under
+    // another extension's inverting filter the screen shows the opposite, so only the probe can decide
+    const trustDeclarations = !invertedWithoutTheme();
+    const colorSchemeMeta = trustDeclarations ? document.querySelector(COLOR_SCHEME_META_SELECTOR) as HTMLMetaElement : null;
     if (colorSchemeMeta) {
         const content = colorSchemeMeta.content.toLocaleLowerCase();
         const isStrictlyDark = content === 'dark' || content === 'only dark';
@@ -97,9 +125,11 @@ function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () 
     }
 
     if (
-        document.documentElement.classList.contains('dark') ||
-        document.body?.classList.contains('dark') ||
-        document.documentElement.dataset.theme?.toLocaleLowerCase() === 'dark'
+        trustDeclarations && (
+            document.documentElement.classList.contains('dark') ||
+            document.body?.classList.contains('dark') ||
+            document.documentElement.dataset.theme?.toLocaleLowerCase() === 'dark'
+        )
     ) {
         callback(true);
         return;
@@ -126,18 +156,14 @@ function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () 
  * `mediaColor`: what a cell under a picture, video, canvas or frame counts as (brightness-probe).
  */
 function isAlreadyDark(mediaColor: RGB = WHITE): boolean {
-    const drSheets = Array.from(document.styleSheets).filter((s) => (s.ownerNode as HTMLElement)?.classList.contains('darkreader'))
-        .concat(
-            Array.isArray(document.adoptedStyleSheets) ? Array.from(document.adoptedStyleSheets).filter(
-                (s) => (s.cssRules?.[0] as CSSStyleRule)?.selectorText?.startsWith('#__darkreader')
-            ) : [],
-        );
+    const drSheets = themeSheets();
     drSheets.forEach((sheet) => sheet.disabled = true);
 
     let strictlyDark = false;
     let before = 1;
     try {
-        strictlyDark = hasBuiltInDarkTheme();
+        // the strict test reads computed colours: under an inverting filter it says the opposite of the screen
+        strictlyDark = !pageIsInverted() && hasBuiltInDarkTheme();
         if (!strictlyDark) {
             before = sampleViewportBrightness(mediaColor);
         }

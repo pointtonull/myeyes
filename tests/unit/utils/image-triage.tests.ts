@@ -4,6 +4,7 @@ import {
     REVEAL_ATTR,
     elementSelector,
     imageStats,
+    isFlatBackgroundGraphic,
     isFlatGraphic,
     isPhotoFormat,
     overlayCSS,
@@ -456,6 +457,54 @@ describe('triage of real images', () => {
 
     it('a large rendering of the Gmail logo is inverted too, unlike a dark product cut-out', () => {
         expect(triageImage(gmailLogo, BIG)).toEqual({treatment: 'invert', reason: 'dark-on-transparent'});
+    });
+});
+
+/**
+ * The CSS background path samples about 1024 pixels (32×32) and asks isFlatBackgroundGraphic whether to invert a
+ * light image. Real stats of that sample (adr/0003, "The CSS background path"), made the way the path makes it:
+ * canvas drawImage without smoothing, k = sqrt(1024 / pixels), sizes rounded up. Of 14 images that reach the gate
+ * (light, not transparent, not a JPEG, at most 512×512, flat) one is a product shot, the bottles on pure white.
+ */
+describe('flat background graphic (a ~1024-pixel sample of a CSS background image)', () => {
+    const real = (opaque: number, transparent: number, meanY: number, nearWhite: number, dark: number, paletteTop8: number, flatness: number, exactTop64: number): ImageStats =>
+        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness, exactTop64});
+
+    // the same bottles, 32×25 (784 pixels: the most exact of 7 budgets), 37×29 (1024: what ships), 55×43 (2304)
+    const bottles = [
+        real(1, 0, 0.83, 0.77, 0.08, 0.86, 0.64, 0.844),
+        real(1, 0, 0.84, 0.78, 0.09, 0.86, 0.65, 0.834),
+        real(1, 0, 0.83, 0.78, 0.08, 0.85, 0.67, 0.818),
+    ];
+    const charts: Array<[string, ImageStats]> = [
+        ['line chart (StatCounter), 64×37: the least exact chart of the corpus', real(1, 0, 0.94, 0.88, 0, 0.91, 0.76, 0.899)],
+        ['line chart (StatCounter), 43×25', real(1, 0, 0.95, 0.89, 0, 0.94, 0.75, 0.927)],
+        ['map with a legend (Human trafficking in Europe)', real(1, 0, 0.81, 0.79, 0.03, 0.92, 0.69, 0.92)],
+        ['stacked bars (Wikimedia statistics)', real(1, 0, 0.8, 0.74, 0.09, 0.91, 0.68, 0.928)],
+        ['logo on white (Simon & Schuster)', real(1, 0, 0.87, 0.84, 0.08, 0.94, 0.67, 0.938)],
+        ['document screenshot (RFC, resized to 512 px first)', real(1, 0, 0.95, 0.92, 0, 0.98, 0.79, 0.973)],
+        ['math formula on white', real(1, 0, 0.98, 0.96, 0, 1, 0.9, 1)],
+    ];
+
+    it('a lossless product shot on pure white passes the palette and flatness tests, and is held by its shades', () => {
+        for (const s of bottles) {
+            expect(isFlatGraphic(s)).toBe(true);
+            expect(isFlatBackgroundGraphic(s)).toBe(false);
+        }
+    });
+
+    it.each(charts)('keeps inverting %s', (_name, s) => {
+        expect(isFlatBackgroundGraphic(s)).toBe(true);
+    });
+
+    it('cuts at 0.87, between the most exact product (0.844) and the least exact chart (0.899)', () => {
+        expect(isFlatBackgroundGraphic({...bottles[1], exactTop64: 0.87})).toBe(true);
+        expect(isFlatBackgroundGraphic({...bottles[1], exactTop64: 0.8699})).toBe(false);
+    });
+
+    it('still needs a flat graphic, however exact its colours', () => {
+        expect(isFlatBackgroundGraphic({...bottles[1], flatness: 0.59, exactTop64: 1})).toBe(false);
+        expect(isFlatBackgroundGraphic({...bottles[1], paletteTop8: 0.79, exactTop64: 1})).toBe(false);
     });
 });
 

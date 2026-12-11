@@ -1,6 +1,7 @@
 import {parseColorWithCache} from '../utils/color';
-import {DARK_CANVAS, WHITE, compositeLayers, coverShare, meanLuminanceBlended, usesDarkCanvas} from '../utils/brightness-effect';
+import {DARK_CANVAS, WHITE, compositeLayers, coverShare, invertColor, meanLuminanceBlended, usesDarkCanvas} from '../utils/brightness-effect';
 import type {Layer, RGB, Rect} from '../utils/brightness-effect';
+import {MOSTLY_INVERTED, composeInvert, invertAmount, netInvert} from '../utils/css-filter';
 import {isSystemDarkModeEnabled} from '../utils/media-query';
 
 /**
@@ -16,11 +17,30 @@ import {isSystemDarkModeEnabled} from '../utils/media-query';
  * share of the cell its box covers, not the whole cell: an avatar or an icon
  * button is a few percent of a cell, a hero picture or a gradient on a wrapper
  * all of it. The rest of the cell is what is stacked under the element.
+ *
+ * Computed colours ignore a `filter` on the element or an ancestor, and another extension's dark
+ * theme (Stylus: `html { filter: invert(90%) hue-rotate(180deg) }`) paints a light page dark and a
+ * dark page light that way. So each readable layer is inverted by what its own and its ancestors'
+ * filters invert (css-filter), and the canvas by the root's: a root filter inverts the whole canvas,
+ * the default white included (checked in Firefox, headless screenshots). The stand-in for what
+ * cannot be read is not inverted: it is an assumption about the pixels, not a computed colour.
  */
 
 const COLS = 16;
 const ROWS = 10;
 const MEDIA = new Set(['IMG', 'VIDEO', 'CANVAS', 'IFRAME', 'EMBED', 'OBJECT']);
+
+/**
+ * Whether the page's root or body inverts what the page paints, by a filter that is not the
+ * theme's (call it with the theme's sheets off): then computed colours say the opposite of the
+ * screen, so the explicit "dark" signals (`color-scheme`, a `dark` class) and the strict
+ * colour test describe the page without the filter and cannot decide.
+ */
+export function pageIsInverted(): boolean {
+    const rootFilter = getComputedStyle(document.documentElement).filter;
+    const bodyFilter = document.body ? getComputedStyle(document.body).filter : 'none';
+    return Math.max(netInvert([rootFilter]), netInvert([rootFilter, bodyFilter])) >= MOSTLY_INVERTED;
+}
 
 /**
  * Mean linear luminance of the viewport as it is painted right now, 0..1 (1 when unreadable).
@@ -34,7 +54,6 @@ export function sampleViewportBrightness(mediaColor: RGB = WHITE): number {
     const height = Math.max(1, innerHeight);
     const root = document.documentElement;
     const rootStyle = getComputedStyle(root);
-    const backdrop = usesDarkCanvas(rootStyle.colorScheme, isSystemDarkModeEnabled()) ? DARK_CANVAS : WHITE;
     const styles = new Map<Element, CSSStyleDeclaration>();
     const styleOf = (el: Element) => {
         let style = styles.get(el);
@@ -44,6 +63,26 @@ export function sampleViewportBrightness(mediaColor: RGB = WHITE): number {
         }
         return style;
     };
+    // what the filters of an element and all its ancestors invert together, 0..1 (0 for nearly every page)
+    const nets = new Map<Element, number>();
+    const invertedBy = (el: Element) => {
+        const path: Element[] = [];
+        let net = 0;
+        for (let e: Element | null = el; e; e = e.parentElement) {
+            const known = nets.get(e);
+            if (known !== undefined) {
+                net = known;
+                break;
+            }
+            path.push(e);
+        }
+        for (let i = path.length - 1; i >= 0; i--) {
+            net = composeInvert(net, invertAmount(styleOf(path[i]).filter));
+            nets.set(path[i], net);
+        }
+        return net;
+    };
+    const backdrop = invertColor(usesDarkCanvas(rootStyle.colorScheme, isSystemDarkModeEnabled()) ? DARK_CANVAS : WHITE, invertedBy(root));
     const rects = new Map<Element, DOMRect>();
     const rectOf = (el: Element) => {
         let rect = rects.get(el);
@@ -89,10 +128,11 @@ export function sampleViewportBrightness(mediaColor: RGB = WHITE): number {
                     markUnreadable(el, mediaColor);
                 } else {
                     const style = styleOf(el);
-                    const color = parseColorWithCache(style.backgroundColor);
-                    if (!color) {
+                    const parsed = parseColorWithCache(style.backgroundColor);
+                    if (!parsed) {
                         markUnreadable(el, WHITE);
                     } else {
+                        const color = invertColor(parsed, invertedBy(el));
                         const alpha = (color.a ?? 1) * (parseFloat(style.opacity) || 0);
                         const total = covered + (1 - covered) * alpha;
                         if (style.backgroundImage !== 'none' && total < 0.99) {

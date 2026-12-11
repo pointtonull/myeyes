@@ -230,6 +230,25 @@ export function isPhotoFormat(url: string, mime = ''): boolean {
  */
 const MIN_DIAGRAM_EXACT_TOP64 = 0.86;
 
+/**
+ * The same gate for the CSS background path, which samples about 1024 pixels (32×32; see
+ * MAX_ANALYSIS_PIXELS_COUNT in inject/dynamic-theme/image.ts), a quarter of the 64 px sample
+ * above, so the 0.86 cut does not carry over: the same lossless product shot (bottles on white)
+ * reads 0.82-0.84 here, against at most 0.83 at 64 px, and charts 0.90 or more, against 0.88.
+ * Over sample budgets of 784-2304 pixels the product tops out at 0.844 and the least exact chart
+ * is 0.899, so the cut is the middle of that gap (adr/0003). Calibrate again if the budget changes.
+ */
+const MIN_BACKGROUND_EXACT_TOP64 = 0.87;
+
+/**
+ * Whether the ~1024-pixel sample of a CSS background image is confidently a chart, a document or
+ * a logo (flat runs of few exact colours) and not a lossless product shot on white, which a
+ * palette count and a neighbour count alone cannot tell apart. Not a JPEG test: see isPhotoFormat.
+ */
+export function isFlatBackgroundGraphic(stats: ImageStats): boolean {
+    return isFlatGraphic(stats) && stats.exactTop64 >= MIN_BACKGROUND_EXACT_TOP64;
+}
+
 export interface TriageOptions {
     /** Rendered size (CSS px) below which only dark line art is treated (icons). */
     minSide: number;

@@ -52,6 +52,18 @@ export const BLACK: RGB = {r: 0, g: 0, b: 0};
 /** What the browser paints behind a page that asks for a dark colour scheme and sets no background. */
 export const DARK_CANVAS: RGB = {r: 28, g: 27, b: 34};
 
+/**
+ * What `filter: invert(amount)` paints for a colour: `c + amount·(255 − 2c)` per channel (the
+ * shorthand works on sRGB values; `hue-rotate`, usually paired with it, is not modelled, it keeps
+ * greys and moves luminance a little for saturated colours). Affine in the colour, so inverting
+ * every layer and then compositing gives the same as compositing and then inverting.
+ */
+export function invertColor<T extends RGB>(color: T, amount: number): T {
+    const a = Math.min(1, Math.max(0, amount));
+    const flip = (c: number) => Math.round(c + a * (255 - 2 * c));
+    return {...color, r: flip(color.r), g: flip(color.g), b: flip(color.b)};
+}
+
 /** Composite background layers, given top first, over the canvas behind the page. */
 export function compositeLayers(layers: Layer[], backdrop: RGB = WHITE): RGB {
     let {r, g, b} = backdrop;

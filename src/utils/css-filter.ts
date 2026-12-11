@@ -9,6 +9,9 @@
  * fix is inverted along with the rest.
  */
 
+/** A net inversion from here up turns a page's own colours into their opposite on screen. */
+export const MOSTLY_INVERTED = 0.5;
+
 /** How much one computed `filter` value inverts, 0..1. Firefox serialises `invert(90%)` as `invert(0.9)`; both forms are read. */
 export function invertAmount(filter: string | null | undefined): number {
     if (!filter || filter === 'none') {
@@ -52,9 +55,9 @@ export function netInvert(filters: Array<string | null | undefined>): number {
  */
 export function invertingAncestor(filters: Array<string | null | undefined>): InvertingAncestor | null {
     const net = netInvert(filters);
-    if (net < 0.5) {
+    if (net < MOSTLY_INVERTED) {
         return null;
     }
-    const index = filters.findIndex((f) => invertAmount(f) >= 0.5);
+    const index = filters.findIndex((f) => invertAmount(f) >= MOSTLY_INVERTED);
     return index < 0 ? null : {index, amount: invertAmount(filters[index]), net};
 }

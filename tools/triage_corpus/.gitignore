@@ -1,0 +1,8 @@
+# build outputs of build_measure.js (run_measure.py serves them from here)
+measure.bundle.js
+measure.html
+# results hold the raw pixels of the corpus images (other people's files): keep them outside the repo
+# (run_measure.py refuses a result path inside it); these patterns catch a stray copy
+measure_*.json
+time_*.json
+__pycache__/
