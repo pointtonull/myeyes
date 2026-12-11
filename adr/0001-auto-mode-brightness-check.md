@@ -68,7 +68,9 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   theme's darker colours show as a brighter page, never as a drop: a page that paints dark
   stays "not needed".
 - **Filter engines** invert in the compositor, so their "after" cannot be measured: the
-  dark "before" decides alone.
+  dark "before" decides alone. (Since the probe reads a root filter, a filter engine's "after"
+  is read through its own `invert(100%)` and a dark page reads brighter, not darker: the
+  verdict is the same.)
 - **The first check does not wait for `load`** (amended 2026-12-10). It runs as soon as the
   body has content and some style, watching the whole tree (an SPA builds its page inside
   `#app`, not as a new child of the root). Waiting for `load` left an already-dark page
