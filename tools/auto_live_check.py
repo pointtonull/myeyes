@@ -31,6 +31,9 @@ empty). The log is what to read for the transient, because the theme goes on bef
 The verdict before `load` can be wrong the other way, so there is a re-check after `load`:
   lazy     dark page with chips, 16 pictures laid out at `load`: the re-check must not take them
            (white to the probe) for a page that turned light -> left alone
+  icons    dark page with chips and 16 small white icons and avatars (pictures and background
+           images, about 6% of a cell each) from the start -> left alone: an icon weighs the share of
+           its cell it covers, not a whole white cell (adr/0001)
   flip     dark when the extension looks, light 2 s later, `load` held back 3 s -> themed again
            at the end. The report prints how long the page was bright (the cost of not waiting
            for `load` before the first verdict)
@@ -219,6 +222,26 @@ addEventListener('load', () => {
         document.body.appendChild(pic);
     }
 });</script>""",
+    # a dark page with calendar-like chips and, from the start (not at `load`, where the re-check
+    # counts pictures as black), 16 small white icons and avatars on the probe's cell centres: 8
+    # pictures and 8 `background-image` boxes (two branches of the probe), each 20 x 20 px, about 6%
+    # of a cell. Counted as whole white cells they are +0.1 on a threshold of 0.08 and the dark page
+    # is darkened a second time; weighted by the share they cover they are +0.006
+    "icons": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>icons</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}
+.pic{position:absolute;width:20px;height:20px} .ico{position:absolute;width:20px;height:20px;background:url(/white.png) center/contain no-repeat}</style>
+<body><h1>Natively dark, calendar-like, small icons and avatars from the start</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'icons'; %(script)s addChips();
+for (let i = 0; i < 16; i++) {
+    const el = document.createElement(i %% 2 ? 'img' : 'div');
+    el.className = i %% 2 ? 'pic' : 'ico';
+    if (i %% 2) el.src = '/white.png';
+    // the centre of the probe's cell (4 columns of its 16 x 10 grid, in 4 different rows)
+    el.style.left = Math.floor(((i %% 4) * 4 + 1.5) * innerWidth / 16 - 10) + 'px';
+    el.style.top = Math.floor((Math.floor(i / 4) * 2 + 0.5) * innerHeight / 10 - 10) + 'px';
+    document.body.appendChild(el);
+}</script>""",
     # dark when the extension looks, light 2 s later, `load` (held back by the picture) after that:
     # the early dark verdict is wrong and only the re-check after `load` can bring the theme back
     "flip": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>flip</title>
@@ -240,7 +263,7 @@ setTimeout(() => { window.flipAt = Math.round(performance.now() - T0); document.
 addEventListener('DOMContentLoaded', () => setTimeout(() => { document.body.classList.add('dark'); addChips(); }, 400));</script>""",
 }
 
-EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "flip": True}
+EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True}
 
 THEME_NODE = "style.darkreader.darkreader--user-agent"
 

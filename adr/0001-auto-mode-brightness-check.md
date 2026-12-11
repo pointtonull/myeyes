@@ -31,7 +31,18 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   page measured, the sheets switched on, the page measured again. The browser never paints
   in between, so no un-themed frame is shown.
 - **Asymmetric and conservative.** What computed styles cannot show (images, video, canvas,
-  iframes, gradients, colours that do not parse) counts as white. The theme is dropped only
+  iframes, gradients, colours that do not parse) counts as white, **weighted by the share of
+  the cell its box covers** (amended 2026-12-11; before, the whole cell). An avatar or icon
+  button of 20×20 px is a few percent of a cell of about 85×77 px; a hero picture, or a
+  gradient on a wrapper, is all of it. The element's `getBoundingClientRect` gives the share;
+  the rest of the cell is what is stacked under the element (its own colour does not count
+  outside its box), and translucent layers above it cover both parts. The two are mixed in
+  linear light (`meanLuminanceBlended`), never as sRGB bytes: 30% white on a dark cell is
+  about 0.30, mixed bytes would say 0.10. The root and the body weigh the whole cell (their
+  background paints the canvas whatever their box is), and a box that is empty, does not reach
+  the cell or is not a number weighs the whole cell. Shares of several unreadable elements at
+  one centre add up, capped at the cell: nested boxes are over-counted, never under-counted.
+  The theme is dropped only
   when the page is already dark (`DARK_ENOUGH` = 0.08, about L\* 34) **and** the theme
   drops the brightness by less than `MIN_DROP` = 0.05. A bright "before" always keeps the
   theme, so an unfinished "after" cannot talk the theme away.
@@ -51,7 +62,9 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   settings, with the detector off, so there is no third look. A verdict taken after `load`,
   or from an explicit declaration (`color-scheme` meta, `dark` class, a detector hint), is
   final. The re-check has its own timer apart from `stopDarkThemeDetector`, because the
-  background answers every dark verdict with a CLEAN_UP that stops the detector.
+  background answers every dark verdict with a CLEAN_UP that stops the detector. In this look
+  pictures, video, canvas and frames count as black, not white: pictures that arrive after the
+  first look are content, and a page that really turned light shows it in its backgrounds.
 
 ## Consequences
 
@@ -68,6 +81,15 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   above `DARK_ENOUGH`.
 - Pages that paint mostly with images or gradients read as white and keep the theme even if
   they are dark in practice.
+- A natively dark page with many small icons and avatars (Calendar's toolbar and attendee
+  pictures) no longer reads light because of them: each weighs its share of a cell, not
+  0.006 of the mean.
+- The weighting is by cell centre, so it is biased low for small elements (2026-12-11): an
+  icon covering a share *s* of a cell is under a centre with probability about *s* and then
+  weighs *s*, so it adds about *s*² on average, where the old whole-cell count added about
+  *s* (right on average, noisy). A page whose brightness is mostly many small bright
+  pictures is therefore read darker than it is. The box is also bigger than the painted
+  shape for a rounded avatar (about 27%), which errs the other way.
 
 ## Revisit when
 
@@ -75,9 +97,10 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   `brightness without theme X, with Y` log line: it shows both numbers).
 - A page that still needs a theme is left light (read the same log line before touching
   `DARK_ENOUGH` or `MIN_DROP`).
-- A dark page with many small icons or avatars is judged light (each unreadable cell adds
-  about 0.006 to the mean): weight an unreadable element by the share of the cell it
-  covers instead of counting the whole cell as white.
+- A dark page with many small icons or avatars is still judged light, or a page that is
+  bright because of many small bright pictures is judged dark (the weighting is by cell
+  centre, see Consequences): take more than one point per cell, or measure media by the
+  area of their boxes instead of by what is under a centre.
 - A cheap pixel source appears that does not paint a bright frame (for example a
   compositor-level luminance readout).
 - A dark page is still themed for a visible time, or a light page stays bright after an early
@@ -117,15 +140,25 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
     waited for `readyState === 'complete'`. The theme and the image triage ran on the dark page
     for 5.2 s in the `stream` case (content at 3 s, `load` at 6 s).
 - After the early check and the re-check after `load` for early dark verdicts (2026-12-10,
-  same harness, debug build of the working tree, all 9 cases ok, 277 unit tests, tsc and eslint
-  clean): `stream` (content built inside `#app`) has the theme on the dark page for 2.1 s, until
-  the content exists and can be judged, no longer until `load`; dark, slow, chips, warm and late
-  are unchanged (0 ms) and every left-alone page ends with an empty `residue`. `flip` (dark when
-  looked at, light at 2.0 s, `load` at about 3.2 s) ends themed again: the page was bright from 2009
-  ms until the theme came back at 4205 ms, **2.2 s**, which is the cost described under
-  Consequences. Not run live: a site set to Disabled or Enabled during that window (the
-  background rebuilds the message from the current settings; read in `tab-manager.ts`, not
-  exercised), and an iframe reporting the verdict.
+  same harness, debug build of the working tree, all 10 cases ok, 277 unit tests, tsc and eslint
+  clean): `stream` (content built inside `#app`) has the theme on the dark page for 2.1 to 2.6 s
+  over two runs, until the content exists and can be judged, no longer until `load`; dark, slow,
+  chips and warm are unchanged (0 ms) and every left-alone page ends with an empty `residue`
+  (`late` showed 0 ms in one run and 1 s in another: whether the extension's first look lands
+  before or after the page turns dark; the re-check after `load` of the light verdict is the
+  old one). `flip` (dark when looked at, light at 2.0 s, `load` at about 3.2 s) ends themed
+  again: the page was bright from 2004 ms until the theme came back at 4099 ms, **2.1 s**
+  (2.2 s in the first run), which is the cost described under Consequences.
+- The re-check must not count pictures as white (2026-12-10). The `lazy` case (dark page with
+  chips, a `load` held back, 16 pictures laid out at `load`, each a probe cell counted white:
+  +0.1 on a threshold of 0.08) **re-themed the dark page** when the re-check used the probe as
+  it is. The re-check now counts a cell under a picture, video, canvas or frame as black
+  (`sampleViewportBrightness(BLACK)`); backgrounds that are gradients or images still count as
+  white. With that, `lazy` is left alone and `flip`, whose backgrounds turn white, still comes
+  back. Not run live: a site set to Disabled or Enabled during that window (the background
+  rebuilds the message from the current settings; read in `tab-manager.ts`, not exercised),
+  an iframe reporting the verdict, and a flip to a light page made of pictures only (the
+  re-check cannot see it).
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would

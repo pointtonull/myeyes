@@ -21,8 +21,10 @@ import type {RGBAImage} from './glare-metric';
  * The decision is deliberately lopsided. Leaving a white page bright costs far
  * more than darkening a page that was dark already, so every doubt keeps the
  * theme: anything the probe cannot read (images, canvas, iframes, colours it
- * cannot parse) counts as white, and an "after" that did not finish painting
- * cannot talk the theme away because the "before" has to be dark on its own.
+ * cannot parse) counts as white, weighted by the share of its grid cell the
+ * element covers (an icon is a small part of a cell, a hero picture all of it),
+ * and an "after" that did not finish painting cannot talk the theme away
+ * because the "before" has to be dark on its own.
  */
 
 /** Mean linear luminance below which a page is dark by itself (≈ L* 34, #505050). */
@@ -82,6 +84,47 @@ export function meanLuminance(image: RGBAImage): number {
         sum += Y[i];
     }
     return Y.length ? sum / Y.length : 1;
+}
+
+/**
+ * Mean linear luminance of a grid where each cell is part `over`, part `base`: `share[i]`
+ * (0..1) is how much of cell i the `over` colour covers (an icon, an avatar: something the
+ * probe cannot read, counted as white or black by the caller). The two are mixed in linear
+ * light, the physical area-weighted mean: mixing sRGB bytes first would make a 30% white icon
+ * on a dark cell read about three times too dark. A share that is not a number or is negative
+ * counts as the whole cell (the cautious side).
+ */
+export function meanLuminanceBlended(base: RGBAImage, over: RGBAImage, share: ArrayLike<number>): number {
+    const under = toLuma(base).Y;
+    const above = toLuma(over).Y;
+    let sum = 0;
+    for (let i = 0; i < under.length; i++) {
+        const s = share[i] >= 0 ? Math.min(1, share[i]) : 1;
+        sum += (1 - s) * under[i] + s * above[i];
+    }
+    return under.length ? sum / under.length : 1;
+}
+
+export interface Rect {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+/**
+ * How much of `cell` the element box `rect` covers, 0..1. A box that is empty, does not reach
+ * the cell or is not a number counts as covering all of it: the cell was picked because the
+ * element is under its centre, so a box that says otherwise is not to be trusted.
+ */
+export function coverShare(rect: Rect, cell: Rect): number {
+    const width = Math.min(rect.right, cell.right) - Math.max(rect.left, cell.left);
+    const height = Math.min(rect.bottom, cell.bottom) - Math.max(rect.top, cell.top);
+    const area = (cell.right - cell.left) * (cell.bottom - cell.top);
+    if (!(width > 0 && height > 0 && area > 0)) {
+        return 1;
+    }
+    return Math.min(1, width * height / area);
 }
 
 /**
