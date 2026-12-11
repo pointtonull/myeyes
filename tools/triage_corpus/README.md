@@ -38,9 +38,9 @@ data, not the ADR's number). The thresholds were not cut on a changed file; say 
 ## Rebuild and measure
 
 ```
-python3 fetch_corpus.py /tmp/triage_corpus_data                      # also runs derive_lossless.py; ~4 min, Wikimedia is paced
+python3 fetch_corpus.py /tmp/triage_corpus_data                      # also runs derive_lossless.py; minutes: Wikimedia is paced
 node build_measure.cjs ../.. .                                       # bundles src/utils/image-triage.ts + measure.js here
-python3 run_measure.py /tmp/triage_corpus_data /tmp/measure_run.json # throwaway headless Firefox; 3-5 min
+python3 run_measure.py /tmp/triage_corpus_data /tmp/measure_run.json # throwaway headless Firefox; a few minutes
 ```
 
 `measure.js` draws every image the way `src/inject/image-triage.ts` does (canvas `drawImage`, smoothing off)

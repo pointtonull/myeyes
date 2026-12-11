@@ -136,6 +136,12 @@ cross-origin like on a site): Gmail lockup rendered 218×80 `invert` (the previo
 `none`); the bottles `glare` (previous: `invert`); StatCounter's flat PNG chart `invert`; a
 BlackBerry cut-out left alone.
 
+The CSS background path, with `tools/triage_live_check.py --background` (the image served
+same-origin as the `background-image` of a `<div>` styled by a stylesheet rule, 330 px wide,
+dynamic dark theme, headless Firefox; builds of `HEAD` and of this change): the bottles are
+swapped for an inverted `blob:` copy on the previous build and kept, under the dark inset
+shadow, on this one; StatCounter's chart is inverted on both.
+
 ## Decision
 
 - Dark art on transparency of 48 px or more is inverted when `flatness >= 0.35`

@@ -146,7 +146,8 @@ HEAD_SCRIPT = """
 const changes = [];
 const T0 = performance.now();
 const ownName = (n) => n.nodeType === 1 ? n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\\s+/).join('.') : '') : n.nodeName;
-const isOurs = (text) => /darkreader|myeyes/i.test(text);
+// (the debug build's own marker on the root, src/inject/index.ts, is not a trace of the theme)
+const isOurs = (text) => /darkreader|myeyes/i.test(text) && !/data-myeyes-debug/.test(text);
 const record = (what, text, extra) => { if (isOurs(text) || extra) changes.push({t: Math.round(performance.now() - T0), what, text}); };
 new MutationObserver((records) => {
     for (const r of records) {

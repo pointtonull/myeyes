@@ -11,8 +11,8 @@ folder an image goes in, name, and where it comes from) and this script fetches 
   derived_from    made from another corpus file by derive_lossless.py (needs Pillow + numpy), run for you
 
 Re-running is safe: files already there are kept (delete one to fetch it again). A file whose size differs
-from the `bytes` in corpus.json changed upstream since the numbers in adr/0003 were taken: it is reported,
-and the thresholds were not cut on it. `manifest.json` is written last, for every file in the directory
+from the `bytes` in corpus.json changed upstream since the numbers in adr/0003 were taken: it is reported
+(CHANGED for a URL, NEW SCREENSHOT for a page), and the thresholds were not cut on it. `manifest.json` is written last, for every file in the directory
 (`measure.js` enumerates only that file). Downloaded files are untrusted data: this script only writes them.
 """
 import json
@@ -92,8 +92,9 @@ def main() -> int:
         if not path.exists():
             continue
         size = path.stat().st_size
-        if size != row["bytes"] and "url" in row:  # a screenshot always differs (its page moves on): not news
-            print(f"CHANGED {key}: {size} bytes, was {row['bytes']} when adr/0003 was measured")
+        if size != row["bytes"] and "derived_from" not in row:  # a derived file follows its source: that one is reported
+            what = "CHANGED" if "url" in row else "NEW SCREENSHOT"  # a page moves on: its stats are new data, not adr/0003's
+            print(f"{what} {key}: {size} bytes, was {row['bytes']} when adr/0003 was measured")
         manifest[key] = {"class": row["class"], "bytes": size, "url": row.get("url") or row.get("page", "")}
     for path in sorted(root.glob("*/*")):  # files added by hand belong to their folder's class
         manifest.setdefault(f"{path.parent.name}/{path.name}", {"class": path.parent.name, "bytes": path.stat().st_size, "url": ""})
