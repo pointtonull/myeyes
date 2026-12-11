@@ -26,6 +26,7 @@ What the listing is made of: `amo/listing.json` (fields), `amo/description.md`, 
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -46,16 +47,38 @@ def translated(text, locale, existing=None):
     return value
 
 
+LIST_ITEM = re.compile(r"\s*([-*]|\d+\.)\s")
+
+
+def for_amo(text):
+    """Markdown as AMO renders it: no headings (the whole line is dropped), and a list needs a blank line.
+
+    AMO converts descriptions and privacy policies with Python-Markdown and then keeps a few tags
+    (strong, code, a, ul, ol, li, ...). So a heading becomes a bold paragraph, and a list that
+    follows a paragraph line directly gets the blank line Python-Markdown wants.
+    """
+    lines = []
+    for line in text.strip().splitlines():
+        heading = re.match(r"#{1,6}\s+(.*)", line)
+        if heading:
+            lines += ["", f"**{heading.group(1)}**", ""]
+            continue
+        if LIST_ITEM.match(line) and lines and lines[-1].strip() and not LIST_ITEM.match(lines[-1]):
+            lines.append("")
+        lines.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def addon_payload(listing, description, existing):
     """The PATCH body for the add-on from amo/listing.json, amo/description.md and AMO's current state."""
     loc = listing["locale"]
     body = {
         "default_locale": loc,
         "summary": translated(listing["summary"], loc, existing.get("summary")),
-        "description": translated(description.strip(), loc, existing.get("description")),
+        "description": translated(for_amo(description), loc, existing.get("description")),
         "categories": listing["categories"],
-        "homepage": translated(listing["homepage"], loc, existing.get("homepage")),
-        "support_url": translated(listing["support_url"], loc, existing.get("support_url")),
+        "homepage": translated(listing["homepage"], loc, (existing.get("homepage") or {}).get("url")),
+        "support_url": translated(listing["support_url"], loc, (existing.get("support_url") or {}).get("url")),
     }
     if listing.get("slug"):
         body["slug"] = listing["slug"]
@@ -116,7 +139,7 @@ def cmd_listing(amo, listing, dry_run):
     addon = amo.call("GET", f"addons/addon/{guid}/")
     description = (ROOT / "amo" / "description.md").read_text()
     body = addon_payload(listing, description, addon)
-    policy = {"privacy_policy": translated((ROOT / "PRIVACY.md").read_text().strip(), loc)}
+    policy = {"privacy_policy": translated(for_amo((ROOT / "PRIVACY.md").read_text()), loc)}
     if dry_run:
         print(json.dumps({"addon": body, "eula_policy": policy,
                           "icon": listing["icon"], "screenshots": listing["screenshots"]}, indent=2, ensure_ascii=False))
@@ -127,10 +150,19 @@ def cmd_listing(amo, listing, dry_run):
         amo.call("PATCH", f"addons/addon/{guid}/", files={"icon": icon})
     for preview in addon["previews"]:
         amo.call("DELETE", f"addons/addon/{guid}/previews/{preview['id']}/")
-    for position, shot in enumerate(listing["screenshots"]):
+    ids = []
+    for shot in listing["screenshots"]:
         with open(ROOT / shot["file"], "rb") as image:
-            created = amo.call("POST", f"addons/addon/{guid}/previews/", files={"image": image})
-        amo.call("PATCH", f"addons/addon/{guid}/previews/{created['id']}/",
+            ids.append(amo.call("POST", f"addons/addon/{guid}/previews/", files={"image": image})["id"])
+    # On the first run two of four captions and all positions were lost. Probably AMO's background
+    # resize saves the preview again over a caption set before it finishes: wait for the sizes, patch.
+    for _ in range(60):
+        done = {p["id"] for p in amo.call("GET", f"addons/addon/{guid}/")["previews"] if p["image_size"]}
+        if done.issuperset(ids):
+            break
+        time.sleep(5)
+    for position, (preview_id, shot) in enumerate(zip(ids, listing["screenshots"])):
+        amo.call("PATCH", f"addons/addon/{guid}/previews/{preview_id}/",
                  json={"caption": {loc: shot["caption"]}, "position": position})
     print("listing applied")
 

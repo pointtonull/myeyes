@@ -22,6 +22,17 @@ class Translated(unittest.TestCase):
         self.assertEqual(amo.translated("new", "en-US"), {"en-US": "new"})
 
 
+class ForAmo(unittest.TestCase):
+    def test_headings_become_bold_paragraphs(self):
+        self.assertEqual(amo.for_amo("# Title\n\ntext\n\n## Part\nmore"), "**Title**\n\ntext\n\n**Part**\n\nmore")
+
+    def test_a_list_after_a_paragraph_line_gets_a_blank_line(self):
+        self.assertEqual(amo.for_amo("**Head**\n- a\n- b\n\n1. c\n2. d"), "**Head**\n\n- a\n- b\n\n1. c\n2. d")
+
+    def test_text_that_is_already_fine_is_unchanged(self):
+        self.assertEqual(amo.for_amo("one\n\n- a\n- b\n"), "one\n\n- a\n- b")
+
+
 class Payloads(unittest.TestCase):
     def test_addon_payload_carries_the_listing_fields(self):
         body = amo.addon_payload(LISTING, "Some **text**\n", {"summary": {"de": "alt"}})
@@ -32,6 +43,14 @@ class Payloads(unittest.TestCase):
         self.assertEqual(body["description"], {"en-US": "Some **text**"})
         self.assertEqual(body["categories"], {"firefox": ["appearance"]})
         json.dumps(body)  # serializable
+
+    def test_second_run_reads_the_url_fields_as_amo_returns_them(self):
+        # AMO answers homepage and support_url as {"url": {locale: url}, "outgoing": {...}}
+        existing = {"homepage": {"url": {"en-US": "https://x"}, "outgoing": {"en-US": "https://out"}},
+                    "support_url": {"url": {"en-US": "https://y", "de": "https://z"}, "outgoing": {}}}
+        body = amo.addon_payload(LISTING, "d", existing)
+        self.assertEqual(body["homepage"], {"en-US": LISTING["homepage"]})
+        self.assertEqual(body["support_url"], {"de": None, "en-US": LISTING["support_url"]})
 
     def test_version_payload_is_desktop_only_and_licensed(self):
         body = amo.version_payload(LISTING, "abc-123", "notes\n", "First listed version")
