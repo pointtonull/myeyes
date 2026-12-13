@@ -11,6 +11,14 @@ private windows. Python standard library only.
     python3 tools/firefox_policy.py verify           # prove it: throwaway headless Firefox
     sudo python3 tools/firefox_policy.py uninstall   # take the entry out again
 
+`install --dark-scheme` also sets `layout.css.prefers-color-scheme.content-override` to 0 through the
+`Preferences` policy, so every page sees `prefers-color-scheme: dark` whatever the desktop theme is.
+Pages that ship a dark variant or declare `color-scheme: light dark` then paint dark from their very
+first frame, before MyEyes! runs. It is a default (about:config can still change it), and `uninstall`
+removes it again. It does not darken a page that has no dark variant: Firefox paints those on a white
+canvas until the add-on's sheet lands, and no allowed pref changes that without forcing every page's
+colours (adr/0006).
+
 `install` merges into an existing policies.json (other policies stay untouched; the first
 change keeps a `.bak` copy) and takes the newest release from the update manifest, or the
 `--xpi-url` you give. The default file is /etc/firefox/policies/policies.json, the system-wide
@@ -44,6 +52,11 @@ OTHER_POLICIES_FILES = (
     "/opt/firefox/distribution/policies.json",
 )
 MODES = ("force_installed", "normal_installed")
+# "Preferences" only takes prefs under the prefixes in Policies.sys.mjs (browser., layout., ui., ... but not
+# nglayout.). "default" status: about:config still wins; "Type" keeps the 0 an integer (a bare 0 or 1 can be
+# stored as a boolean).
+SCHEME_PREF = "layout.css.prefers-color-scheme.content-override"
+SCHEME_VALUE = {"Value": 0, "Status": "default", "Type": "number"}
 
 
 def newest_release(manifest):
@@ -73,6 +86,28 @@ def without_entry(policy):
     settings.pop(ADDON_ID, None)
     if not settings:
         policies.pop("ExtensionSettings", None)
+    if not policies:
+        out.pop("policies", None)
+    return out
+
+
+def with_dark_scheme(policy):
+    """A copy of `policy` with the content colour scheme preference set to dark; the rest is kept."""
+    out = json.loads(json.dumps(policy))
+    out.setdefault("policies", {}).setdefault("Preferences", {})[SCHEME_PREF] = dict(SCHEME_VALUE)
+    return out
+
+
+def without_dark_scheme(policy):
+    """A copy of `policy` without the entry `with_dark_scheme` writes (a different value of the same
+    preference is somebody else's and stays); empty Preferences/policies go too."""
+    out = json.loads(json.dumps(policy))
+    policies = out.get("policies", {})
+    prefs = policies.get("Preferences", {})
+    if prefs.get(SCHEME_PREF) == SCHEME_VALUE:
+        del prefs[SCHEME_PREF]
+    if not prefs:
+        policies.pop("Preferences", None)
     if not policies:
         out.pop("policies", None)
     return out
@@ -118,6 +153,8 @@ def cmd_install(args):
         with urllib.request.urlopen(UPDATES_URL, timeout=30) as response:
             version, url = newest_release(json.load(response))
     policy = with_entry(read_policy(args.policies_file), url, args.mode)
+    if args.dark_scheme:
+        policy = with_dark_scheme(policy)
     text = json.dumps(policy, indent=2)
     if args.dry_run:
         print(f"would write {args.policies_file}:\n{text}")
@@ -127,6 +164,8 @@ def cmd_install(args):
     except PermissionError:
         sys.exit(f"cannot write {args.policies_file}: run it with sudo")
     print(f"MyEyes! {version} ({args.mode}) written to {args.policies_file}")
+    if args.dark_scheme:
+        print(f"{SCHEME_PREF} = 0 (every page sees prefers-color-scheme: dark)")
     others = [p for p in OTHER_POLICIES_FILES if os.path.exists(p) and p != args.policies_file]
     if others:
         print("note: more policy files exist; Firefox may read one of them instead:", *others)
@@ -138,7 +177,7 @@ def cmd_uninstall(args):
     if not os.path.exists(args.policies_file):
         print(f"{args.policies_file} does not exist: nothing to remove")
         return 0
-    policy = without_entry(read_policy(args.policies_file))
+    policy = without_dark_scheme(without_entry(read_policy(args.policies_file)))
     try:
         if policy:
             write_policy(args.policies_file, policy)
@@ -146,7 +185,7 @@ def cmd_uninstall(args):
             os.remove(args.policies_file)
     except PermissionError:
         sys.exit(f"cannot write {args.policies_file}: run it with sudo")
-    print(f"MyEyes! entry removed from {args.policies_file}")
+    print(f"MyEyes! entry (and the dark colour scheme preference, if it was ours) removed from {args.policies_file}")
     return 0
 
 
@@ -196,6 +235,8 @@ def main(argv=None):
     install = sub.add_parser("install", help="write the policy entry (needs root)")
     install.add_argument("--xpi-url", help="signed .xpi to install (default: newest in the update manifest)")
     install.add_argument("--mode", choices=MODES, default="force_installed")
+    install.add_argument("--dark-scheme", action="store_true",
+                         help=f"also set {SCHEME_PREF}=0 (sites with a dark variant paint dark from the first frame)")
     install.add_argument("--dry-run", action="store_true", help="print the policy, write nothing")
     uninstall = sub.add_parser("uninstall", help="remove the policy entry (needs root)")
     verify = sub.add_parser("verify", help="start a throwaway headless Firefox and check the add-on installs")
