@@ -67,6 +67,10 @@ Why these choices:
   `mayInstallAddon` is true for an id with its own entry. The policy removes only the UI
   permissions (`PERM_CAN_UNINSTALL`, `PERM_CAN_DISABLE`), not `PERM_API_CAN_UNINSTALL`, so
   load/unload of a temporary add-on with the same id should still work. **Not tested.**
+- The system plist is keyed by bundle id, so it should also reach any other Firefox copy with
+  `org.mozilla.firefox` on this Mac (throwaway test copies with fresh profiles, e.g. the
+  `/private/tmp/myeyes-flash` one): they may force-install MyEyes! at first start. Not verified; a
+  measurement of a page without the add-on would be affected.
 - Chrome/Chromium on macOS are not covered (`ExtensionInstallForcelist` needs a CRX update
   server; this release is a Firefox-signed `.xpi`).
 
@@ -117,3 +121,10 @@ Why these choices:
   view have **no on/off switch**, where an ordinary add-on has one (Disable locked); the card carries
   "Allowed in private windows". `extensions.json` still shows 0.1.2 `active`, `app-profile`, nothing
   downloaded (it was installed already).
+- **Still not exercised: loading and unloading a dev build as a temporary add-on under the lock.**
+  `foxmcp.load_temp_addon load` (existing `build/debug/firefox`, no rebuild) was tried on 2026-12-13 and
+  never got as far as loading: once the new window did not hold keyboard focus (28 s), once the click on
+  "Load Temporary Add-on..." was refused ("point not on the button, covered by another window", 64 s), and
+  a third run waiting for 60 s of idle time gave up after 15 minutes because he never stopped using the
+  Mac. All three died in the UI driving, before anything was loaded, so they say nothing about the lock;
+  each cleaned up and the installed 0.1.2 was untouched. Run it when he has been idle for a minute.
