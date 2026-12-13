@@ -11,6 +11,11 @@
                     "version": "0.1.1",
                     "update_link": "https://github.com/pointtonull/myeyes/releases/download/v0.1.1/myeyes-0.1.1.xpi",
                     "update_hash": "sha256:cadebc55aafa93f0137282a268cade542f1e1e8ea81d6b54eef820c02d96171c"
+                },
+                {
+                    "version": "0.1.2",
+                    "update_link": "https://github.com/pointtonull/myeyes/releases/download/v0.1.2/myeyes-0.1.2.xpi",
+                    "update_hash": "sha256:678e3f435d9be0f732ac8639e115f27d25a70b68c67379185d7bd379bb4a4aa5"
                 }
             ]
         }
