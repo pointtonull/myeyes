@@ -206,8 +206,10 @@ shadow, on this one; StatCounter's chart is inverted on both.
 - `tools/triage_live_check.py`, run against `build/debug/firefox` built from this commit and from
   the one before it.
 - The CSS background section: unit rows in `tests/unit/utils/image-triage.tests.ts` ("flat
-  background graphic": the bottles at three budgets, seven charts, the cut). The measuring was
+  background graphic": the bottles at three budgets, seven charts, the cut). The measuring is
   `tools/triage_corpus/`'s method with the sample drawn as `analyzeImage` draws it (budgets as
-  above, plus the resized variants); those scripts and the two runs' stats (`measure.js` with area
-  budgets, `css_gate.py`, `gate_sweep.py`) are in `tools/triage_css_sample/` (its README says what
-  each does; the 32 px pixels are not kept). A TODO task folds them into `tools/triage_corpus/`.
+  above, plus the resized variants): `measure.js` draws them and `css_gate.py` sweeps the cut and
+  prints the rows (its README, "The CSS background path", has the steps). `css_reference.stats.json`
+  there holds the stats of a re-run (row for row identical to the two this section was cut on),
+  without pixels, so
+  `css_gate.py css_reference.stats.json sweep` gives its 88 rows and 14 images with no Firefox.

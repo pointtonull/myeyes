@@ -17,7 +17,6 @@ import {Header, MoreSiteSettings, MoreToggleSettings} from './header';
 import Loader from './loader';
 import MoreSettings from './more-settings';
 import {NewsGroup, NewsButton} from './news';
-import {MobileLinks, MobileLinksButton} from './news/mobile-links';
 import SiteListSettings from './site-list-settings';
 
 
@@ -34,9 +33,7 @@ interface BodyProps {
 interface BodyState {
     activeTab: string;
     newsOpen: boolean;
-    mobileLinksOpen: boolean;
     didNewsSlideIn: boolean;
-    didMobileLinksSlideIn: boolean;
     moreSiteSettingsOpen: boolean;
     moreToggleSettingsOpen: boolean;
     newToggleMenusHighlightHidden: boolean;
@@ -47,9 +44,7 @@ function Body(props: BodyProps & {fonts: string[]} & {installation: {date: numbe
     const {state, setState} = useState<BodyState>({
         activeTab: 'Filter',
         newsOpen: false,
-        mobileLinksOpen: false,
         didNewsSlideIn: false,
-        didMobileLinksSlideIn: false,
         moreSiteSettingsOpen: false,
         moreToggleSettingsOpen: false,
         newToggleMenusHighlightHidden: false,
@@ -90,9 +85,7 @@ function Body(props: BodyProps & {fonts: string[]} & {installation: {date: numbe
     const displayedNewsCount = newsWereLongTimeAgo ? 0 : unreadNews.length;
 
     context.onRender(() => {
-        if (props.data.uiHighlights.includes('mobile-links') && !state.mobileLinksOpen && !state.didMobileLinksSlideIn) {
-            setTimeout(toggleMobileLinks, 750);
-        } else if (props.data.settings.fetchNews && isFirstNewsUnread && !state.newsOpen && !state.didNewsSlideIn && !newsWereLongTimeAgo) {
+        if (props.data.settings.fetchNews && isFirstNewsUnread && !state.newsOpen && !state.didNewsSlideIn && !newsWereLongTimeAgo) {
             setTimeout(toggleNews, 750);
         }
     });
@@ -101,20 +94,7 @@ function Body(props: BodyProps & {fonts: string[]} & {installation: {date: numbe
         if (state.newsOpen && unreadNews.length > 0) {
             props.actions.markNewsAsRead(unreadNews.map(({id}) => id));
         }
-        setState({newsOpen: !state.newsOpen, mobileLinksOpen: false, didNewsSlideIn: state.didNewsSlideIn || !state.newsOpen});
-    }
-
-    function toggleMobileLinks() {
-        setState({mobileLinksOpen: !state.mobileLinksOpen, newsOpen: false, didMobileLinksSlideIn: state.didMobileLinksSlideIn || !state.mobileLinksOpen});
-        if (state.mobileLinksOpen && props.data.uiHighlights.includes('mobile-links')) {
-            disableMobileLinksSlideIn();
-        }
-    }
-
-    function disableMobileLinksSlideIn() {
-        if (props.data.uiHighlights.includes('mobile-links')) {
-            props.actions.hideHighlights(['mobile-links']);
-        }
+        setState({newsOpen: !state.newsOpen, didNewsSlideIn: state.didNewsSlideIn || !state.newsOpen});
     }
 
     function onNewsOpen(...news: NewsObject[]) {
@@ -221,7 +201,6 @@ function Body(props: BodyProps & {fonts: string[]} & {installation: {date: numbe
                 <div class="footer-buttons">
                     <a class="footer-help-link" href={getHelpURL()} target="_blank" rel="noopener noreferrer">{getLocalMessage('help')}</a>
                     <NewsButton active={state.newsOpen} count={displayedNewsCount} onClick={toggleNews} />
-                    <MobileLinksButton active={state.mobileLinksOpen} onClick={toggleMobileLinks} />
                 </div>
             </footer>
             <NewsGroup
@@ -229,11 +208,6 @@ function Body(props: BodyProps & {fonts: string[]} & {installation: {date: numbe
                 expanded={state.newsOpen}
                 onNewsOpen={onNewsOpen}
                 onClose={toggleNews}
-            />
-            <MobileLinks
-                expanded={state.mobileLinksOpen}
-                onLinkClick={disableMobileLinksSlideIn}
-                onClose={toggleMobileLinks}
             />
             <MoreSiteSettings
                 data={props.data}

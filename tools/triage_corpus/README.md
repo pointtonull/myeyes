@@ -1,9 +1,9 @@
 # Image-triage corpus tools
 
 Rebuild, measure and judge the corpus of 101 real images that `adr/0003-image-triage-signals.md` cut
-its two thresholds on (`MIN_LINE_ART_FLATNESS` 0.35, `MIN_DIAGRAM_EXACT_TOP64` 0.86), so they can be cut again
-when a real page shows a lossless product shot inverted, a chart dimmed that should be inverted, or a
-lockup left dark on dark.
+its three thresholds on (`MIN_LINE_ART_FLATNESS` 0.35, `MIN_DIAGRAM_EXACT_TOP64` 0.86 and, for the CSS
+background path, `MIN_BACKGROUND_EXACT_TOP64` 0.87), so they can be cut again when a real page shows a
+lossless product shot inverted, a chart dimmed that should be inverted, or a lockup left dark on dark.
 
 **No image is kept here.** They are other people's files. `corpus.json` is the list (class, name, where each
 one comes from) and `fetch_corpus.py` rebuilds the directory. A measured run (`RUN.json`) holds the raw pixels
@@ -11,8 +11,8 @@ of every sample, tens of MB of the same files: it goes outside the repo (`run_me
 inside it; `.gitignore` catches a stray `measure_*.json`).
 
 Run everything from this directory unless a command says otherwise. `fetch_corpus.py`, `run_measure.py` and
-`verdicts.py` need only Python 3.9+ and the standard library (and Firefox for the screenshots and the
-measurement). `features.py`, `pivot.py`, `darkart.py`, `gate_eval.py` need numpy; `derive_lossless.py` and
+`verdicts.py`, `css_gate.py` and `strip_pixels.py` need only Python 3.9+ and the standard library (and Firefox
+for the screenshots and the measurement). `features.py`, `pivot.py`, `darkart.py`, `gate_eval.py` need numpy; `derive_lossless.py` and
 `montage.py` need Pillow and numpy. Run the ones that read the downloaded files with `python3 -I`.
 
 ## The corpus
@@ -40,13 +40,14 @@ data, not the ADR's number). The thresholds were not cut on a changed file; say 
 ```
 python3 fetch_corpus.py /tmp/triage_corpus_data                      # also runs derive_lossless.py; minutes: Wikimedia is paced
 node build_measure.cjs ../.. .                                       # bundles src/utils/image-triage.ts + measure.js here
-python3 run_measure.py /tmp/triage_corpus_data /tmp/measure_run.json # throwaway headless Firefox; a few minutes
+python3 run_measure.py /tmp/triage_corpus_data /tmp/measure_run.json # throwaway headless Firefox; 12 s for the 101 images (Intel Mac, 2026-12-13)
 ```
 
 `measure.js` draws every image the way `src/inject/image-triage.ts` does (canvas `drawImage`, smoothing off)
 at 11 sample policies (sides 48, 56, 64, 72, 80, 96, 128, 192 and areas 4096, 8192, 16384; to measure another
 policy add it to `CONFIGS`), runs the real `imageStats` and the real `triageImage` on each sample and posts
-stats, the verdict and the raw pixels back. The Firefox profile is a temporary one with microsecond timers, never
+stats, the verdict and the raw pixels back. It also draws the 10 CSS-path samples of "The CSS background path"
+below (`css*` and `pre_css*`; `verdicts.py` and the other 64 px scripts ignore them). The Firefox profile is a temporary one with microsecond timers, never
 yours. Re-measure after any change to `src/utils/image-triage.ts`: the bundle is built from the current source.
 
 ## Judge a threshold
@@ -107,5 +108,43 @@ stride-6 pick of 176 candidates); their final URLs are in `corpus.json`.
 4. Write the new numbers into an ADR, and the live check (`tools/triage_live_check.py`) on the debug build.
 
 The CSS `background-image` path (`src/inject/dynamic-theme/image.ts`, a 32 px sample) has its own gate
-(`MIN_BACKGROUND_EXACT_TOP64`, adr/0003) and its own sample budgets: measure it with extra `CONFIGS`, not with
-the 64 px ones above.
+(`MIN_BACKGROUND_EXACT_TOP64`) and its own sample budgets: re-cut it with the next section, not with the 64 px
+ones above. Step 3 for it is the constant, the "flat background graphic" rows of the tests (`css_gate.py RUN.json
+rows` prints them) and the port in `css_gate.py`.
+
+## The CSS background path (the 0.87 cut)
+
+`dynamic-theme/image.ts` samples about 1024 pixels of a CSS `background-image` (32 x 32 =
+`MAX_ANALYSIS_PIXELS_COUNT`; `k = sqrt(1024 / pixels)`, sizes rounded up, smoothing off) and `getBgImageValue`
+inverts a light one only when `isFlatBackgroundGraphic` says so. `measure.js` draws every corpus image that way
+at seven budgets around it (`css784` .. `css2304`: the jitter a different shape or a changed budget gives) and, for
+the images over 512 x 512, at three budgets after resizing to 512 x 512 first (`pre_css900/1024/1296`, smoothing
+on: a site serving a smaller file; a bigger light image is overlaid before the gate, `isLarge`). Each such row
+also carries the flags `getBgImageValue` reads (`bg`: light, transparent, solid, large, JPEG, and the real
+`isFlatBackgroundGraphic`). **If `MAX_ANALYSIS_PIXELS_COUNT` changes, change the 1024 in `measure.js`'s `CONFIGS`
+(and the budgets around it) and measure again.**
+
+```
+python3 -I css_gate.py RUN.json sweep             # per cut T: products still inverted (bad) and charts that stop being inverted (cost)
+python3 -I css_gate.py RUN.json sweep --cut 0.88  # a candidate cut, also in the table
+python3 -I css_gate.py RUN.json list [css1024]    # every image at one budget: the flags, the stats, who reaches the gate (a large one, like the Wikipedia table, never does) and who is inverted
+python3 -I css_gate.py RUN.json jitter            # the images that reach the gate, at every budget (* inverted at the cut, - held)
+python3 -I css_gate.py RUN.json flat              # flatness of the products at 32 px against 64 px
+python3 -I css_gate.py RUN.json rows              # the stats rows of the unit tests ("flat background graphic"), plus the Wikipedia table
+python3 -I strip_pixels.py RUN.json OUT.stats.json side64 css784 css900 ...   # a copy without pixels or timings, safe to commit
+```
+
+`css_reference.stats.json` is a re-run of what adr/0003's CSS section was cut on, stripped of pixels and timings
+(the `side64` rows and the 10 CSS configs; Firefox 162, the corpus files fetched 2026-12-11). `css_gate.py` reads it as
+it reads a run, so the ADR's numbers are checkable without Firefox:
+`python3 -I css_gate.py css_reference.stats.json sweep` says 88 rows reach the gate, 14 images, 1 of them a product
+(the bottles); `bad 0 cost 0` for the cuts 0.85-0.88, `bad 2` at 0.84 and `cost 1` at 0.90. A new run on the same
+files and the same Firefox gave the same CSS stats row for row (checked 2026-12-13: 752 of 752 rows identical to
+the two runs the ADR was cut on).
+
+A row "reaches the gate" when `getBgImageValue` gets to `isConfidentGraphic` for it: light, not transparent, not a
+solid colour, not large, not a JPEG, and `isFlatGraphic`. The gate and its flags are PORTED in `css_gate.py` and
+`measure.js`; `css_gate.py` checks its port of `isFlatBackgroundGraphic` against the real one in every row
+(`bg.flat`) and says OUT OF DATE when they disagree. The flags are a port of `analyzeImage`, which is not
+exported, so nothing checks them: when `analyzeImage` or `getBgImageValue` changes, read `cssSample` in
+`measure.js` and `reaches` in `css_gate.py` again.

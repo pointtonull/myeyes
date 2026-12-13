@@ -20,6 +20,18 @@ was swapped for an inverted copy), `overlay` (kept, under a dark box-shadow, sho
     python3 tools/triage_live_check.py --background --image-file bottles.png --size 330x257 --expect overlay
     python3 tools/triage_live_check.py --background --image-file chart.png --size 330x186 --expect invert
 
+More cases (adr/0005):
+  --inline-background   the image as an inline style, not a stylesheet rule: the theme marks the element
+                        (`overlayMark`) instead of overlaying a selector. `--inline-property background`
+                        uses the shorthand; `--restyle` then sets it to `none` and checks the overlay went.
+  --hang                the image request never answers, so the verdict stays `pending` (`--expect pending`).
+  --reveal              also hover the subject (after the intent delay) and Tab to it, and print the filter /
+                        box-shadow at each step; exits 1 unless it is lifted on hover and focus and back after.
+  --expect dim|glare|overlay|invert|none|pending
+An SVG (--image-file logo.svg, or a cross-origin --image URL) takes the SVG path of the triage.
+A cross-origin test needs a real public https URL: the theme's fetch refuses http, IP hosts, ports and
+local names (utils/network.ts shouldIgnoreCors), so a local server can only stand in for same-origin.
+
 Needs: a Firefox debug build (`npm run debug -- --firefox`, i.e. build/debug/firefox), the
 devDependency web-ext (`npm install`) and Firefox itself. Python standard library only.
 
@@ -30,8 +42,6 @@ the page waits a few seconds after the control's verdict before it reports.
 import argparse
 import json
 import mimetypes
-import os
-import signal
 import struct
 import subprocess
 import sys
@@ -41,6 +51,8 @@ import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from live_check_teardown import teardown
 
 REPO = Path(__file__).resolve().parent.parent
 FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
@@ -61,8 +73,7 @@ const state = () => Object.fromEntries(ids.map((id) => {
     return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter,
                  complete: el.complete, natural: [el.naturalWidth, el.naturalHeight],
                  backgroundImage: cs.backgroundImage.slice(0, 60), boxShadow: cs.boxShadow,
-                 overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal'),
-                 debug: el.getAttribute('data-myeyes-debug')}];
+                 overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal')}];
 }));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // what the pointer resting on the subject, then Tab focus landing on it, do to it (inject/hover-reveal)
@@ -116,7 +127,7 @@ SUBJECT_IMG = '<img id=subject src="%(image)s" width=%(width)d height=%(height)d
 SUBJECT_BACKGROUND = """<style>#subject { width: %(width)dpx; height: %(height)dpx; background: url("%(image)s") no-repeat 0 0; }</style>
 <div id=subject></div>"""
 # the same, as an inline style (an element with no selector to overlay: it gets marked instead)
-SUBJECT_INLINE = """<div id=subject style="width: %(width)dpx; height: %(height)dpx; %(prop)s: url('%(image)s') no-repeat"></div>"""
+SUBJECT_INLINE = """<div id=subject style="width: %(width)dpx; height: %(height)dpx; %(prop)s: url('%(image)s'); background-repeat: no-repeat"></div>"""
 OVERLAY_SHADOW = "rgba(0, 0, 0, 0.6)"  # utils/image-triage OVERLAY_SHADOW
 
 
@@ -245,8 +256,7 @@ def main() -> int:
         try:
             ok = got.wait(args.timeout)
         finally:
-            os.killpg(proc.pid, signal.SIGTERM)
-            time.sleep(1)
+            teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
 
     if args.console:
