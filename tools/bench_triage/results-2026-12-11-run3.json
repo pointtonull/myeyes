@@ -1,0 +1,49 @@
+{
+ "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0",
+ "image": {
+  "32x32": {
+   "photo": {
+    "draw_us": 79.33,
+    "getImageData_us": 51,
+    "imageStats_us": 484.67,
+    "imageStatsFastJS_us": 132,
+    "sameResult": true,
+    "analyzeLoop_us": 80
+   },
+   "flat": {
+    "draw_us": 67,
+    "getImageData_us": 65.33,
+    "imageStats_us": 398.67,
+    "imageStatsFastJS_us": 113.67,
+    "sameResult": true,
+    "analyzeLoop_us": 48.67
+   }
+  },
+  "64x64": {
+   "photo": {
+    "draw_us": 85.33,
+    "getImageData_us": 81,
+    "imageStats_us": 1747.33,
+    "imageStatsFastJS_us": 366,
+    "sameResult": true,
+    "analyzeLoop_us": 203.33
+   },
+   "flat": {
+    "draw_us": 102.67,
+    "getImageData_us": 147.67,
+    "imageStats_us": 1269.33,
+    "imageStatsFastJS_us": 365,
+    "sameResult": true,
+    "analyzeLoop_us": 167.33
+   }
+  }
+ },
+ "probe": {
+  "composite_plus_luminance_us": 80.33,
+  "cold_full_ms": 52,
+  "warm_full_us": 21836.67,
+  "warm_dom_reads_only_us": 27006.67,
+  "elementsFromPoint_x160_us": 13986.67
+ },
+ "sink": true
+}

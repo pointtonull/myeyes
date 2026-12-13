@@ -4,7 +4,7 @@ import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTyp
 import {generateUID} from '../utils/uid';
 
 import {writeEnabledForHost} from './cache';
-import {runDarkThemeDetector, stopDarkThemeDetector} from './detector';
+import {runDarkThemeDetector, stopDarkRecheck, stopDarkThemeDetector} from './detector';
 import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} from './dynamic-theme';
 import {collectCSS} from './dynamic-theme/css-collection';
 import {runHoverReveal, stopHoverReveal} from './hover-reveal';
@@ -48,6 +48,7 @@ function cleanup() {
     stopHoverReveal();
     removeSiteFixes();
     stopDarkThemeDetector();
+    stopDarkRecheck();
     stopColorSchemeChangeDetector();
 }
 
@@ -140,9 +141,11 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
                         stopHoverReveal();
                         onDarkThemeDetected();
                     }
-                }, detectorHints);
+                }, detectorHints, onPageTurnedLight);
             } else {
-                stopDarkThemeDetector(); // e.g. the site was just set to Enabled: no pending re-check may undo that
+                // e.g. the site was just set to Enabled: no pending re-check may undo that
+                stopDarkThemeDetector();
+                stopDarkRecheck();
             }
             break;
         }
@@ -163,9 +166,10 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
                         stopHoverReveal();
                         onDarkThemeDetected();
                     }
-                }, detectorHints);
+                }, detectorHints, onPageTurnedLight);
             } else {
                 stopDarkThemeDetector();
+                stopDarkRecheck();
             }
             break;
         }
@@ -184,9 +188,10 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
                         stopHoverReveal();
                         onDarkThemeDetected();
                     }
-                }, detectorHints);
+                }, detectorHints, onPageTurnedLight);
             } else {
                 stopDarkThemeDetector();
+                stopDarkRecheck();
             }
             if (__TEST__) {
                 darkReaderDynamicThemeStateForTesting = 'ready';
@@ -282,6 +287,12 @@ chrome.runtime.onMessage.addListener(onMessage);
 sendConnectionOrResumeMessage(MessageTypeCStoBG.DOCUMENT_CONNECT);
 scheduleConnectionRetry();
 
+// MyEyes!: debug builds mark every page they run on, so foxmcp.load_temp_addon can tell a loaded dev
+// build from the installed signed release (which never sets it). `__DEBUG__` is false in release builds.
+if (__DEBUG__) {
+    document.documentElement?.setAttribute('data-myeyes-debug', '1');
+}
+
 function onPageHide(e: PageTransitionEvent) {
     if (e.persisted === false) {
         sendMessage({type: MessageTypeCStoBG.DOCUMENT_FORGET, scriptId});
@@ -299,6 +310,12 @@ function onResume() {
 function onDarkThemeDetected() {
     writeEnabledForHost(false);
     sendMessage({type: MessageTypeCStoBG.DARK_THEME_DETECTED});
+}
+
+// MyEyes!: a page judged dark before `load` turned out light. The background decides what to do
+// (it knows the current settings) and sends the theme back, with the detector switched off.
+function onPageTurnedLight() {
+    sendMessage({type: MessageTypeCStoBG.DARK_THEME_NOT_DETECTED});
 }
 
 // Thunderbird does not have "tabs", and emails aren't 'frozen' or 'cached'.

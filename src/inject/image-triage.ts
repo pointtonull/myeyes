@@ -1,4 +1,4 @@
-import {IMAGE_ATTR, imageStats, isPhotoFormat, shouldDimWhilePending, triageCSS, triageImage} from '../utils/image-triage';
+import {IMAGE_ATTR, imageStats, isPhotoFormat, isSVG, shouldDimWhilePending, sizeSVG, triageCSS, triageImage} from '../utils/image-triage';
 import type {ImageTreatment} from '../utils/image-triage';
 
 import {bgFetch} from './dynamic-theme/network';
@@ -16,6 +16,8 @@ import {logWarn} from './utils/log';
  */
 
 const SAMPLE_SIDE = 64;
+/** An SVG is drawn this big before it is sampled down to SAMPLE_SIDE (4 x: edges keep their share of antialiased pixels, as in a raster logo). */
+const SVG_RASTER_SIDE = SAMPLE_SIDE * 4;
 const MAX_CONCURRENT = 2;
 const MAX_IMAGES_PER_PAGE = 300;
 const STYLE_CLASS = 'darkreader darkreader--myeyes-images';
@@ -72,26 +74,72 @@ interface Sample {
     mime: string;
 }
 
-/** A small RGBA sample of the image, or null when it can't be read (SVG, errors…). */
+/** An SVG fetched through the background, as an image element (an SVG blob can't become a bitmap). */
+async function loadSVG(blob: Blob, dataURL: string): Promise<HTMLImageElement | null> {
+    const text = await blob.text();
+    const sized = sizeSVG(text);
+    if (!sized) {
+        return null;
+    }
+    let src = dataURL;
+    if (sized.text !== text) {
+        // the viewBox-only SVG, given a size: back to base64 (UTF-8 bytes), as the fetched ones are
+        let binary = '';
+        new TextEncoder().encode(sized.text).forEach((byte) => binary += String.fromCharCode(byte));
+        src = `data:image/svg+xml;base64,${btoa(binary)}`;
+    }
+    return new Promise((resolve, reject) => {
+        const svg = new Image();
+        svg.crossOrigin = 'anonymous'; // else Firefox taints the canvas this is drawn on (getImageData: SecurityError)
+        svg.onload = () => resolve(svg);
+        svg.onerror = () => reject(new Error('Unable to load the SVG'));
+        svg.src = src;
+    });
+}
+
+/** A vector is drawn at the size it is asked for: draw it big, so the sample is taken from pixels, not from a 64 px drawing. */
+function rasterizeSVG(source: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
+    const k = SVG_RASTER_SIDE / Math.max(w, h);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas;
+}
+
+/** A small RGBA sample of the image, or null when it can't be read (errors, an SVG with no size…). */
 async function samplePixels(url: string, img: HTMLImageElement): Promise<Sample | null> {
     let source: CanvasImageSource | null = null;
     let mime = '';
+    let svg = false;
     const local = url.startsWith('data:') || url.startsWith('blob:') || new URL(url, location.href).origin === location.origin;
     if (local && img.complete && img.naturalWidth > 0) {
         source = img;
+        svg = isSVG(url);
     } else {
         const dataURL = await bgFetch({url, responseType: 'data-url', origin: location.origin});
         const blob = dataURLToBlob(dataURL);
-        if (!blob || blob.type.includes('svg')) {
-            return null; // SVG blobs can't become bitmaps; left alone for now
+        if (!blob) {
+            return null;
         }
         mime = blob.type;
-        source = await createImageBitmap(blob);
+        svg = isSVG(url, mime);
+        source = svg ? await loadSVG(blob, dataURL) : await createImageBitmap(blob);
+        if (!source) {
+            return null;
+        }
+        img.setAttribute('data-myeyes-debug', 'stage: loaded'); // TEMP-DEBUG
     }
-    const w = (source as any).naturalWidth || (source as any).width;
-    const h = (source as any).naturalHeight || (source as any).height;
+    let w = (source as any).naturalWidth || (source as any).width;
+    let h = (source as any).naturalHeight || (source as any).height;
     if (!w || !h) {
         return null;
+    }
+    if (svg) {
+        source = rasterizeSVG(source, w, h);
+        w = (source as HTMLCanvasElement).width;
+        h = (source as HTMLCanvasElement).height;
+        img.setAttribute('data-myeyes-debug', 'stage: rasterized'); // TEMP-DEBUG
     }
     const k = Math.min(1, SAMPLE_SIDE / Math.max(w, h));
     const cw = Math.max(1, Math.round(w * k));
@@ -115,11 +163,17 @@ async function analyse(url: string) {
         try {
             const sample = await samplePixels(url, first);
             if (sample) {
-                verdict = triageImage(imageStats(sample.data, sample.width), renderedSize(first), {
+                const st = imageStats(sample.data, sample.width);
+                const tr = triageImage(st, renderedSize(first), {
                     photoFormat: isPhotoFormat(url, sample.mime),
-                }).treatment;
+                });
+                verdict = tr.treatment;
+                first.setAttribute('data-myeyes-debug', `${tr.reason} ${JSON.stringify(st)} w=${sample.width}`); // TEMP-DEBUG
+            } else {
+                first.setAttribute('data-myeyes-debug', 'null sample'); // TEMP-DEBUG
             }
         } catch (err) {
+            first.setAttribute('data-myeyes-debug', `error ${String(err)} after ${first.getAttribute('data-myeyes-debug')}`); // TEMP-DEBUG
             logWarn(`Image triage skipped ${url.slice(0, 80)}: ${String(err)}`);
         }
     }
@@ -164,8 +218,8 @@ function consider(img: HTMLImageElement) {
     if (!img.complete) {
         return; // the capturing `load` listener comes back here
     }
-    if (img.naturalWidth === 0) {
-        img.removeAttribute(IMAGE_ATTR); // broken image
+    if (img.naturalWidth === 0 && !isSVG(url)) {
+        img.removeAttribute(IMAGE_ATTR); // broken image (an SVG with only a viewBox reads 0 too: analysed, sized from it)
         return;
     }
     const waiting = pending.get(url);
