@@ -25,6 +25,16 @@ More cases (adr/0005):
                         (`overlayMark`) instead of overlaying a selector. `--inline-property background`
                         uses the shorthand; `--restyle` then sets it to `none` and checks the overlay went.
   --hang                the image request never answers, so the verdict stays `pending` (`--expect pending`).
+  --delay N --fail      the image request answers 404 after N seconds: a failed load, so `pending` must clear (`--expect none`).
+  --delay N --fillers 310
+                        the image answers after N seconds, once 310 other images have used up the page's 300-image
+                        cap: the late image must not keep `pending` (`--expect none`; give `--settle` more than N).
+  --lose-fetch          the image answers its first request (the page's own) and never the second (the extension's
+                        background fetch), so it needs `--cross-origin` (only a cross-origin image is fetched through
+                        the background). `pending` must clear once the analysis times out (`--expect none`, `--settle` 30).
+  --cross-origin        serve the image as http://localhost:PORT/..., another origin than the page's 127.0.0.1. The
+                        extension refuses that fetch (http, local name: shouldIgnoreCors), so use a COPY of the build whose
+                        shouldIgnoreCors starts with `return false;` (`--build-dir`): never the real build.
   --reveal              also hover the subject (after the intent delay) and Tab to it, and print the filter /
                         box-shadow at each step; exits 1 unless it is lifted on hover and focus and back after.
   --expect dim|glare|overlay|invert|none|pending
@@ -56,7 +66,8 @@ from live_check_teardown import teardown
 
 REPO = Path(__file__).resolve().parent.parent
 FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
-GMAIL_LOGO = "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/logo_gmail_lockup_default_2x_r7.png"
+PORT_MARK = "__PORT__"  # in the page, replaced by the server's port when it serves the page
+GMAIL_LOGO ="https://ssl.gstatic.com/ui/v1/icons/mail/rfr/logo_gmail_lockup_default_2x_r7.png"
 
 PAGE = """<!doctype html><meta charset=utf-8><title>triage live check</title>
 <body style="background:#fff;color:#222;font:16px sans-serif;padding:24px">
@@ -64,6 +75,7 @@ PAGE = """<!doctype html><meta charset=utf-8><title>triage live check</title>
 %(subject)s
 <p>Control (same-origin black logo on transparency):</p>
 <img id=control src="/control.png" width=64 height=64>
+%(fillers)s
 <script>
 const ids = ['subject', 'control'];
 const t0 = performance.now();
@@ -101,7 +113,7 @@ let seen = 0;
 const timer = setInterval(async () => {
     const s = state();
     if (s.control.verdict && !seen) { seen = performance.now(); }
-    if ((seen && performance.now() - seen > 6000) || performance.now() - t0 > %(limit)d) {
+    if ((seen && performance.now() - seen > %(settle)d) || performance.now() - t0 > %(limit)d) {
         clearInterval(timer);
         const reveal = %(reveal)s ? await revealChecks() : null;
         let restyled = null;
@@ -165,32 +177,44 @@ def control_png() -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")
 
 
-def serve(page: str, report: dict, got: threading.Event, image_file: Path | None = None, hang: bool = False) -> ThreadingHTTPServer:
-    """`hang`: never answer a request for the image, so it never finishes loading (stays 'pending')."""
+def serve(page: str, report: dict, got: threading.Event, image_file: Path | None = None, hang: bool = False,
+          delay: float = 0, fail: bool = False, lose_fetch: bool = False) -> ThreadingHTTPServer:
+    """`hang`: never answer a request for the image, so it never finishes loading (stays 'pending').
+    `delay`: answer it only after this many seconds; `fail`: with a 404. `lose_fetch`: answer the first
+    request (the page's own) and never a later one (the extension's background fetch)."""
     control = control_png()
     subject = image_file.read_bytes() if image_file else b""
     subject_type = (mimetypes.guess_type(image_file.name)[0] if image_file else None) or "application/octet-stream"
+    subject_requests = 0
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):  # silence the per-request log
             pass
 
-        def _send(self, body: bytes, ctype: str):
+        def _send(self, body: bytes, ctype: str, no_store: bool = False):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            if no_store:  # else the background's fetch could be answered from the cache, not by the server
+                self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path == "/control.png":
+            nonlocal subject_requests
+            if self.path.split("?")[0] == "/control.png":  # the fillers are /control.png?n=...
                 self._send(control, "image/png")
             elif self.path.startswith("/subject") and image_file:
-                if hang:
+                subject_requests += 1
+                if hang or (lose_fetch and subject_requests > 1):
                     time.sleep(600)
-                self._send(subject, subject_type)
-            else:
-                self._send(page.encode(), "text/html; charset=utf-8")
+                time.sleep(delay)
+                if fail:
+                    self.send_error(404)
+                else:
+                    self._send(subject, subject_type, no_store=lose_fetch)
+            else:  # the page: its port is only known now (--cross-origin points the image at this server's other name)
+                self._send(page.replace(PORT_MARK, str(server.server_address[1])).encode(), "text/html; charset=utf-8")
 
         def do_POST(self):
             report.update(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
@@ -212,6 +236,12 @@ def main() -> int:
     ap.add_argument("--inline-property", default="background-image", choices=["background-image", "background"], help="the inline style property for --inline-background (default: background-image)")
     ap.add_argument("--restyle", action="store_true", help="after the verdict, set the subject's inline background-image to none and report whether its overlay went (--inline-background)")
     ap.add_argument("--hang", action="store_true", help="the server never answers for the image (needs --image-file), so it never finishes loading and stays 'pending'")
+    ap.add_argument("--delay", type=float, default=0, help="seconds the server waits before answering for the image (needs --image-file)")
+    ap.add_argument("--fail", action="store_true", help="the server answers 404 for the image, after --delay (needs --image-file): a failed load")
+    ap.add_argument("--fillers", type=int, default=0, help="N extra tiny distinct images after the control, to use up the 300-image cap (310 does)")
+    ap.add_argument("--lose-fetch", action="store_true", help="the server answers the image once and then never: the extension's background fetch is lost (needs --cross-origin)")
+    ap.add_argument("--cross-origin", action="store_true", help="serve the --image-file as http://localhost:PORT/..., another origin than the page, so it is fetched through the background (needs a build copy with shouldIgnoreCors patched)")
+    ap.add_argument("--settle", type=int, default=6, help="seconds to wait after the control's verdict before reporting (default 6)")
     ap.add_argument("--reveal", action="store_true", help="after the verdict, hover then Tab-focus the image and report what changed (inject/hover-reveal)")
     ap.add_argument("--console", action="store_true", help="print the extension's own console lines (DARK READER ...: why a verdict, what failed)")
     ap.add_argument("--expect", choices=["invert", "dim", "glare", "overlay", "pending", "none"], help="exit 1 unless the image gets this treatment (overlay: --background only)")
@@ -229,18 +259,25 @@ def main() -> int:
     if args.image_file and not args.image_file.is_file():
         print(f"no such file: {args.image_file}", file=sys.stderr)
         return 2
-    if args.hang and not args.image_file:
-        print("--hang needs --image-file", file=sys.stderr)
+    for flag, used in (("--hang", args.hang), ("--delay", args.delay), ("--fail", args.fail), ("--lose-fetch", args.lose_fetch), ("--cross-origin", args.cross_origin)):
+        if used and not args.image_file:
+            print(f"{flag} needs --image-file", file=sys.stderr)
+            return 2
+    if args.lose_fetch and not args.cross_origin:
+        print("--lose-fetch needs --cross-origin (a same-origin image is read without the background)", file=sys.stderr)
         return 2
     background = args.background or args.inline_background
     image = f"/subject{args.image_file.suffix}" if args.image_file else args.image
+    if args.cross_origin:
+        image = f"http://localhost:{PORT_MARK}{image}"
     template = SUBJECT_INLINE if args.inline_background else SUBJECT_BACKGROUND if background else SUBJECT_IMG
     subject = template % {"image": image, "width": width, "height": height, "prop": args.inline_property}
-    page = PAGE % {"subject": subject, "limit": (args.timeout - 20) * 1000,
+    fillers = "".join(f'<img src="/control.png?n={n}" width=8 height=8>' for n in range(args.fillers))
+    page = PAGE % {"subject": subject, "limit": (args.timeout - 20) * 1000, "settle": args.settle * 1000, "fillers": fillers,
                    "reveal": "true" if args.reveal else "false", "restyle": "true" if args.restyle else "false"}
     report: dict = {}
     got = threading.Event()
-    server = serve(page, report, got, args.image_file, args.hang)
+    server = serve(page, report, got, args.image_file, args.hang, args.delay, args.fail, args.lose_fetch)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
 
     cmd = [str(web_ext), "run", "--source-dir", str(args.build_dir), "--start-url", url,

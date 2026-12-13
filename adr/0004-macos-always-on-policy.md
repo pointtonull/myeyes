@@ -66,7 +66,7 @@ Why these choices:
 - Dev builds: the policy has no `*` entry, so `installTemporaryAddon` stays allowed, and
   `mayInstallAddon` is true for an id with its own entry. The policy removes only the UI
   permissions (`PERM_CAN_UNINSTALL`, `PERM_CAN_DISABLE`), not `PERM_API_CAN_UNINSTALL`, so
-  load/unload of a temporary add-on with the same id should still work. **Not tested.**
+  load/unload of a temporary add-on with the same id still works: **tested 2026-12-13** (Evidence).
 - The system plist is keyed by bundle id, so it should also reach any other Firefox copy with
   `org.mozilla.firefox` on this Mac (throwaway test copies with fresh profiles, e.g. the
   `/private/tmp/myeyes-flash` one): they may force-install MyEyes! at first start. Not verified; a
@@ -121,10 +121,14 @@ Why these choices:
   view have **no on/off switch**, where an ordinary add-on has one (Disable locked); the card carries
   "Allowed in private windows". `extensions.json` still shows 0.1.2 `active`, `app-profile`, nothing
   downloaded (it was installed already).
-- **Still not exercised: loading and unloading a dev build as a temporary add-on under the lock.**
-  `foxmcp.load_temp_addon load` (existing `build/debug/firefox`, no rebuild) was tried on 2026-12-13 and
-  never got as far as loading: once the new window did not hold keyboard focus (28 s), once the click on
-  "Load Temporary Add-on..." was refused ("point not on the button, covered by another window", 64 s), and
-  a third run waiting for 60 s of idle time gave up after 15 minutes because he never stopped using the
-  Mac. All three died in the UI driving, before anything was loaded, so they say nothing about the lock;
-  each cleaned up and the installed 0.1.2 was untouched. Run it when he has been idle for a minute.
+- **Dev-build load/unload under the lock works** (2026-12-13, existing `build/debug/firefox`, no rebuild,
+  both from `extensions/myeyes`): `foxmcp.load_temp_addon load` -> exit 0, "loaded: the temporary add-on
+  runs from .../build/debug/firefox/" and a probe page themed by the DEBUG build (`data-myeyes-debug`
+  set), 42 s; `unload` -> exit 0, "removed the temporary copy", the probe page themed without the debug
+  marker (the installed release took over), 31 s. Afterwards `extensions.json` still shows 0.1.2 `active`,
+  `app-profile`, the plist is unchanged and only his two windows are open. So a force-installed add-on
+  does not block `installTemporaryAddon` or its removal from about:debugging.
+  Earlier the same day three runs died before loading anything (no keyboard focus in the new window; a
+  click on "Load Temporary Add-on..." refused as covered by another window; a 15-minute wait for 60 s of
+  idle time that never came) because he was using the Mac: the loader needs about 25 s of uncontested
+  focus, not a policy effect.
