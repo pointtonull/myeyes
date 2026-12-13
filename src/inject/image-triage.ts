@@ -128,7 +128,6 @@ async function samplePixels(url: string, img: HTMLImageElement): Promise<Sample 
         if (!source) {
             return null;
         }
-        img.setAttribute('data-myeyes-debug', 'stage: loaded'); // TEMP-DEBUG
     }
     let w = (source as any).naturalWidth || (source as any).width;
     let h = (source as any).naturalHeight || (source as any).height;
@@ -139,7 +138,6 @@ async function samplePixels(url: string, img: HTMLImageElement): Promise<Sample 
         source = rasterizeSVG(source, w, h);
         w = (source as HTMLCanvasElement).width;
         h = (source as HTMLCanvasElement).height;
-        img.setAttribute('data-myeyes-debug', 'stage: rasterized'); // TEMP-DEBUG
     }
     const k = Math.min(1, SAMPLE_SIDE / Math.max(w, h));
     const cw = Math.max(1, Math.round(w * k));
@@ -163,17 +161,11 @@ async function analyse(url: string) {
         try {
             const sample = await samplePixels(url, first);
             if (sample) {
-                const st = imageStats(sample.data, sample.width);
-                const tr = triageImage(st, renderedSize(first), {
+                verdict = triageImage(imageStats(sample.data, sample.width), renderedSize(first), {
                     photoFormat: isPhotoFormat(url, sample.mime),
-                });
-                verdict = tr.treatment;
-                first.setAttribute('data-myeyes-debug', `${tr.reason} ${JSON.stringify(st)} w=${sample.width}`); // TEMP-DEBUG
-            } else {
-                first.setAttribute('data-myeyes-debug', 'null sample'); // TEMP-DEBUG
+                }).treatment;
             }
         } catch (err) {
-            first.setAttribute('data-myeyes-debug', `error ${String(err)} after ${first.getAttribute('data-myeyes-debug')}`); // TEMP-DEBUG
             logWarn(`Image triage skipped ${url.slice(0, 80)}: ${String(err)}`);
         }
     }

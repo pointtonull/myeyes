@@ -31,17 +31,16 @@ import argparse
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from auto_live_check import FIREFOX_MAC, REPO, white_png  # noqa: E402
+from live_check_teardown import teardown  # noqa: E402
 
 # what Stylus' "Dark Google Calendar" does to every page it is on (see the docstring)
 STYLUS_INVERT = (
@@ -229,8 +228,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
         try:
             ok = done.wait(timeout)
         finally:
-            os.killpg(proc.pid, signal.SIGTERM)
-            time.sleep(1)
+            teardown(proc, port)  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
             shutil.rmtree(build.parent, ignore_errors=True)
     if not ok:

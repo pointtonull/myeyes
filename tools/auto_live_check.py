@@ -56,7 +56,6 @@ standard library only. Nothing bright is shown anywhere: it is headless.
 import argparse
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -66,6 +65,8 @@ import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from live_check_teardown import teardown
 
 REPO = Path(__file__).resolve().parent.parent
 FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
@@ -372,8 +373,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
         try:
             ok = got.wait(timeout)
         finally:
-            os.killpg(proc.pid, signal.SIGTERM)
-            time.sleep(1)
+            teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
     if not ok:
         print(f"[{case}] no report within {timeout} s: see {log_path}", file=sys.stderr)

@@ -14,7 +14,6 @@ export const NEWS_URL = `${REPO_URL}/raw/main/docs/news.json`;
 export const DEVTOOLS_DOCS_URL = `${REPO_URL}/blob/main/CONTRIBUTE.md`;
 export const DONATE_URL = REPO_URL;
 export const GITHUB_URL = REPO_URL;
-export const MOBILE_URL = REPO_URL;
 export const PRIVACY_URL = `${REPO_URL}/blob/main/PRIVACY.md`;
 export const TWITTER_URL = REPO_URL;
 export const UNINSTALL_URL = ISSUES_URL;

@@ -1,6 +1,6 @@
 # 0004. Always on in Firefox for macOS: a system policy that force-installs MyEyes!
 
-Status: accepted (2026-12-11); written down, not applied yet (applying needs `sudo`)
+Status: accepted (2026-12-11); applied 2026-12-13 on Carlos's Mac (Firefox 162.0, restarted once)
 
 ## Context
 
@@ -101,5 +101,19 @@ Why these choices:
 - Run 2026-12-11: the two `defaults write` lines against a temporary plist file, then
   `plutil -lint` (OK) and `plutil -convert json`: `EnterprisePoliciesEnabled: true`,
   `ExtensionSettings` with the three keys, `private_browsing` a real `true`.
-- Not exercised: the plist at `/Library/Preferences` on the real Firefox and the lock itself
-  (both need `sudo` and the browser's UI).
+- Applied 2026-12-13 on the real Firefox 162.0 (the two `sudo defaults write` lines above, verbatim;
+  `sudo -n` worked): `/Library/Preferences/org.mozilla.firefox.plist` is root:wheel 0644, `plutil -lint`
+  OK, `plutil -convert json` shows real booleans. Firefox was quit with
+  `osascript -e 'tell application "/Applications/Firefox.app" to quit'` (by path: `tell application id
+  "org.mozilla.firefox"` answered "Application isn't running (-600)" while it was), waited until no
+  `Firefox.app/Contents/MacOS` process was left, and started again with `open -a`; `browser.startup.page=3`
+  brought back the 16 tabs (`foxmcp.unsaved_input` had been clean).
+- `about:policies` after the restart: **Active** lists `ExtensionSettings` -> `myeyes@pointtonull.github.io`
+  with `update_url` = the live manifest URL, `private_browsing` = `true`, `installation_mode` =
+  `"force_installed"`. The page has only the Active and Documentation tabs (no Errors tab, which Firefox
+  shows only when a policy fails to parse), so the plist transport and the booleans parsed.
+- The lock, read in `about:addons` (accessibility tree plus region-only screenshots): the MyEyes! card's
+  More Options menu has a disabled **Can't Be Removed** item with a "Why?" link; its card header and detail
+  view have **no on/off switch**, where an ordinary add-on has one (Disable locked); the card carries
+  "Allowed in private windows". `extensions.json` still shows 0.1.2 `active`, `app-profile`, nothing
+  downloaded (it was installed already).
