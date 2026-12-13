@@ -1,16 +1,21 @@
 import type {DetectorHint} from '../definitions';
-import {isThemeRedundant} from '../utils/brightness-effect';
+import {BLACK, WHITE, isThemeRedundant} from '../utils/brightness-effect';
+import type {RGB} from '../utils/brightness-effect';
 import {getSRGBLightness, parseColorWithCache} from '../utils/color';
 import {isSystemDarkModeEnabled} from '../utils/media-query';
 
-import {sampleViewportBrightness} from './brightness-probe';
+import {pageIsInverted, sampleViewportBrightness} from './brightness-probe';
 import {logInfo} from './utils/log';
 
 const COLOR_SCHEME_META_SELECTOR = 'meta[name="color-scheme"]';
 
+// MyEyes!: upstream also said "dark" for a root filter containing `invert(1)`. That guessed the page
+// was light and inverted, and missed `invert(90%)` (Stylus), which Firefox writes `invert(0.9)`. A page
+// inverted by another extension is now left to the probe, which reads what the screen shows
+// (see runCheck, isAlreadyDark and brightness-probe).
 function hasBuiltInDarkTheme() {
     const rootStyle = getComputedStyle(document.documentElement);
-    if (rootStyle.filter.includes('invert(1)') || rootStyle.colorScheme === 'dark') {
+    if (rootStyle.colorScheme === 'dark') {
         return true;
     }
 
@@ -83,8 +88,32 @@ function hasBuiltInDarkTheme() {
     return finalLightness < 0.5;
 }
 
-function runCheck(callback: (hasDarkTheme: boolean) => void) {
-    const colorSchemeMeta = document.querySelector(COLOR_SCHEME_META_SELECTOR) as HTMLMetaElement;
+/** The sheets of the theme (any engine), the ones the verdict switches off to look at the page without it. */
+function themeSheets(): CSSStyleSheet[] {
+    return Array.from(document.styleSheets).filter((s) => (s.ownerNode as HTMLElement)?.classList.contains('darkreader'))
+        .concat(
+            Array.isArray(document.adoptedStyleSheets) ? Array.from(document.adoptedStyleSheets).filter(
+                (s) => (s.cssRules?.[0] as CSSStyleRule)?.selectorText?.startsWith('#__darkreader')
+            ) : [],
+        );
+}
+
+/** Does something other than the theme invert the page (see pageIsInverted)? Looks with the theme's sheets off. */
+function invertedWithoutTheme(): boolean {
+    const sheets = themeSheets();
+    sheets.forEach((sheet) => sheet.disabled = true);
+    try {
+        return pageIsInverted();
+    } finally {
+        sheets.forEach((sheet) => sheet.disabled = false);
+    }
+}
+
+function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () => void) {
+    // an explicit declaration (color-scheme meta, a `dark` class) describes the page's own colours; under
+    // another extension's inverting filter the screen shows the opposite, so only the probe can decide
+    const trustDeclarations = !invertedWithoutTheme();
+    const colorSchemeMeta = trustDeclarations ? document.querySelector(COLOR_SCHEME_META_SELECTOR) as HTMLMetaElement : null;
     if (colorSchemeMeta) {
         const content = colorSchemeMeta.content.toLocaleLowerCase();
         const isStrictlyDark = content === 'dark' || content === 'only dark';
@@ -96,18 +125,25 @@ function runCheck(callback: (hasDarkTheme: boolean) => void) {
     }
 
     if (
-        document.documentElement.classList.contains('dark') ||
-        document.body?.classList.contains('dark') ||
-        document.documentElement.dataset.theme?.toLocaleLowerCase() === 'dark'
+        trustDeclarations && (
+            document.documentElement.classList.contains('dark') ||
+            document.body?.classList.contains('dark') ||
+            document.documentElement.dataset.theme?.toLocaleLowerCase() === 'dark'
+        )
     ) {
         callback(true);
         return;
     }
 
     const darkThemeDetected = isAlreadyDark();
+    // decided before the page has finished loading: its look may still change, look once more
+    // after `load` (an explicit declaration above, or a verdict taken after `load`, is final)
+    const early = document.readyState !== 'complete';
     callback(darkThemeDetected);
     if (!darkThemeDetected) {
         scheduleRecheck(callback);
+    } else if (early && onTurnedLight) {
+        scheduleDarkRecheck(onTurnedLight);
     }
 }
 
@@ -117,22 +153,19 @@ function runCheck(callback: (hasDarkTheme: boolean) => void) {
  * (utils/brightness-effect): measured without the theme and with it, a theme that does not
  * change the total brightness considerably is not worth applying. The theme's sheets are only
  * switched off and on inside this call, so no un-themed frame is ever painted.
+ * `mediaColor`: what a cell under a picture, video, canvas or frame counts as (brightness-probe).
  */
-function isAlreadyDark(): boolean {
-    const drSheets = Array.from(document.styleSheets).filter((s) => (s.ownerNode as HTMLElement)?.classList.contains('darkreader'))
-        .concat(
-            Array.isArray(document.adoptedStyleSheets) ? Array.from(document.adoptedStyleSheets).filter(
-                (s) => (s.cssRules?.[0] as CSSStyleRule)?.selectorText?.startsWith('#__darkreader')
-            ) : [],
-        );
+function isAlreadyDark(mediaColor: RGB = WHITE): boolean {
+    const drSheets = themeSheets();
     drSheets.forEach((sheet) => sheet.disabled = true);
 
     let strictlyDark = false;
     let before = 1;
     try {
-        strictlyDark = hasBuiltInDarkTheme();
+        // the strict test reads computed colours: under an inverting filter it says the opposite of the screen
+        strictlyDark = !pageIsInverted() && hasBuiltInDarkTheme();
         if (!strictlyDark) {
-            before = sampleViewportBrightness();
+            before = sampleViewportBrightness(mediaColor);
         }
     } finally {
         drSheets.forEach((sheet) => sheet.disabled = false);
@@ -142,7 +175,7 @@ function isAlreadyDark(): boolean {
     }
     // only a page that is dark by itself needs its "after" measured (filter engines invert in the
     // compositor, so their themed page reads the same: the dark "before" decides alone)
-    const after = isThemeRedundant(before, null) && drSheets.length > 0 ? sampleViewportBrightness() : null;
+    const after = isThemeRedundant(before, null) && drSheets.length > 0 ? sampleViewportBrightness(mediaColor) : null;
     const redundant = isThemeRedundant(before, after);
     logInfo(`brightness without theme ${before.toFixed(3)}, with ${after === null ? 'n/a' : after.toFixed(3)}: theme ${redundant ? 'not needed' : 'kept'}`);
     return redundant;
@@ -189,6 +222,49 @@ function stopRecheck() {
     }
 }
 
+let darkRecheckTimer = 0;
+let darkRecheckLoadListener: (() => void) | null = null;
+
+/**
+ * The same look the other way round: a page judged dark before it finished loading (a dark splash
+ * or shell in front of a light app) gets one more look a moment after `load`, and when it turned
+ * out light `onTurnedLight` asks for the theme back. A page that is light for the seconds between
+ * the flip and this look is the price of not holding the verdict back until `load`.
+ *
+ * It has its own timer and load listener, apart from stopDarkThemeDetector: the verdict itself
+ * makes the background answer with a CLEAN_UP, which stops the detector. It runs once and never
+ * arms itself again. What the page should look like then is the background's call, which knows
+ * the current settings (Disabled, Enabled, switched off), so a stale look is harmless.
+ */
+function scheduleDarkRecheck(onTurnedLight: () => void) {
+    stopDarkRecheck();
+    const later = () => {
+        darkRecheckTimer = window.setTimeout(() => {
+            darkRecheckTimer = 0;
+            // pictures that arrived since (avatars, thumbnails) are not a page that turned light
+            if (!isAlreadyDark(BLACK)) {
+                onTurnedLight();
+            }
+        }, RECHECK_DELAY_MS);
+    };
+    darkRecheckLoadListener = () => {
+        darkRecheckLoadListener = null;
+        later();
+    };
+    addEventListener('load', darkRecheckLoadListener, {once: true, passive: true});
+}
+
+export function stopDarkRecheck(): void {
+    if (darkRecheckTimer) {
+        clearTimeout(darkRecheckTimer);
+        darkRecheckTimer = 0;
+    }
+    if (darkRecheckLoadListener) {
+        removeEventListener('load', darkRecheckLoadListener);
+        darkRecheckLoadListener = null;
+    }
+}
+
 function hasSomeStyle() {
     if (document.querySelector(COLOR_SCHEME_META_SELECTOR) != null) {
         return true;
@@ -207,26 +283,30 @@ function hasSomeStyle() {
 let observer: MutationObserver | null;
 let readyStateListener: (() => void) | null;
 
+// the cheap tests come first: this runs on every batch of DOM changes while the page is built, and
+// reading scrollHeight forces a layout
 function canCheckForStyle() {
-    if (!(
-        document.body &&
-        document.body.scrollHeight >= 32 &&
-        document.body.clientHeight >= 32 &&
-        document.body.childElementCount > 0 &&
-        hasSomeStyle()
-    )) {
+    const body = document.body;
+    if (!body || body.childElementCount === 0) {
         return false;
     }
-    for (const child of document.body.children) {
+    let hasContent = false;
+    for (const child of body.children) {
         if (child.tagName !== 'SCRIPT' && child.tagName !== 'STYLE' && child.tagName !== 'LINK') {
-            return true;
+            hasContent = true;
+            break;
         }
     }
-    return false;
+    return hasContent && hasSomeStyle() && body.scrollHeight >= 32 && body.clientHeight >= 32;
 }
 
-export function runDarkThemeDetector(callback: (hasDarkTheme: boolean) => void, hints: DetectorHint[]): void {
+/**
+ * Calls `callback(true)` when the page is dark without the theme. `onTurnedLight` is called, at
+ * most once, when a page judged dark before it finished loading turns out light after `load`.
+ */
+export function runDarkThemeDetector(callback: (hasDarkTheme: boolean) => void, hints: DetectorHint[], onTurnedLight?: () => void): void {
     stopDarkThemeDetector();
+    stopDarkRecheck(); // a new run (a new theme message) replaces whatever was pending
     if (hints && hints.length > 0) {
         const hint = hints[0];
         if (hint.noDarkTheme) {
@@ -242,23 +322,27 @@ export function runDarkThemeDetector(callback: (hasDarkTheme: boolean) => void, 
     }
 
     if (canCheckForStyle()) {
-        runCheck(callback);
+        runCheck(callback, onTurnedLight);
         return;
     }
 
+    // MyEyes!: the whole tree, not only the root's children: a single-page app builds its page inside
+    // the body (#app), and waiting for `load` left an already-dark page themed for the whole load
     observer = new MutationObserver(() => {
         if (canCheckForStyle()) {
             stopDarkThemeDetector();
-            runCheck(callback);
+            runCheck(callback, onTurnedLight);
         }
     });
-    observer.observe(document.documentElement, {childList: true});
+    // (only while loading: the readystatechange listener below ends the watch at `complete`; a page
+    // that is already complete would be checked on every DOM change for as long as it lives)
+    observer.observe(document.documentElement, {childList: true, subtree: document.readyState !== 'complete'});
 
     if (document.readyState !== 'complete') {
         readyStateListener = () => {
             if (document.readyState === 'complete') {
                 stopDarkThemeDetector();
-                runCheck(callback);
+                runCheck(callback, onTurnedLight);
             }
         };
         // readystatechange event is not cancellable and does not bubble

@@ -17,6 +17,38 @@ Cases (what Auto must do, see utils/brightness-effect.ts):
   late     white loading shell that turns dark after the DOM is ready, chips included
            -> left alone (the re-check after load sees the finished page)
 
+Another extension's dark theme inverts the root (Stylus: `html { filter: invert(90%) hue-rotate(180deg) }`,
+in a head <style>, so it is there at the first look): computed colours then say the opposite of the screen
+(adr/0001, "inverted by another extension"):
+  stylus      white page, `color-scheme: light` meta, pictures counter-inverted as Stylus themes do ->
+              left alone: it already paints dark, and theming it would be inverted back to white
+  stylusdark  natively dark page, no declaration -> themed: it paints light (the strict colour test
+              would say "dark" and skip it). The theme cannot make it dark, only the filter could
+  stylusdecl  the same page declaring `color-scheme: dark` -> themed: the declaration describes the
+              colours under the filter, not the screen
+
+Audit of the pages that must be left alone ("don't apply any change"): a head script logs every
+DOM change of the extension (`darkreader*` nodes, `data-darkreader*` / `data-myeyes*` attributes)
+with its time, and the report lists what is still on the page afterwards (`residue`, must be
+empty). The log is what to read for the transient, because the theme goes on before the verdict:
+  dark     natively dark page with a flat white picture (image triage would mark it)
+  warm     the same, on a second origin once the extension is awake (the realistic timing)
+  slow     dark page whose `load` is held back 3 s by a picture
+  stream   dark single-page app: empty shell, content 3 s later inside #app, `load` 3 s after
+           that. The detector cannot judge an empty body, so the theme stays until the content
+           arrives (not until `load`: the check watches the whole tree)
+
+The verdict before `load` can be wrong the other way, so there is a re-check after `load`:
+  lazy     dark page with chips, 16 pictures laid out at `load`: the re-check must not take them
+           (white to the probe) for a page that turned light -> left alone
+  icons    dark page with chips and 32 small white icons and avatars (16 pictures, 16 background
+           images, about 6% of a cell each) from the start -> left alone: an icon weighs the share of
+           its cell it covers, not a whole white cell (adr/0001). Either kind alone at whole cells
+           would theme the page, so each of the probe's two branches is checked
+  flip     dark when the extension looks, light 2 s later, `load` held back 3 s -> themed again
+           at the end. The report prints how long the page was bright (the cost of not waiting
+           for `load` before the first verdict)
+
 Needs: a Firefox debug build (`node tasks/cli.js build --debug --firefox-mv2`, i.e.
 build/debug/firefox), the devDependency web-ext (`npm install`) and Firefox itself. Python
 standard library only. Nothing bright is shown anywhere: it is headless.
@@ -24,20 +56,25 @@ standard library only. Nothing bright is shown anywhere: it is headless.
 import argparse
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
+import struct
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from live_check_teardown import teardown
 
 REPO = Path(__file__).resolve().parent.parent
 FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
 
 # the page reports this long after `load`: the re-check runs 1 s after load, plus slack
 SETTLE_MS = 5000
+# how long the "slow" case's picture takes: `load` (and the verdict) cannot come sooner
+SLOW_IMAGE_S = 3
 
 SCRIPT = """
 const themeSheets = () => [...document.querySelectorAll('style')].filter((s) => s.classList.contains('darkreader')).length;
@@ -84,15 +121,56 @@ const addChips = () => {
 const poll = setInterval(() => { if (themeSheets()) seenThemed = true; }, 100);
 addEventListener('load', () => setTimeout(() => {
     clearInterval(poll);
+    // "warm": the first origin only wakes the extension up; the report comes from the second one
+    if (typeof WARM_UP !== 'undefined' && location.hostname === '127.0.0.1') {
+        location.replace(location.href.replace('127.0.0.1', 'localhost'));
+        return;
+    }
     const finalThemed = themeSheets() > 0;
     fetch('/report', {method: 'POST', body: JSON.stringify({
         case: CASE, seenThemed, finalThemed,
         oldDetectorSaysLight: finalThemed ? null : oldDetectorSaysLight(),
         bodyBg: getComputedStyle(document.body).backgroundColor,
         wasEnabledForHost: (() => { try { return sessionStorage.getItem('__darkreader__wasEnabledForHost'); } catch (e) { return null; } })(),
+        changes, residue: residue(), flipAt: window.flipAt ?? null,
         viewport: [innerWidth, innerHeight],
     })});
 }, %(settle)d));
+"""
+
+# Runs first in <head>: logs every DOM change from then on, so a page that is left alone can be
+# audited for what MyEyes! touched on the way (the theme goes on first and comes off when the
+# detector says "dark"). A change is the extension's when its name says so: the theme's
+# `darkreader` nodes and `data-darkreader*` attributes, `data-myeyes*` attributes, any inline
+# `style` change on the root. The page's own changes (chips, body class) are not counted.
+HEAD_SCRIPT = """
+const changes = [];
+const T0 = performance.now();
+const ownName = (n) => n.nodeType === 1 ? n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\\s+/).join('.') : '') : n.nodeName;
+// (the debug build's own marker on the root, src/inject/index.ts, is not a trace of the theme)
+const isOurs = (text) => /darkreader|myeyes/i.test(text) && !/data-myeyes-debug/.test(text);
+const record = (what, text, extra) => { if (isOurs(text) || extra) changes.push({t: Math.round(performance.now() - T0), what, text}); };
+new MutationObserver((records) => {
+    for (const r of records) {
+        if (r.type === 'attributes') {
+            const root = r.target === document.documentElement;
+            record('attr', `${ownName(r.target)}[${r.attributeName}]`, r.attributeName === 'style' && root);
+        } else {
+            r.addedNodes.forEach((n) => record('add', ownName(n)));
+            r.removedNodes.forEach((n) => record('remove', ownName(n)));
+        }
+    }
+}).observe(document, {subtree: true, childList: true, attributes: true});
+// what is on the page now that the extension put there (called when the page reports)
+const residue = () => {
+    const out = [];
+    const rootAttrs = [...document.documentElement.attributes].map((a) => a.name).filter((n) => isOurs(n) || n === 'style');
+    if (rootAttrs.length) out.push('html attrs: ' + rootAttrs.join(','));
+    document.querySelectorAll('[class*=darkreader],[class*=myeyes],[id*=darkreader],[id*=myeyes],[data-myeyes-image],[data-myeyes-reveal],meta[name=darkreader]').forEach((n) => out.push(ownName(n)));
+    document.querySelectorAll('[data-myeyes-image],[data-myeyes-reveal]').forEach((n) => out.push(ownName(n) + ' marked'));
+    if (document.adoptedStyleSheets && document.adoptedStyleSheets.length) out.push('adoptedStyleSheets: ' + document.adoptedStyleSheets.length);
+    return out;
+};
 """
 
 BASE_CSS = """
@@ -104,32 +182,140 @@ body{margin:0;padding:24px;font:16px sans-serif;min-height:100vh}
 """
 
 PAGES = {
-    "light": """<!doctype html><meta charset=utf-8><title>light</title>
+    "light": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>light</title>
 <style>%(css)s body{background:#fff;color:#222}</style>
 <body><h1>Plain white page</h1><p>Lots of white.</p><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <script>const CASE = 'light'; %(script)s</script>""",
-    "header": """<!doctype html><meta charset=utf-8><title>header</title>
+    "header": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>header</title>
 <style>%(css)s body{background:#fafafa;color:#222;padding:0}
 header{background:#131314;color:#e3e3e3;padding:16px 24px}main{padding:24px}</style>
 <body><header>Dark header band</header><main><p>The rest of the page is white.</p><div class=cols><div>A</div><div>B</div><div>C</div><div>D</div><div>E</div><div>F</div><div>G</div></div></main>
 <script>const CASE = 'header'; %(script)s</script>""",
-    "chips": """<!doctype html><meta charset=utf-8><title>chips</title>
+    "chips": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>chips</title>
 <style>%(css)s body{background:#131314;color:#e3e3e3}</style>
 <body><h1>Natively dark, calendar-like</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <script>const CASE = 'chips'; %(script)s addChips();</script>""",
-    "late": """<!doctype html><meta charset=utf-8><title>late</title>
+    "dark": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>dark</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3} img{display:block;margin:24px 0}</style>
+<body><h1>Natively dark, with a bright picture</h1><img src="/white.png" width=240 height=160 alt="">
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'dark'; %(script)s</script>""",
+    "warm": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>warm</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Natively dark, second origin in a warm browser</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'warm'; const WARM_UP = true; %(script)s addChips();</script>""",
+    # #app stays open across the split: the content arrives inside it, as a single-page app builds
+    # its page (a change deep in the body, not a new child of the root)
+    "stream": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>stream</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3;min-height:0;padding:0} img{display:block;margin:24px 0}</style>
+<body><div id=app>
+<!--SPLIT--><h1>Natively dark single-page app: empty shell first, content later, `load` last</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'stream'; %(script)s addChips();</script></div>""",
+    # a dark page with calendar-like chips (the strict test says "light", so the probe decides) whose
+    # pictures (avatars, thumbnails) are laid out at `load`, after the early dark verdict: the probe
+    # counts every picture cell as white, so a re-check that trusted it would put the theme back on a
+    # page that is dark. 16 cells of 160 = +0.1 on a mean the threshold puts at 0.08
+    "lazy": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>lazy</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3} .pic{position:absolute;width:20px;height:20px}</style>
+<body><h1>Natively dark, calendar-like, pictures arrive at `load`</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="" style="position:absolute;left:0;bottom:0">
+<script>const CASE = 'lazy'; %(script)s addChips();
+addEventListener('load', () => {
+    for (let i = 0; i < 16; i++) {
+        const pic = document.createElement('img');
+        pic.className = 'pic';
+        pic.src = '/white.png';
+        // the centre of the probe's cell (4 columns of its 16 x 10 grid, in 4 different rows)
+        pic.style.left = Math.floor(((i %% 4) * 4 + 1.5) * innerWidth / 16 - 10) + 'px';
+        pic.style.top = Math.floor((Math.floor(i / 4) * 2 + 0.5) * innerHeight / 10 - 10) + 'px';
+        document.body.appendChild(pic);
+    }
+});</script>""",
+    # a dark page with calendar-like chips and, from the start (not at `load`, where the re-check
+    # counts pictures as black), 32 small white icons and avatars, each on the centre of a cell of
+    # the probe's grid: 16 pictures (the `media` branch of the probe) and 16 `background-image`
+    # boxes (the other branch), each 20 x 20 px, about 6% of a cell. Counted as whole white cells,
+    # either kind alone is +0.1 on a threshold of 0.08 and darkens the dark page a second time, so
+    # "left alone" shows that each branch weighs the share it covers (together +0.012)
+    "icons": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>icons</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}
+.pic{position:absolute;width:20px;height:20px} .ico{position:absolute;width:20px;height:20px;background:url(/white.png) center/contain no-repeat}</style>
+<body><h1>Natively dark, calendar-like, small icons and avatars from the start</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'icons'; %(script)s addChips();
+for (let i = 0; i < 32; i++) {
+    const picture = i < 16;
+    const el = document.createElement(picture ? 'img' : 'div');
+    el.className = picture ? 'pic' : 'ico';
+    if (picture) el.src = '/white.png';
+    // the centre of a probe cell: 8 of the 16 columns and 4 of the 10 rows, 32 different cells
+    el.style.left = Math.floor(((i %% 8) * 2 + 1.5) * innerWidth / 16 - 10) + 'px';
+    el.style.top = Math.floor((Math.floor(i / 8) * 2 + 0.5) * innerHeight / 10 - 10) + 'px';
+    document.body.appendChild(el);
+}</script>""",
+    # dark when the extension looks, light 2 s later, `load` (held back by the picture) after that:
+    # the early dark verdict is wrong and only the re-check after `load` can bring the theme back
+    "flip": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>flip</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3} body.light{background:#fff;color:#222}</style>
+<body><h1>Dark splash, then a light app, `load` held back by a picture</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'flip'; %(script)s
+setTimeout(() => { window.flipAt = Math.round(performance.now() - T0); document.body.classList.add('light'); }, 2000);</script>""",
+    "slow": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>slow</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Natively dark, still loading a big picture</h1><img src="/slow.png" width=240 height=160 alt="">
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'slow'; %(script)s addChips();</script>""",
+    # a Stylus-style dark theme on a light page: the root is inverted (the canvas too), pictures are
+    # inverted back. The page paints dark, so Auto must not darken it a second time
+    "stylus": """<!doctype html><meta charset=utf-8><meta name=color-scheme content=light><script>%(head)s</script><title>stylus</title>
+<style>%(css)s html{filter:invert(90%%) hue-rotate(180deg)} body{background:#fff;color:#222}
+img{display:block;margin:24px 0;filter:invert(1) hue-rotate(180deg)}</style>
+<body><h1>Light page under an inverting dark theme</h1><img src="/white.png" width=240 height=160 alt="">
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'stylus'; %(script)s</script>""",
+    # a natively dark page under the same theme: it paints light. No declaration, so the strict colour
+    # test (computed colours are dark) would have said "already dark"
+    "stylusdark": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>stylusdark</title>
+<style>%(css)s html{filter:invert(90%%) hue-rotate(180deg)} body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Dark page under an inverting dark theme</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'stylusdark'; %(script)s</script>""",
+    "stylusdecl": """<!doctype html><meta charset=utf-8><meta name=color-scheme content=dark><script>%(head)s</script><title>stylusdecl</title>
+<style>%(css)s html{filter:invert(90%%) hue-rotate(180deg)} body{background:#131314;color:#e3e3e3}</style>
+<body><h1>Dark page declaring color-scheme: dark, under an inverting dark theme</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'stylusdecl'; %(script)s</script>""",
+    "late": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>late</title>
 <style>%(css)s body{background:#fff;color:#222} body.dark{background:#131314;color:#e3e3e3}</style>
 <body><h1>Loading shell, then dark</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <script>const CASE = 'late'; %(script)s
 addEventListener('DOMContentLoaded', () => setTimeout(() => { document.body.classList.add('dark'); addChips(); }, 400));</script>""",
 }
 
-EXPECT_THEMED = {"light": True, "header": True, "chips": False, "late": False}
+EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True,
+                 "stylus": False, "stylusdark": True, "stylusdecl": True}
+
+THEME_NODE = "style.darkreader.darkreader--user-agent"
 
 
 def page_for(case: str) -> str:
     script = SCRIPT % {"settle": SETTLE_MS}
-    return PAGES[case] % {"css": BASE_CSS, "script": script}
+    return PAGES[case] % {"css": BASE_CSS, "script": script, "head": HEAD_SCRIPT}
+
+
+def white_png(size: int = 64) -> bytes:
+    """A flat white square: what image triage would invert if it were running."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    rows = b"".join(b"\x00" + b"\xff\xff\xff" * size for _ in range(size))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
 def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> dict | None:
@@ -142,9 +328,23 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
             del format, args  # silence the per-request log
 
         def do_GET(self):
-            body = page.encode()
+            if "<!--SPLIT-->" in page and self.path == "/":
+                # HTTP/1.0, no Content-Length: the browser renders what it has and waits for the rest
+                first, rest = page.split("<!--SPLIT-->")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(first.encode())
+                self.wfile.flush()
+                time.sleep(SLOW_IMAGE_S)
+                self.wfile.write(rest.encode())
+                return
+            if self.path.startswith("/slow.png"):
+                time.sleep(SLOW_IMAGE_S)  # holds back `load`, as a big picture on a real page does
+            is_image = self.path.startswith(("/white.png", "/slow.png"))
+            body = white_png() if is_image else page.encode()
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", "image/png" if is_image else "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -173,8 +373,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
         try:
             ok = got.wait(timeout)
         finally:
-            os.killpg(proc.pid, signal.SIGTERM)
-            time.sleep(1)
+            teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
     if not ok:
         print(f"[{case}] no report within {timeout} s: see {log_path}", file=sys.stderr)
@@ -201,9 +400,33 @@ def main() -> int:
             failures += 1
             continue
         want = EXPECT_THEMED[case]
-        verdict = "ok" if report["finalThemed"] == want else "WRONG"
+        # a page left alone must carry no trace of the extension once the verdict is in
+        leftover = [] if want else report.get("residue", [])
+        changes = report.pop("changes", [])
+        starts = [c["t"] for c in changes if c["what"] == "add" and c["text"] == THEME_NODE]
+        ends = [c["t"] for c in changes if c["what"] == "remove" and c["text"] == THEME_NODE]
+        flip_at = report.get("flipAt")
+        # flip: the theme must come off before the page turns light (an early dark verdict, or the
+        # case proves nothing) and be back at the end
+        flip_problem = ""
+        if flip_at is not None and not (ends and min(ends) < flip_at):
+            flip_problem = f"the early dark verdict did not come before the page turned light at {flip_at} ms"
+        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem else "WRONG"
         failures += verdict == "WRONG"
         print(f"[{case}] {verdict}: expected {'themed' if want else 'left alone'}; {json.dumps(report)}")
+        if leftover:
+            print(f"[{case}]   left on the page: {leftover}")
+        if flip_problem:
+            print(f"[{case}]   {flip_problem}")
+        if not want and starts and ends:
+            # the theme goes on before the verdict; how long it stayed is what a person would see
+            print(f"[{case}]   theme on the page for {max(ends) - min(starts)} ms (the page was left alone after that)")
+        if flip_at is not None and starts:
+            back = max(starts)
+            print(f"[{case}]   page bright from {flip_at} ms until the theme came back at {back} ms: {back - flip_at} ms"
+                  if back > flip_at else f"[{case}]   the theme never came back after the flip at {flip_at} ms")
+        if not want or flip_at is not None:
+            print(f"[{case}]   changes ({len(changes)}): " + "; ".join(f"{c['t']}ms {c['what']} {c['text']}" for c in changes))
     return 1 if failures else 0
 
 

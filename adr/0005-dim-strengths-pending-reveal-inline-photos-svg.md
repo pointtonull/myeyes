@@ -1,0 +1,92 @@
+# 0005. Dim strengths, revealing pending images, inline-style background photos, SVG images
+
+Status: accepted (2026-12-11)
+
+Four related changes to image handling under the dynamic theme (ADR 0003 decides *which* images
+are dimmed; this one decides how dark, what is revealed, and two kinds of image that were missed).
+
+## Context
+
+- `dim` was `brightness(75%)` and `glare` `brightness(60%)`. White at 60% is a mid-grey slab
+  (#999) on a #181a1b page, which still hurts.
+- A large image is dimmed while it is analysed (`pending`), but some never get a verdict (seen on
+  IKEA, stuck at 60%), and only `dim` and `glare` were revealed on hover and Tab.
+- Upstream skips every inline-style `background-image: url(...)` except on `<html>` and `<body>`
+  (performance, async complexity), so a photo set that way is shown at full brightness.
+- A cross-origin SVG `<img>` is fetched through the background as an SVG blob, which
+  `createImageBitmap` refuses, so analysis returned early and a dark SVG logo on transparency
+  stayed dark on the dark page.
+
+## Decision
+
+1. **Strengths** (`src/utils/image-triage.ts`): `glare` 40%, `dim` 60%, `pending` 40%, and the dark
+   overlay of CSS backgrounds derived from the glare value (`OVERLAY_SHADOW`, alpha 0.6 equals
+   `brightness(40%)`). Measured in Firefox, `brightness()` scales the sRGB channels linearly:
+   white at 60% is #999 (6.1:1 against the page), at 40% #666 (3.04:1, WCAG's floor for a graphic
+   that must still be told from the page: dark enough to rest the eyes, not so dark it vanishes).
+   `dim` is one step lighter than `glare`: it is for photos that are bright but not mostly white.
+   `pending` is as dark as the darkest verdict, so the first paint is never brighter than the final.
+2. **Pending images are revealed** like `dim` and `glare` (hover after 350 ms, `:focus-visible`).
+   An image that never leaves `pending` can still be looked at. Why it never leaves is a separate
+   problem and a separate task (see Consequences).
+3. **Inline-style background photos** (`inline-style.ts`): analysed like a stylesheet one; when the
+   image is a light photo the element gets `data-myeyes-overlay`, which the inline sheet styles with
+   the same overlay as a stylesheet rule and `hover-reveal` reveals. A rule has a selector to
+   overlay, an inline style has only its element, hence the attribute. Only the `overlay` verdict
+   is acted on: nothing else of the image is rewritten, so the cost is one cached analysis per
+   distinct image. `<html>` and `<body>` keep upstream's path (hidden, no element to mark: a shadow
+   would not reach the canvas). The mark is removed when the style no longer has a background
+   photo or its verdict is not `overlay`, and when the theme is turned off; a verdict that comes
+   back after the style changed again is dropped.
+4. **SVG `<img>`** (`inject/image-triage.ts`): an SVG is loaded as an image from its data URL
+   (with `crossOrigin = 'anonymous'`: without it Firefox taints the canvas and `getImageData`
+   throws `SecurityError`), given the size of its viewBox when it has none (`sizeSVG`), drawn
+   at 256 px and then sampled down to 64 with nearest-neighbour, like every other image. Drawn
+   straight at 64 px a vector is antialiased at the final size, which would lower `flatness`
+   against the calibration of ADR 0003 (`MIN_LINE_ART_FLATNESS` 0.35).
+
+## Consequences
+
+- A product tile built with `style="background-image:url(...)"` is dark until hovered, like one
+  built with a stylesheet rule. A page that sets thousands of distinct inline backgrounds costs
+  one analysis per distinct image URL.
+- `inline-style.ts` now differs from upstream in `overrideValue` (two optional parameters) and
+  the background-image skip; `modify-css.ts` takes an optional element filter. Both are small,
+  but they are the places to re-check when rebasing on upstream.
+- Same-origin SVG `<img>`s are sampled differently too (drawn at 256 px first, not straight at
+  64 px). The 101-image corpus of ADR 0003 holds only PNG renders of SVGs
+  (`…svg/250px-….svg.png`), no SVG document, so no corpus verdict moves and none of it
+  calibrates the SVG path: that rests on the live checks below (two real marks, synthetic logos).
+- Known and not fixed here, read from the code and not reproduced: `consider()` marks a large
+  image `pending` on the call made before it has loaded; if `MAX_IMAGES_PER_PAGE` is reached by
+  the time its `load` fires, the cap check returns early and the mark stays; a load that fails
+  never fires `load` (only `load` is listened for), so that mark stays too; and a `bgFetch`
+  has no timeout, so a lost background answer holds one of the two analysis slots for good and
+  the images queued behind it stay `pending`. Revealing is the safety net, not the cure.
+- Verified in headless Firefox only; Chrome is untested (in particular `crossOrigin = 'anonymous'`
+  on a data-URL SVG).
+
+## Revisit when
+
+- Carlos finds 40% too dark for photos he wants to look at (hover reveals them, but if he reaches
+  for it constantly the strength is wrong), or 60% still glaring for ordinary bright photos.
+- A site needs inline `<html>`/`<body>` photos overlaid too (they are hidden today).
+- Upstream starts analysing inline backgrounds itself: drop the MyEyes! part of `inline-style.ts`.
+
+## Evidence
+
+Checked in a throwaway headless Firefox with `tools/triage_live_check.py` (debug build):
+
+- strengths: a bright photo gets `brightness(0.6)`, a mostly-white product shot `brightness(0.4)`,
+  an image that never finishes loading `brightness(0.4)`;
+- pending reveal: `--hang --reveal`: `filter` goes `brightness(0.4)` → `none` after the intent delay
+  (hover) and on `:focus-visible` (Tab), and back when the pointer or focus leaves;
+- inline photo: `--inline-background --reveal --expect overlay` (box-shadow `rgba(0,0,0,.6)`
+  inset, lifted on hover and Tab); `--restyle` removes the mark; a coloured badge gets none; the
+  `background:` shorthand works too (the browser hands the longhands to the theme);
+- SVG: cross-origin dark SVG logos are inverted, both a viewBox-only one (GitHub's simple-icons
+  mark, at 40 px and 96 px) and a sized one (Octicons mark, flatness 0.94); a local viewBox-less
+  logo and thin line art (flatness 0.42 against the 0.35 cut) are inverted too; a coloured badge
+  is left alone. Before the change a fetched SVG always stayed `none`.
+
+Unit tests: `tests/unit/utils/image-triage.tests.ts` (constants, reveal rules, `isSVG`, `sizeSVG`).

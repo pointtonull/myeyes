@@ -1,6 +1,7 @@
 import {setInlineStyleValue} from '@plus/dynamic/inject';
 import type {Theme} from '../../definitions';
 import {forEach, push} from '../../utils/array';
+import {INLINE_OVERLAY_ATTR, INLINE_OVERLAY_SELECTOR, overlayCSS} from '../../utils/image-triage';
 import {isShadowDomSupported} from '../../utils/platform';
 import {throttle} from '../../utils/throttle';
 import {getDuration} from '../../utils/time';
@@ -11,6 +12,7 @@ import {logWarn} from '../utils/log';
 import {iterateCSSDeclarations} from './css-rules';
 import {getImageDetails} from './image';
 import {getModifiableCSSDeclaration} from './modify-css';
+import type {FilterType} from './modify-css';
 import type {CSSVariableModifier, ModifiedVarDeclaration} from './variables';
 import {variablesStore} from './variables';
 
@@ -144,6 +146,9 @@ export function getInlineOverrideStyle(): string {
         '[data-darkreader-inline-invert] {',
         '    filter: invert(100%) hue-rotate(180deg);',
         '}',
+        // MyEyes!: an inline-style background photo is kept under a dark overlay, shown again
+        // on hover / Tab focus (inject/hover-reveal). Last, so it beats an inline box-shadow override
+        overlayCSS([INLINE_OVERLAY_SELECTOR]),
     ]).join('\n');
 }
 
@@ -284,12 +289,15 @@ export function stopWatchingForInlineStyles(): void {
     attrObservers.clear();
     inlineStringValueCache.clear();
     inlineStyleCache = new WeakMap();
+    document.querySelectorAll(INLINE_OVERLAY_SELECTOR).forEach((el) => el.removeAttribute(INLINE_OVERLAY_ATTR));
     svgInversionCache = new WeakSet();
     svgAnalysisConditionCache = new WeakMap();
     resetInlineStyleLoopDetection();
 }
 
 let inlineStyleCache = new WeakMap<HTMLElement, string>();
+/** MyEyes!: per element, the latest inline background photo analysis (older verdicts are dropped). */
+const backgroundPhotoCalls = new WeakMap<HTMLElement, number>();
 let svgInversionCache = new WeakSet<SVGSVGElement>();
 let svgAnalysisConditionCache = new WeakMap<SVGSVGElement, boolean>();
 const themeProps: Array<keyof Theme> = ['brightness', 'contrast', 'grayscale', 'sepia', 'mode'];
@@ -424,8 +432,20 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
     }
 
     const unsetProps = new Set(Object.keys(overrides));
+    let sawBackgroundPhoto = false;
 
-    function overrideValue(sourceAttr: string, sourceCSSProp: string, targetCSSProp: string, modifierCSSProp: string, srcVal: string, cssVal: string) {
+    function overrideValue(
+        sourceAttr: string,
+        sourceCSSProp: string,
+        targetCSSProp: string,
+        modifierCSSProp: string,
+        srcVal: string,
+        cssVal: string,
+        // MyEyes!: what to do with the element itself when its background image needs a filter,
+        // and what to do once that is known (for an inline background photo: see overrideBackgroundPhoto)
+        pushElementFilter: ((type: FilterType) => void) | null = null,
+        onSettled: (() => void) | null = null,
+    ) {
         if (sourceAttr !== 'style' && cssVal.includes('var(')) {
             variablesStore.addVarDependantForMatching(modifierCSSProp, cssVal);
         }
@@ -433,6 +453,7 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
         const cachedStringValue = inlineStringValueCache.get(modifierCSSProp)?.get(cssVal);
         if (cachedStringValue) {
             setStaticValue(cachedStringValue);
+            onSettled?.();
             return;
         }
 
@@ -444,8 +465,10 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
             variablesStore,
             ignoreImageSelectors,
             isAsyncCancelled,
+            pushElementFilter,
         );
         if (!mod) {
+            onSettled?.();
             return;
         }
 
@@ -500,7 +523,8 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
                     setStaticValue(value);
                 }
                 inlineStyleCache.set(element, getInlineStyleCacheKey(element, theme));
-            });
+                onSettled?.();
+            }, () => onSettled?.());
         }
 
         const value = typeof mod.value === 'function' ? mod.value(theme) : mod.value;
@@ -510,11 +534,41 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
                 inlineStringValueCache.set(modifierCSSProp, new Map());
             }
             inlineStringValueCache.get(modifierCSSProp)!.set(cssVal, value);
+            onSettled?.();
         } else if (value instanceof Promise) {
             setAsyncValue(value, cssVal);
         } else if (typeof value === 'object') {
             setVarDeclaration(value);
+            onSettled?.();
         }
+    }
+
+    /**
+     * MyEyes!: a light photo set as an inline-style background gets what a stylesheet rule's one
+     * does: a dark overlay, shown again on hover / Tab focus. A rule has a selector to overlay; an
+     * inline style has only its element, so the element is marked (INLINE_OVERLAY_ATTR, styled by
+     * getInlineOverrideStyle) once the image is known to be a photo, and unmarked when the new
+     * verdict is not (the mark stays meanwhile: dark is the safe side).
+     */
+    function overrideBackgroundPhoto(value: string) {
+        sawBackgroundPhoto = true;
+        // a verdict that comes back after the style changed again is stale
+        const call = (backgroundPhotoCalls.get(element) ?? 0) + 1;
+        backgroundPhotoCalls.set(element, call);
+        const isCurrent = () => backgroundPhotoCalls.get(element) === call;
+        let overlaid = false;
+        overrideValue('style', 'background-image', 'background-image', 'background-image', value, value, (type) => {
+            if (type === 'overlay' && isCurrent()) {
+                overlaid = true;
+                if (!element.hasAttribute(INLINE_OVERLAY_ATTR)) {
+                    element.setAttribute(INLINE_OVERLAY_ATTR, '');
+                }
+            }
+        }, () => {
+            if (!overlaid && isCurrent()) {
+                element.removeAttribute(INLINE_OVERLAY_ATTR);
+            }
+        });
     }
 
     if (ignoreInlineSelectors.length > 0) {
@@ -646,11 +700,15 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
     }
 
     element.style && iterateCSSDeclarations(element.style, (property, value) => {
-        // Temporarily ignore background images due to the possible performance
-        // issues and complexity of handling async requests.
+        // Upstream ignores background images here (possible performance issues and complexity
+        // of handling async requests), apart from <html> and <body>. MyEyes! also analyses the
+        // others, but only to overlay a light photo (overrideBackgroundPhoto): nothing else of
+        // the image is rewritten, so the cost is one cached analysis per distinct image.
         if (property === 'background-image' && value.includes('url')) {
             if (element === document.documentElement || element === document.body) {
                 overrideValue('style', property, property, property, value, value);
+            } else {
+                overrideBackgroundPhoto(value);
             }
             return;
         }
@@ -682,5 +740,10 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
     forEach(unsetProps, (cssProp) => {
         element.removeAttribute(overrides[cssProp].dataAttr);
     });
+    if (!sawBackgroundPhoto) {
+        // the style no longer has a background photo (it was changed or removed)
+        backgroundPhotoCalls.delete(element);
+        element.removeAttribute(INLINE_OVERLAY_ATTR);
+    }
     inlineStyleCache.set(element, getInlineStyleCacheKey(element, theme));
 }

@@ -1,3 +1,4 @@
+import {invertingAncestor} from '../utils/css-filter';
 import {isStableClass, isStableId} from '../utils/offender';
 import type {Offender, OffenderKind} from '../utils/offender';
 
@@ -101,8 +102,23 @@ function surroundOf(el: Element): {color: string; Y: number} | null {
     return null;
 }
 
+/**
+ * When `el` is painted through a filter that inverts it (an ancestor's, or its
+ * own), the outermost element carrying that filter. Computed colours ignore
+ * ancestor filters, so this is the only place that sees what the screen shows.
+ */
+function invertedBy(el: Element): {path: string; amount: number} | null {
+    const chain: Element[] = [];
+    for (let e: Element | null = el; e; e = e.parentElement) {
+        chain.unshift(e);
+    }
+    const found = invertingAncestor(chain.map((e) => getComputedStyle(e).filter));
+    return found ? {path: pathOf(chain[found.index]), amount: found.amount} : null;
+}
+
 function describe(el: Element, kind: OffenderKind, Y: number | null): Offender {
     return {
+        inverted: invertedBy(el),
         path: pathOf(el),
         tag: el.tagName.toLowerCase(),
         id: el.id || '',

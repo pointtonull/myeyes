@@ -1,6 +1,6 @@
 import type {TabInfo, UserSettings} from '../definitions';
 
-import {isURLEnabled, isURLInList, isURLMatched} from './url';
+import {isPDF, isURLEnabled, isURLInList, isURLMatched} from './url';
 
 /**
  * MyEyes! per-site Enabled / Auto / Disabled — pure logic, no browser APIs
@@ -58,6 +58,27 @@ export function setSiteEnableMode(settings: SiteEnableSettings, url: string, hos
         disabledFor.push(host);
     }
     return {enabledFor, disabledFor};
+}
+
+/**
+ * Should the page run the dark-theme detector once MyEyes has darkened it? The one answer
+ * for every engine (Extension.getTabMessage), so none can run it where it would be wrong:
+ * - the top frame only, unless a detector hint asks for an iframe;
+ * - never on an Enabled site ("darken even if already dark": a detection would undo it);
+ * - never on a PDF (the viewer is not a page to judge).
+ */
+export function shouldDetectDarkTheme(
+    settings: Pick<UserSettings, 'detectDarkTheme' | 'enabledFor' | 'disabledFor'>,
+    url: string,
+    isTopFrame: boolean,
+    detectorHints: ReadonlyArray<{iframe: boolean}> | null,
+): boolean {
+    return (
+        settings.detectDarkTheme &&
+        (isTopFrame || Boolean(detectorHints?.some((hint) => hint.iframe))) &&
+        getSiteEnableMode(settings, url) !== 'enabled' &&
+        !isPDF(url)
+    );
 }
 
 /** Whether the page gets darkened under these settings. */

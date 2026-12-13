@@ -17,11 +17,11 @@ import {isInTimeIntervalLocal, nextTimeInterval, isNightAtLocation, nextTimeChan
 import {nextDefaultTheme, nextSiteTheme, resolveSiteTheme} from '../utils/named-themes';
 import type {OSDMessage} from '../utils/osd-message';
 import {defaultThemeOSD, extensionToggleOSD, pdfToggleOSD, siteEnableOSD, siteThemeOSD} from '../utils/osd-message';
-import {getSiteEnableMode, isSiteDarkened, setSiteEnableMode, toggleSiteEnable} from '../utils/site-enable';
+import {getSiteEnableMode, isSiteDarkened, setSiteEnableMode, shouldDetectDarkTheme, toggleSiteEnable} from '../utils/site-enable';
 import {isDarkening, toolbarIconState} from '../utils/toolbar-icon';
 import type {PageFacts, ToolbarIconState} from '../utils/toolbar-icon';
 import {siteFixCSS} from '../utils/site-fixes';
-import {isURLInList, getURLHostOrProtocol, isURLEnabled, isPDF} from '../utils/url';
+import {getURLHostOrProtocol, isURLEnabled, isPDF} from '../utils/url';
 
 import ConfigManager from './config-manager';
 import DevTools from './devtools';
@@ -853,12 +853,8 @@ export class Extension {
                 theme = {...theme, mode};
             }
             const detectorHints = settings.detectDarkTheme ? getDetectorHintsFor(url, ConfigManager.DETECTOR_HINTS_RAW!, ConfigManager.DETECTOR_HINTS_INDEX!) : null;
-            const detectDarkTheme = (
-                settings.detectDarkTheme &&
-                (isTopFrame || detectorHints?.some((h) => h.iframe)) &&
-                !isURLInList(tabURL, settings.enabledFor) &&
-                !isPDF(tabURL)
-            );
+            // MyEyes!: one guard for all four engines (the static theme used to skip it)
+            const detectDarkTheme = shouldDetectDarkTheme(settings, tabURL, isTopFrame, detectorHints);
 
             logInfo(`Creating CSS for url: ${url}`);
             logInfo(`Theme source: ${site.source} (${site.themeName}${site.modified ? ', unsaved changes' : ''}), used: ${JSON.stringify(theme)}`);
@@ -908,7 +904,7 @@ export class Extension {
                             css: theme.stylesheet && theme.stylesheet.trim() ?
                                 theme.stylesheet :
                                 createStaticStylesheet(theme, url, isTopFrame, ConfigManager.STATIC_THEMES_RAW!, ConfigManager.STATIC_THEMES_INDEX!),
-                            detectDarkTheme: settings.detectDarkTheme,
+                            detectDarkTheme,
                             detectorHints,
                             tameImages: settings.tameImages, // MyEyes!: inject/image-triage
                             siteFixes: Extension.siteFixesFor(tabURL, isTopFrame), // MyEyes!: inject/site-fixes
