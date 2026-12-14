@@ -55,6 +55,10 @@ cleared, the origin's localStorage kept):
   revisit        natively dark -> not touched at all: neither the theme that goes on before the verdict
                  nor the flat fallback colour may appear (the report prints when they did)
   revisitlight   white page -> themed, as the first time
+  revisitstream  the page of every day: a single-page app, dark from its first byte, empty shell for 3 s, then
+                 content -> not touched at all, even while the detector cannot yet judge the empty shell
+  revisitshellturned  the same app after a redesign, its empty shell white the second time -> must end themed;
+                 the report says how long nothing covered the white shell (the hold's peek interval)
   revisitturned  dark the first time, white from its first byte the second -> must end themed. The report
                  says how long nothing covered the white page, which is the price of remembering "dark"
 
@@ -255,6 +259,27 @@ header{background:#131314;color:#e3e3e3;padding:16px 24px}main{padding:24px}</st
 <div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <img src="/slow.png" width=240 height=160 alt="">
 <script>const CASE = 'stream'; %(script)s addChips();</script></div>""",
+    # the page a person opens every day (Calendar, Gmail): a single-page app, dark from its first byte, whose
+    # shell is empty until its script has built the page. The detector cannot judge an empty body, so what
+    # a remembered verdict does until the content exists is what is seen here
+    "revisitstream": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>revisitstream</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3;min-height:0;padding:0} img{display:block;margin:24px 0}</style>
+<body><div id=app>
+<!--SPLIT--><h1>Natively dark single-page app, visited again: empty shell first, content later</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'revisitstream'; const REVISIT = true; %(script)s addChips();</script></div>""",
+    # the same app after a redesign: the first visit is dark, the second shell is white and empty for 3 s. A
+    # page nothing can judge yet and whose own colours say "light": it must end themed, and the report says
+    # how long nothing covered the white shell
+    "revisitshellturned": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>revisitshellturned</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3;min-height:0;padding:0} html.turned body{background:#fff;color:#222} img{display:block;margin:24px 0}</style>
+<script>if (location.search) document.documentElement.classList.add('turned');</script>
+<body><div id=app>
+<!--SPLIT--><h1>Dark the first time, a white empty shell the second</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'revisitshellturned'; const REVISIT = true; %(script)s if (!location.search) addChips();</script></div>""",
     # a dark page with calendar-like chips (the strict test says "light", so the probe decides) whose
     # pictures (avatars, thumbnails) are laid out at `load`, after the early dark verdict: the probe
     # counts every picture cell as white, so a re-check that trusted it would put the theme back on a
@@ -341,14 +366,15 @@ addEventListener('DOMContentLoaded', () => setTimeout(() => { document.body.clas
 
 EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True,
                  "stylus": False, "stylusdark": True, "stylusdecl": True,
-                 "revisit": False, "revisitlight": True, "revisitturned": True}
+                 "revisit": False, "revisitlight": True, "revisitturned": True, "revisitstream": False,
+                 "revisitshellturned": True}
 
 # What a revisit is for (adr/0007): a page remembered as dark and still dark is not touched at all, not
 # even by the theme that goes on before the verdict nor by the flat fallback colour of fallback.js
-REVISIT_UNTOUCHED = {"revisit"}
+REVISIT_UNTOUCHED = {"revisit", "revisitstream"}
 # The fallback and the revisit cases need a page that sees `prefers-color-scheme: dark`, as on Carlos's Mac
 # (tools/firefox_policy.py sets the same pref): without it fallback.js never runs
-DARK_SCHEME_CASES = {"revisit", "revisitlight", "revisitturned"}
+DARK_SCHEME_CASES = {"revisit", "revisitlight", "revisitturned", "revisitstream", "revisitshellturned"}
 DARK_SCHEME_PREF = "--pref=layout.css.prefers-color-scheme.content-override=0"
 
 THEME_NODE = "style.darkreader.darkreader--user-agent"
@@ -379,7 +405,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
             del format, args  # silence the per-request log
 
         def do_GET(self):
-            if "<!--SPLIT-->" in page and self.path == "/":
+            if "<!--SPLIT-->" in page and self.path.split("?")[0] == "/":  # (a revisit asks for /?visit=2)
                 # HTTP/1.0, no Content-Length: the browser renders what it has and waits for the rest
                 first, rest = page.split("<!--SPLIT-->")
                 self.send_response(200)

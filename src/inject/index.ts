@@ -4,7 +4,7 @@ import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTyp
 import {generateUID} from '../utils/uid';
 
 import {rememberDark, wasDarkLastVisit, writeEnabledForHost} from './cache';
-import {runDarkThemeDetector, stopDarkRecheck, stopDarkThemeDetector} from './detector';
+import {looksDarkForNow, runDarkThemeDetector, stopDarkRecheck, stopDarkThemeDetector} from './detector';
 import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} from './dynamic-theme';
 import {collectCSS} from './dynamic-theme/css-collection';
 import {runHoverReveal, stopHoverReveal} from './hover-reveal';
@@ -63,13 +63,14 @@ function updateImageTriage(enabled: boolean | undefined, engine: 'dynamic' | 'fi
     }
 }
 
-// The longest the first theme of a page that was dark at the last visit is held back waiting for the look
-// (below). The look runs as soon as the page has content, so this only matters to a page that cannot be
-// judged yet (an empty shell): it gets the theme then, as it would have at once before adr/0007. Short on
-// purpose: the page has no flat fallback colour meanwhile, so this is the longest a page that turned
-// light, or paints white until its script runs, can stay uncovered; a theme that goes on and comes off a
-// dark page costs less than that. A choice, not a measured value.
-const HOLD_MAX_MS = 300;
+// How often the first theme of a page that was dark at the last visit, held back waiting for the look
+// (below), checks the page's own colours while the look cannot judge it yet (an empty shell). Those
+// colours still read dark: keep waiting, the look comes with the content (at `load` at the latest). They
+// do not: the theme goes on, as it would have at once before adr/0007. Short on purpose: the page has no
+// flat fallback colour meanwhile, so this is the longest a page that turned light, or paints white until
+// its script runs, can stay uncovered; a theme that goes on and comes off a dark page costs more than the
+// wait does. A choice, not a measured value.
+const HOLD_PEEK_MS = 300;
 let holdTimer = 0;
 // this document has had a theme message: a later one is a change of settings, not a first visit
 let hadThemeMessage = false;
@@ -131,10 +132,18 @@ function showTheme(apply: () => void, remove: () => void, detect: boolean, hints
             apply();
         }
     };
-    holdTimer = window.setTimeout(() => {
+    const peek = () => {
         holdTimer = 0;
-        applyNow();
-    }, HOLD_MAX_MS);
+        if (applied) {
+            return;
+        }
+        if (looksDarkForNow()) {
+            holdTimer = window.setTimeout(peek, HOLD_PEEK_MS);
+        } else {
+            applyNow();
+        }
+    };
+    holdTimer = window.setTimeout(peek, HOLD_PEEK_MS);
     runDarkThemeDetector((hasDarkTheme) => {
         if (hasDarkTheme) {
             onDark();
