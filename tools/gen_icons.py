@@ -6,11 +6,14 @@ Regenerate with:
 Outputs me_*.png into src/icons/. Requires rsvg-convert (librsvg) + Pillow.
 
 Sources:
-  brand/ui-kit/brand/logo-mark.svg   gradient glasses — app tiles (me_16/48/128)
+  brand/app-icon.png                 256 px app icon: the blob mascot's face, cut
+                                     from brand/reference/landing-mockup.png by
+                                     tools/icon_options.py (option c, chosen
+                                     2026-12-14 over the glasses-on-tile)
   brand/toolbar-icons/*.svg          the four toolbar states (see its README)
 
 Outputs:
-  base     glasses on a dark rounded tile -> me_16/48/128.png (app/menus)
+  base     the app icon, downscaled        -> me_16/48/128.png (app/menus, AMO)
   toolbar  one icon per state and size     -> me_<state>_<size>.png, with state
            one of converting, already_dark, disabled_dark, disabled_bright
            (which a page gets: src/utils/toolbar-icon.ts; shown by
@@ -21,16 +24,12 @@ import os
 import subprocess
 import tempfile
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.join(HERE, "..", "brand", "ui-kit")
-MARK = os.path.join(KIT, "brand", "logo-mark.svg")
+APP_ICON = os.path.join(HERE, "..", "brand", "app-icon.png")
 TOOLBAR = os.path.join(HERE, "..", "brand", "toolbar-icons")
 OUT = os.path.join(HERE, "..", "src", "icons")
-
-BG_DARK = (0x15, 0x15, 0x2F, 255)  # palette.json background
-SS = 4                             # supersample for crisp compositing
 
 # state -> its SVG in brand/toolbar-icons/
 TOOLBAR_STATES = {
@@ -53,14 +52,8 @@ def rasterize(svg, size):
 
 
 def app_tile(size):
-    """The glasses mark centred on a dark rounded square."""
-    n = size * SS
-    tile = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-    ImageDraw.Draw(tile).rounded_rectangle([0, 0, n - 1, n - 1], radius=0.22 * n, fill=BG_DARK)
-    glasses = rasterize(MARK, int(n * 0.86))
-    off = (n - glasses.width) // 2
-    tile.alpha_composite(glasses, (off, off))
-    return tile.resize((size, size), Image.Resampling.LANCZOS)
+    """The app icon (already a rounded tile) at size x size."""
+    return Image.open(APP_ICON).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
 
 def main():

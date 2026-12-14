@@ -66,6 +66,8 @@ python3 tools/firefox_policy.py verify         # starts a throwaway headless Fir
 
 Then restart Firefox and look for MyEyes! in `about:policies` and `about:addons`. If `verify` fails, your distribution's Firefox reads another policy file: pass `--policies-file <firefox dir>/distribution/policies.json` (the Flatpak build can't read `/etc` at all). `uninstall` takes the entry out again. Details in the script's docstring.
 
+Add `--dark-scheme` to `install` and Firefox also tells every page you prefer dark, whatever your desktop theme is. Sites with a dark version of their own (or that declare `color-scheme: light dark`) then paint dark from their first frame, before MyEyes! has run. It does not darken a page that has no dark version: those still start on a white canvas for a moment ([adr/0006](adr/0006-preferences-policy-dark-colour-scheme.md)).
+
 ## Roadmap
 
 - **Community userstyles** (UserStyles.world / USO-archive) as a second per-site source next to Dark Reader's fixes. A UserCSS reader that sanitizes untrusted community CSS is in the tree; fetching, caching and per-site resolution are next.

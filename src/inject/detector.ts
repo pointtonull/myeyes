@@ -64,6 +64,12 @@ function hasBuiltInDarkTheme() {
         }
     }
 
+    return canvasIsDark(rootStyle);
+}
+
+// MyEyes!: the last part of the strict test, moved out unchanged so that looksDarkForNow can use it alone
+// what the page paints on its canvas (the root's background, then the body's, over the default white)
+function canvasIsDark(rootStyle: CSSStyleDeclaration): boolean {
     const rootColor = parseColorWithCache(rootStyle.backgroundColor);
     if (!rootColor) {
         return false;
@@ -86,6 +92,21 @@ function hasBuiltInDarkTheme() {
     const finalLightness = (1 - bodyColor.a!) * rootLightness + bodyColor.a! * getSRGBLightness(bodyColor.r, bodyColor.g, bodyColor.b);
 
     return finalLightness < 0.5;
+}
+
+/**
+ * MyEyes!: a cheap look at what the page paints on its canvas, for a page the detector cannot judge yet
+ * (an empty single-page-app shell, see canCheckForStyle). The strict test is no use there: its sample
+ * points land on the root, whose transparent background and default dark text it reads as "light" even
+ * when the body paints the whole canvas dark. Only for a page with no theme on it (adr/0007's hold);
+ * under another extension's inverting filter it says "no".
+ */
+export function looksDarkForNow(): boolean {
+    if (pageIsInverted()) {
+        return false;
+    }
+    const rootStyle = getComputedStyle(document.documentElement);
+    return rootStyle.colorScheme === 'dark' || canvasIsDark(rootStyle);
 }
 
 /** The sheets of the theme (any engine), the ones the verdict switches off to look at the page without it. */
