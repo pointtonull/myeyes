@@ -128,71 +128,39 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
         case MessageTypeBGtoCS.ADD_CSS_FILTER:
         case MessageTypeBGtoCS.ADD_STATIC_THEME: {
             const {css, detectDarkTheme, detectorHints, tameImages} = message.data;
-            removeDynamicTheme();
-            createOrUpdateStyle(css, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'static' : 'filter');
-            writeEnabledForHost(true);
-            updateImageTriage(tameImages, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'dynamic' : 'filter');
-            updateSiteFixes(message.data.siteFixes);
-            if (detectDarkTheme) {
-                runDarkThemeDetector((hasDarkTheme) => {
-                    if (hasDarkTheme) {
-                        removeStyle();
-                        stopImageTriage();
-                        stopHoverReveal();
-                        onDarkThemeDetected();
-                    }
-                }, detectorHints, onPageTurnedLight);
-            } else {
-                // e.g. the site was just set to Enabled: no pending re-check may undo that
-                stopDarkThemeDetector();
-                stopDarkRecheck();
-            }
+            showTheme(() => {
+                removeDynamicTheme();
+                createOrUpdateStyle(css, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'static' : 'filter');
+                writeEnabledForHost(true);
+                updateImageTriage(tameImages, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'dynamic' : 'filter');
+                updateSiteFixes(message.data.siteFixes);
+            }, removeStyle, detectDarkTheme, detectorHints);
             break;
         }
         case MessageTypeBGtoCS.ADD_SVG_FILTER: {
             const {css, svgMatrix, svgReverseMatrix, detectDarkTheme, detectorHints, tameImages} = message.data;
-            removeDynamicTheme();
-            createOrUpdateSVGFilter(svgMatrix, svgReverseMatrix);
-            createOrUpdateStyle(css, 'filter');
-            writeEnabledForHost(true);
-            updateImageTriage(tameImages, 'filter');
-            updateSiteFixes(message.data.siteFixes);
-            if (detectDarkTheme) {
-                runDarkThemeDetector((hasDarkTheme) => {
-                    if (hasDarkTheme) {
-                        removeStyle();
-                        removeSVGFilter();
-                        stopImageTriage();
-                        stopHoverReveal();
-                        onDarkThemeDetected();
-                    }
-                }, detectorHints, onPageTurnedLight);
-            } else {
-                stopDarkThemeDetector();
-                stopDarkRecheck();
-            }
+            showTheme(() => {
+                removeDynamicTheme();
+                createOrUpdateSVGFilter(svgMatrix, svgReverseMatrix);
+                createOrUpdateStyle(css, 'filter');
+                writeEnabledForHost(true);
+                updateImageTriage(tameImages, 'filter');
+                updateSiteFixes(message.data.siteFixes);
+            }, () => {
+                removeStyle();
+                removeSVGFilter();
+            }, detectDarkTheme, detectorHints);
             break;
         }
         case MessageTypeBGtoCS.ADD_DYNAMIC_THEME: {
             const {theme, fixes, isIFrame, detectDarkTheme, detectorHints, tameImages} = message.data;
-            removeStyle();
-            createOrUpdateDynamicTheme(theme, fixes, isIFrame);
-            writeEnabledForHost(true);
-            updateImageTriage(tameImages, 'dynamic');
-            updateSiteFixes(message.data.siteFixes);
-            if (detectDarkTheme) {
-                runDarkThemeDetector((hasDarkTheme) => {
-                    if (hasDarkTheme) {
-                        removeDynamicTheme();
-                        stopImageTriage();
-                        stopHoverReveal();
-                        onDarkThemeDetected();
-                    }
-                }, detectorHints, onPageTurnedLight);
-            } else {
-                stopDarkThemeDetector();
-                stopDarkRecheck();
-            }
+            showTheme(() => {
+                removeStyle();
+                createOrUpdateDynamicTheme(theme, fixes, isIFrame);
+                writeEnabledForHost(true);
+                updateImageTriage(tameImages, 'dynamic');
+                updateSiteFixes(message.data.siteFixes);
+            }, removeDynamicTheme, detectDarkTheme, detectorHints);
             if (__TEST__) {
                 darkReaderDynamicThemeStateForTesting = 'ready';
                 sendMessageForTesting('darkreader-dynamic-theme-ready');
