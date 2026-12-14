@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="16" y1="0" x2="106" y2="0"><stop offset="0" stop-color="#46e0f5"/><stop offset=".55" stop-color="#8f8cff"/><stop offset="1" stop-color="#ef55ed"/></linearGradient>
+<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b48cff"/><stop offset="1" stop-color="#6541cf"/></linearGradient>
+<radialGradient id="hl" cx=".32" cy=".22" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="bg" cx=".45" cy=".6" r=".7"><stop offset="0" stop-color="#3b2a8a"/><stop offset="1" stop-color="#15152f"/></radialGradient>
+<path id="st" d="M0 -1 Q.12 -.12 1 0 Q.12 .12 0 1 Q-.12 .12 -1 0 Q-.12 -.12 0 -1Z"/>
+</defs>
+<rect width="128" height="128" rx="28" fill="url(#bg)"/>
+<g transform="translate(-1 10) scale(.84)"><g transform="translate(9 9) scale(.9)">
+<path d="M10 96 C10 48 34 14 64 14 C94 14 118 48 118 96 C118 110 110 118 96 118 L32 118 C18 118 10 110 10 96 Z" fill="url(#p)"/><path d="M10 96 C10 48 34 14 64 14 C94 14 118 48 118 96 C118 110 110 118 96 118 L32 118 C18 118 10 110 10 96 Z" fill="url(#hl)"/></g></g>
+<g fill="none" stroke="url(#g)" stroke-linecap="round" stroke-width="6.5">
+<rect x="14" y="58" width="38" height="32" rx="14" fill="#fff" fill-opacity=".1"/>
+<rect x="62" y="58" width="38" height="32" rx="14" fill="#fff" fill-opacity=".1"/>
+<path d="M52 69 Q57 63 62 69" stroke-width="5.5"/>
+<path d="M24 79 Q33 70 42 79" stroke-width="4.5"/>
+<path d="M72 79 Q81 70 90 79" stroke-width="4.5"/>
+</g>
+<path d="M47 101 q10 8 20 0" fill="none" stroke="#2a174c" stroke-width="4.5" stroke-linecap="round"/>
+<g fill="#ffd27b"><use href="#st" transform="translate(106 26) scale(13)"/><use href="#st" transform="translate(94 12) scale(7)" fill="#ffe9b0"/></g>
+<g stroke="#ffd27b" stroke-width="4" stroke-linecap="round"><path d="M20 22 L28 30"/><path d="M34 12 L38 22"/><path d="M10 38 L21 41"/></g>
+</svg>
