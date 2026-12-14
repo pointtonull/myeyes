@@ -137,7 +137,8 @@ def load_listing():
 def cmd_status(amo, listing):
     guid = listing["guid"]
     addon = amo.call("GET", f"addons/addon/{guid}/")
-    for key in ("slug", "status", "categories", "support_url", "homepage", "has_privacy_policy", "current_version"):
+    for key in ("slug", "status", "categories", "support_url", "homepage", "has_privacy_policy", "icons",
+                "current_version"):
         print(f"{key}: {json.dumps(addon.get(key), ensure_ascii=False)[:300]}")
     for key in ("summary", "description"):
         print(f"{key} locales: {sorted(k for k, v in (addon.get(key) or {}).items() if v)}")
@@ -149,7 +150,7 @@ def cmd_status(amo, listing):
 
 def put_icon(amo, listing):
     with open(ROOT / listing["icon"], "rb") as icon:
-        amo.call("PATCH", f"addons/addon/{listing['guid']}/", files={"icon": icon})
+        return amo.call("PATCH", f"addons/addon/{listing['guid']}/", files={"icon": icon})
 
 
 def cmd_icon(amo, listing, dry_run):
@@ -157,8 +158,8 @@ def cmd_icon(amo, listing, dry_run):
     path = ROOT / listing["icon"]
     print(f"{'would upload' if dry_run else 'uploading'} {path} ({path.stat().st_size} bytes) as the icon of {listing['guid']}")
     if not dry_run:
-        put_icon(amo, listing)
-        print("icon applied")
+        addon = put_icon(amo, listing)
+        print("icon applied; AMO now lists", json.dumps(addon.get("icons")))
 
 
 def cmd_listing(amo, listing, dry_run):

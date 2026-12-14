@@ -29,11 +29,14 @@ Needs Firefox 140 or newer (the add-on's own minimum).
 
 `verify` starts a headless Firefox on a temporary profile (never yours) and waits until the
 add-on shows up active in that profile's extensions.json. It needs network, because Firefox
-downloads the add-on from the policy's `install_url`.
+downloads the add-on from the policy's `install_url`. When it ends, it stops every Firefox running on
+that profile (found by its `--profile` argument, so a Firefox that relaunched itself after an update
+and left the process group is stopped too) before it deletes the profile.
 """
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -57,6 +60,8 @@ MODES = ("force_installed", "normal_installed")
 # stored as a boolean).
 SCHEME_PREF = "layout.css.prefers-color-scheme.content-override"
 SCHEME_VALUE = {"Value": 0, "Status": "default", "Type": "number"}
+TERM_GRACE = 10.0  # seconds a Firefox gets to exit on SIGTERM before SIGKILL
+KILL_GRACE = 5.0  # seconds more for SIGKILL to take effect before giving up
 
 
 def newest_release(manifest):
@@ -146,6 +151,67 @@ def default_firefox():
     return None
 
 
+def parse_ps(ps_output, profile):
+    """The pids of every Firefox in `ps -o pid=,command=` output that runs on exactly this profile
+    directory (`--profile <dir>` or `-profile <dir>`, trailing slash optional, so /tmp/p never matches
+    /tmp/p2). Only a command whose program name has "firefox" in it counts: a shell or a Claude session
+    that merely quotes the argument is left alone."""
+    arg = re.compile(rf"\s--?profile\s+{re.escape(profile.rstrip('/'))}/?(\s|$)")
+    pids = []
+    for line in ps_output.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if not pid.isdigit() or not command:
+            continue
+        if "firefox" in command.split(None, 1)[0].lower() and arg.search(command):
+            pids.append(int(pid))
+    return pids
+
+
+def running_on(profile):
+    """The pids of the Firefoxes running on `profile` right now (see parse_ps), from `ps`."""
+    out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    return parse_ps(out, profile)
+
+
+def _signal(send, pid, sig):
+    try:
+        send(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def stop_firefox(proc, profile):
+    """Stop the Firefox that `verify` started (`proc`, started with start_new_session=True) and every
+    other Firefox on `profile`, then delete `profile`.
+
+    `proc.poll()` only says whether the process we started is alive. Firefox may relaunch itself (an
+    update restart does): the new process keeps the argv but is not `proc` and may have left its process
+    group, so it is found by `--profile` instead. The profile is deleted only after the last Firefox is
+    gone (a live one keeps writing into it); when one survives SIGKILL the profile stays and is named."""
+    if proc.poll() is None:  # None: still ours and unreaped, so its pid cannot belong to someone else
+        _signal(os.killpg, proc.pid, signal.SIGTERM)
+    start = time.monotonic()
+    termed = set()
+    while True:
+        pids = running_on(profile)
+        if not pids and proc.poll() is not None:
+            break
+        elapsed = time.monotonic() - start
+        if elapsed > TERM_GRACE + KILL_GRACE:
+            print(f"verify: Firefox {pids or [proc.pid]} survived SIGKILL; leaving {profile}", file=sys.stderr)
+            return
+        for pid in pids:
+            if elapsed > TERM_GRACE:
+                _signal(os.kill, pid, signal.SIGKILL)
+            elif pid not in termed:
+                _signal(os.kill, pid, signal.SIGTERM)
+                termed.add(pid)
+        if elapsed > TERM_GRACE and proc.poll() is None:
+            _signal(os.killpg, proc.pid, signal.SIGKILL)
+        time.sleep(0.25)
+    shutil.rmtree(profile, ignore_errors=True)
+
+
 def cmd_install(args):
     if args.xpi_url:
         version, url = "custom", args.xpi_url
@@ -213,13 +279,7 @@ def cmd_verify(args):
                 break
             time.sleep(1)
     finally:
-        if proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                proc.wait(10)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-        shutil.rmtree(profile, ignore_errors=True)
+        stop_firefox(proc, profile)
     if found and found.get("active"):
         print(f"OK: MyEyes! {found.get('version')} is installed and active in a fresh profile ({firefox})")
         return 0
