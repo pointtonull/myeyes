@@ -66,6 +66,13 @@ class ListingFiles(unittest.TestCase):
         for name in [LISTING["icon"]] + [s["file"] for s in LISTING["screenshots"]]:
             self.assertTrue(os.path.exists(os.path.join(amo.ROOT, name)), name)
 
+    def test_icon_is_a_square_png(self):
+        with open(os.path.join(amo.ROOT, LISTING["icon"]), "rb") as handle:
+            head = handle.read(24)
+        self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
+        width, height = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+        self.assertEqual((width, height), (128, 128))
+
     def test_summary_fits_amo_limit(self):
         self.assertLessEqual(len(LISTING["summary"]), 250)
 

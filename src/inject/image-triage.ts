@@ -1,6 +1,8 @@
 import {IMAGE_ATTR, imageStats, isPhotoFormat, isSVG, shouldDimWhilePending, sizeSVG, triageCSS, triageImage} from '../utils/image-triage';
 import type {ImageTreatment} from '../utils/image-triage';
 
+import {withTimeout} from '../utils/timeout';
+
 import {bgFetch} from './dynamic-theme/network';
 import {logWarn} from './utils/log';
 
@@ -13,6 +15,10 @@ import {logWarn} from './utils/log';
  * element with its verdict; one stylesheet turns verdicts into filters.
  * Verdicts are cached per URL for the page's lifetime, so a repeated image is
  * treated instantly; large images are dimmed while pending.
+ *
+ * "pending" is a promise of a verdict, so every way out of it clears the mark: a
+ * verdict, an image over the cap (it gets none), a load that fails, an analysis
+ * that does not answer in time. Only an image that is still loading stays pending.
  */
 
 const SAMPLE_SIDE = 64;
@@ -20,6 +26,12 @@ const SAMPLE_SIDE = 64;
 const SVG_RASTER_SIDE = SAMPLE_SIDE * 4;
 const MAX_CONCURRENT = 2;
 const MAX_IMAGES_PER_PAGE = 300;
+/**
+ * How long one analysis (fetch, decode, sample) may take before it counts as failed. The background's own fetch
+ * has no timeout, so a lost answer would hold one of the MAX_CONCURRENT slots, and keep its images pending, for
+ * good. A guess, not a measurement: well over what a photo takes on a slow link, short enough to free the slot.
+ */
+const ANALYSIS_TIMEOUT_MS = 20_000;
 const STYLE_CLASS = 'darkreader darkreader--myeyes-images';
 
 let active = false;
@@ -159,7 +171,7 @@ async function analyse(url: string) {
     let verdict: ImageTreatment = 'none';
     if (first) {
         try {
-            const sample = await samplePixels(url, first);
+            const sample = await withTimeout(samplePixels(url, first), ANALYSIS_TIMEOUT_MS, 'The analysis did not finish in time');
             if (sample) {
                 verdict = triageImage(imageStats(sample.data, sample.width), renderedSize(first), {
                     photoFormat: isPhotoFormat(url, sample.mime),
@@ -201,6 +213,8 @@ function consider(img: HTMLImageElement) {
         return;
     }
     if (analysed >= MAX_IMAGES_PER_PAGE && !pending.has(url)) {
+        // no verdict will come, so no "pending" either (one set before it loaded, this call being its `load`)
+        mark(img, 'none');
         return;
     }
     // dim a large image already while it loads (they paint progressively) and while it's analysed
@@ -232,6 +246,13 @@ function scan(root: ParentNode) {
 function onLoad(e: Event) {
     if (e.target instanceof HTMLImageElement) {
         consider(e.target);
+    }
+}
+
+/** A load that failed never fires `load`, so a mark set while it loaded ("pending") would stay: there is nothing to treat. */
+function onError(e: Event) {
+    if (e.target instanceof HTMLImageElement) {
+        mark(e.target, 'none');
     }
 }
 
@@ -286,6 +307,7 @@ export function runImageTriage(mode: 'dynamic' | 'filter'): void {
         observer = new MutationObserver(onMutations);
         observer.observe(document, {childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset']});
         document.addEventListener('load', onLoad, true);
+        document.addEventListener('error', onError, true);
     }
     if (engineChanged) {
         // "pending" has no meaning under filter engines
@@ -302,6 +324,7 @@ export function stopImageTriage(): void {
     observer?.disconnect();
     observer = null;
     document.removeEventListener('load', onLoad, true);
+    document.removeEventListener('error', onError, true);
     style?.remove();
     document.querySelectorAll(`img[${IMAGE_ATTR}]`).forEach((img) => img.removeAttribute(IMAGE_ATTR));
 }

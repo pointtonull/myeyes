@@ -146,7 +146,8 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   child, or the re-check could run at `load` and again 1 s later. Not done: no such page seen.
 - The `fallback.js` flattening (about 130 ms warm, 450 ms cold, dark system only) bothers: a
   per-site "dark" verdict kept across visits would skip it, at the risk of a white flash on a
-  site that turns light.
+  site that turns light. Done in adr/0007 (the verdict is kept in the origin's localStorage; the
+  risk is measured there).
 
 ## Evidence
 

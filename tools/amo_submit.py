@@ -9,6 +9,8 @@
     amo_submit.py listing [--dry-run] [--slug S]
                                                apply amo/listing.json, description.md and PRIVACY.md; the
                                                slug is left alone unless listing.json or --slug names one
+    amo_submit.py icon [--dry-run]             upload only the icon named in amo/listing.json (`listing`
+                                               would also recreate the screenshots)
     amo_submit.py submit PACKAGE.zip --source SOURCE.zip --release-notes "..."
                           [--validate-only]    upload, wait for AMO's validation, create the listed
                                                version with the source and the reviewer notes
@@ -135,7 +137,8 @@ def load_listing():
 def cmd_status(amo, listing):
     guid = listing["guid"]
     addon = amo.call("GET", f"addons/addon/{guid}/")
-    for key in ("slug", "status", "categories", "support_url", "homepage", "has_privacy_policy", "current_version"):
+    for key in ("slug", "status", "categories", "support_url", "homepage", "has_privacy_policy", "icons",
+                "current_version"):
         print(f"{key}: {json.dumps(addon.get(key), ensure_ascii=False)[:300]}")
     for key in ("summary", "description"):
         print(f"{key} locales: {sorted(k for k, v in (addon.get(key) or {}).items() if v)}")
@@ -143,6 +146,20 @@ def cmd_status(amo, listing):
     for v in amo.call("GET", f"addons/addon/{guid}/versions/?filter=all_with_unlisted")["results"]:
         print(f"version {v['version']} channel={v['channel']} file.status={v['file']['status']} "
               f"source={'yes' if v.get('source') else 'no'}")
+
+
+def put_icon(amo, listing):
+    with open(ROOT / listing["icon"], "rb") as icon:
+        return amo.call("PATCH", f"addons/addon/{listing['guid']}/", files={"icon": icon})
+
+
+def cmd_icon(amo, listing, dry_run):
+    """Upload only the listing icon: `listing` would also delete and recreate the screenshots."""
+    path = ROOT / listing["icon"]
+    print(f"{'would upload' if dry_run else 'uploading'} {path} ({path.stat().st_size} bytes) as the icon of {listing['guid']}")
+    if not dry_run:
+        addon = put_icon(amo, listing)
+        print("icon applied; AMO now lists", json.dumps(addon.get("icons")))
 
 
 def cmd_listing(amo, listing, dry_run):
@@ -157,8 +174,7 @@ def cmd_listing(amo, listing, dry_run):
         return
     amo.call("PATCH", f"addons/addon/{guid}/", json=body)
     amo.call("PATCH", f"addons/addon/{guid}/eula_policy/", json=policy)
-    with open(ROOT / listing["icon"], "rb") as icon:
-        amo.call("PATCH", f"addons/addon/{guid}/", files={"icon": icon})
+    put_icon(amo, listing)
     for preview in addon["previews"]:
         amo.call("DELETE", f"addons/addon/{guid}/previews/{preview['id']}/")
     ids = []
@@ -208,6 +224,8 @@ def main():
     p = sub.add_parser("listing")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--slug", help="the URL name on AMO; it must be free, or the whole PATCH fails")
+    p = sub.add_parser("icon")
+    p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("submit")
     p.add_argument("package")
     p.add_argument("--source", required=True)
@@ -220,6 +238,8 @@ def main():
     amo = Amo()
     if args.command == "status":
         cmd_status(amo, listing)
+    elif args.command == "icon":
+        cmd_icon(amo, listing, args.dry_run)
     elif args.command == "listing":
         cmd_listing(amo, listing, args.dry_run)
     else:

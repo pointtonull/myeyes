@@ -1,3 +1,5 @@
+import {REMEMBERED_VERDICT_KEY, isRememberedDark, planRememberedWrite} from '../utils/remembered-verdict';
+
 import type {ImageDetails} from './dynamic-theme/image';
 
 const STORAGE_KEY_WAS_ENABLED_FOR_HOST = '__darkreader__wasEnabledForHost';
@@ -22,6 +24,42 @@ export function wasEnabledForHost(): boolean | null {
 export function writeEnabledForHost(value: boolean): void {
     try {
         sessionStorage.setItem(STORAGE_KEY_WAS_ENABLED_FOR_HOST, value ? 'true' : 'false');
+    } catch (err) {
+    }
+}
+
+/**
+ * MyEyes!: was this page dark by itself the last time Auto looked at it (adr/0007)? It lives in the page
+ * origin's localStorage, which is the only thing a content script can read before the first paint (the
+ * extension's own storage answers too late for fallback.js). The site can read and clear the key, as it
+ * can the sessionStorage key above; the worst it can do is what it can do to its own page anyway. Top
+ * frame only: a frame's verdict is not judged, and a third party's storage is partitioned.
+ */
+export function wasDarkLastVisit(): boolean {
+    if (window !== window.top) {
+        return false;
+    }
+    try {
+        return isRememberedDark(localStorage.getItem(REMEMBERED_VERDICT_KEY), Date.now());
+    } catch (err) {
+        return false; // storage blocked or full: no memory, which is today's behaviour
+    }
+}
+
+export function rememberDark(dark: boolean): void {
+    if (window !== window.top) {
+        return;
+    }
+    try {
+        const write = planRememberedWrite(localStorage.getItem(REMEMBERED_VERDICT_KEY), dark, Date.now());
+        if (write === null) {
+            return;
+        }
+        if ('set' in write) {
+            localStorage.setItem(REMEMBERED_VERDICT_KEY, write.set);
+        } else {
+            localStorage.removeItem(REMEMBERED_VERDICT_KEY);
+        }
     } catch (err) {
     }
 }

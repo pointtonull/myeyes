@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="118" y2="0"><stop offset="0" stop-color="#46e0f5"/><stop offset=".55" stop-color="#8fa0ff"/><stop offset="1" stop-color="#ef55ed"/></linearGradient>
+<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b48cff"/><stop offset="1" stop-color="#5b36c4"/></linearGradient>
+<radialGradient id="hl" cx=".3" cy=".18" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="128" height="128" rx="28" fill="url(#p)"/>
+<rect width="128" height="128" rx="28" fill="url(#hl)"/>
+<g fill="none" stroke="url(#g)" stroke-linecap="round" stroke-width="8">
+<rect x="12" y="36" width="46" height="42" rx="17" fill="#1b1245" fill-opacity=".35"/>
+<rect x="70" y="36" width="46" height="42" rx="17" fill="#1b1245" fill-opacity=".35"/>
+<path d="M58 50 Q64 43 70 50" stroke-width="7"/>
+<path d="M24 62 Q35 50 46 62" stroke-width="5.5"/>
+<path d="M82 62 Q93 50 104 62" stroke-width="5.5"/>
+</g>
+<path d="M52 96 q12 11 24 0" fill="none" stroke="#2a174c" stroke-width="5.5" stroke-linecap="round"/>
+</svg>

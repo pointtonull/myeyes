@@ -1,4 +1,4 @@
-import {wasEnabledForHost} from './cache';
+import {wasDarkLastVisit, wasEnabledForHost} from './cache';
 
 declare const __FIREFOX_MV2__: boolean;
 
@@ -6,6 +6,9 @@ if (
     document.documentElement instanceof HTMLHtmlElement &&
     matchMedia('(prefers-color-scheme: dark)').matches &&
     wasEnabledForHost() !== false &&
+    // MyEyes!: a page that was dark by itself at the last visit is not flattened (adr/0007); index.ts
+    // looks at it before putting the theme on, and a page that turned light is themed as soon as it is seen
+    !wasDarkLastVisit() &&
     !document.querySelector('.darkreader--fallback') &&
     !document.querySelector('.darkreader') &&
     !(__FIREFOX_MV2__ && window !== top)

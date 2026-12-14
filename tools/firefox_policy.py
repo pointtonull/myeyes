@@ -11,6 +11,14 @@ private windows. Python standard library only.
     python3 tools/firefox_policy.py verify           # prove it: throwaway headless Firefox
     sudo python3 tools/firefox_policy.py uninstall   # take the entry out again
 
+`install --dark-scheme` also sets `layout.css.prefers-color-scheme.content-override` to 0 through the
+`Preferences` policy, so every page sees `prefers-color-scheme: dark` whatever the desktop theme is.
+Pages that ship a dark variant or declare `color-scheme: light dark` then paint dark from their very
+first frame, before MyEyes! runs. It is a default (about:config can still change it), and `uninstall`
+removes it again. It does not darken a page that has no dark variant: Firefox paints those on a white
+canvas until the add-on's sheet lands, and no allowed pref changes that without forcing every page's
+colours (adr/0006).
+
 `install` merges into an existing policies.json (other policies stay untouched; the first
 change keeps a `.bak` copy) and takes the newest release from the update manifest, or the
 `--xpi-url` you give. The default file is /etc/firefox/policies/policies.json, the system-wide
@@ -21,11 +29,14 @@ Needs Firefox 140 or newer (the add-on's own minimum).
 
 `verify` starts a headless Firefox on a temporary profile (never yours) and waits until the
 add-on shows up active in that profile's extensions.json. It needs network, because Firefox
-downloads the add-on from the policy's `install_url`.
+downloads the add-on from the policy's `install_url`. When it ends, it stops every Firefox running on
+that profile (found by its `--profile` argument, so a Firefox that relaunched itself after an update
+and left the process group is stopped too) before it deletes the profile.
 """
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -44,6 +55,13 @@ OTHER_POLICIES_FILES = (
     "/opt/firefox/distribution/policies.json",
 )
 MODES = ("force_installed", "normal_installed")
+# "Preferences" only takes prefs under the prefixes in Policies.sys.mjs (browser., layout., ui., ... but not
+# nglayout.). "default" status: about:config still wins; "Type" keeps the 0 an integer (a bare 0 or 1 can be
+# stored as a boolean).
+SCHEME_PREF = "layout.css.prefers-color-scheme.content-override"
+SCHEME_VALUE = {"Value": 0, "Status": "default", "Type": "number"}
+TERM_GRACE = 10.0  # seconds a Firefox gets to exit on SIGTERM before SIGKILL
+KILL_GRACE = 5.0  # seconds more for SIGKILL to take effect before giving up
 
 
 def newest_release(manifest):
@@ -73,6 +91,28 @@ def without_entry(policy):
     settings.pop(ADDON_ID, None)
     if not settings:
         policies.pop("ExtensionSettings", None)
+    if not policies:
+        out.pop("policies", None)
+    return out
+
+
+def with_dark_scheme(policy):
+    """A copy of `policy` with the content colour scheme preference set to dark; the rest is kept."""
+    out = json.loads(json.dumps(policy))
+    out.setdefault("policies", {}).setdefault("Preferences", {})[SCHEME_PREF] = dict(SCHEME_VALUE)
+    return out
+
+
+def without_dark_scheme(policy):
+    """A copy of `policy` without the entry `with_dark_scheme` writes (a different value of the same
+    preference is somebody else's and stays); empty Preferences/policies go too."""
+    out = json.loads(json.dumps(policy))
+    policies = out.get("policies", {})
+    prefs = policies.get("Preferences", {})
+    if prefs.get(SCHEME_PREF) == SCHEME_VALUE:
+        del prefs[SCHEME_PREF]
+    if not prefs:
+        policies.pop("Preferences", None)
     if not policies:
         out.pop("policies", None)
     return out
@@ -111,6 +151,67 @@ def default_firefox():
     return None
 
 
+def parse_ps(ps_output, profile):
+    """The pids of every Firefox in `ps -o pid=,command=` output that runs on exactly this profile
+    directory (`--profile <dir>` or `-profile <dir>`, trailing slash optional, so /tmp/p never matches
+    /tmp/p2). Only a command whose program name has "firefox" in it counts: a shell or a Claude session
+    that merely quotes the argument is left alone."""
+    arg = re.compile(rf"\s--?profile\s+{re.escape(profile.rstrip('/'))}/?(\s|$)")
+    pids = []
+    for line in ps_output.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if not pid.isdigit() or not command:
+            continue
+        if "firefox" in command.split(None, 1)[0].lower() and arg.search(command):
+            pids.append(int(pid))
+    return pids
+
+
+def running_on(profile):
+    """The pids of the Firefoxes running on `profile` right now (see parse_ps), from `ps`."""
+    out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    return parse_ps(out, profile)
+
+
+def _signal(send, pid, sig):
+    try:
+        send(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def stop_firefox(proc, profile):
+    """Stop the Firefox that `verify` started (`proc`, started with start_new_session=True) and every
+    other Firefox on `profile`, then delete `profile`.
+
+    `proc.poll()` only says whether the process we started is alive. Firefox may relaunch itself (an
+    update restart does): the new process keeps the argv but is not `proc` and may have left its process
+    group, so it is found by `--profile` instead. The profile is deleted only after the last Firefox is
+    gone (a live one keeps writing into it); when one survives SIGKILL the profile stays and is named."""
+    if proc.poll() is None:  # None: still ours and unreaped, so its pid cannot belong to someone else
+        _signal(os.killpg, proc.pid, signal.SIGTERM)
+    start = time.monotonic()
+    termed = set()
+    while True:
+        pids = running_on(profile)
+        if not pids and proc.poll() is not None:
+            break
+        elapsed = time.monotonic() - start
+        if elapsed > TERM_GRACE + KILL_GRACE:
+            print(f"verify: Firefox {pids or [proc.pid]} survived SIGKILL; leaving {profile}", file=sys.stderr)
+            return
+        for pid in pids:
+            if elapsed > TERM_GRACE:
+                _signal(os.kill, pid, signal.SIGKILL)
+            elif pid not in termed:
+                _signal(os.kill, pid, signal.SIGTERM)
+                termed.add(pid)
+        if elapsed > TERM_GRACE and proc.poll() is None:
+            _signal(os.killpg, proc.pid, signal.SIGKILL)
+        time.sleep(0.25)
+    shutil.rmtree(profile, ignore_errors=True)
+
+
 def cmd_install(args):
     if args.xpi_url:
         version, url = "custom", args.xpi_url
@@ -118,6 +219,8 @@ def cmd_install(args):
         with urllib.request.urlopen(UPDATES_URL, timeout=30) as response:
             version, url = newest_release(json.load(response))
     policy = with_entry(read_policy(args.policies_file), url, args.mode)
+    if args.dark_scheme:
+        policy = with_dark_scheme(policy)
     text = json.dumps(policy, indent=2)
     if args.dry_run:
         print(f"would write {args.policies_file}:\n{text}")
@@ -127,6 +230,8 @@ def cmd_install(args):
     except PermissionError:
         sys.exit(f"cannot write {args.policies_file}: run it with sudo")
     print(f"MyEyes! {version} ({args.mode}) written to {args.policies_file}")
+    if args.dark_scheme:
+        print(f"{SCHEME_PREF} = 0 (every page sees prefers-color-scheme: dark)")
     others = [p for p in OTHER_POLICIES_FILES if os.path.exists(p) and p != args.policies_file]
     if others:
         print("note: more policy files exist; Firefox may read one of them instead:", *others)
@@ -138,7 +243,7 @@ def cmd_uninstall(args):
     if not os.path.exists(args.policies_file):
         print(f"{args.policies_file} does not exist: nothing to remove")
         return 0
-    policy = without_entry(read_policy(args.policies_file))
+    policy = without_dark_scheme(without_entry(read_policy(args.policies_file)))
     try:
         if policy:
             write_policy(args.policies_file, policy)
@@ -146,7 +251,7 @@ def cmd_uninstall(args):
             os.remove(args.policies_file)
     except PermissionError:
         sys.exit(f"cannot write {args.policies_file}: run it with sudo")
-    print(f"MyEyes! entry removed from {args.policies_file}")
+    print(f"MyEyes! entry (and the dark colour scheme preference, if it was ours) removed from {args.policies_file}")
     return 0
 
 
@@ -174,13 +279,7 @@ def cmd_verify(args):
                 break
             time.sleep(1)
     finally:
-        if proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                proc.wait(10)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-        shutil.rmtree(profile, ignore_errors=True)
+        stop_firefox(proc, profile)
     if found and found.get("active"):
         print(f"OK: MyEyes! {found.get('version')} is installed and active in a fresh profile ({firefox})")
         return 0
@@ -196,6 +295,8 @@ def main(argv=None):
     install = sub.add_parser("install", help="write the policy entry (needs root)")
     install.add_argument("--xpi-url", help="signed .xpi to install (default: newest in the update manifest)")
     install.add_argument("--mode", choices=MODES, default="force_installed")
+    install.add_argument("--dark-scheme", action="store_true",
+                         help=f"also set {SCHEME_PREF}=0 (sites with a dark variant paint dark from the first frame)")
     install.add_argument("--dry-run", action="store_true", help="print the policy, write nothing")
     uninstall = sub.add_parser("uninstall", help="remove the policy entry (needs root)")
     verify = sub.add_parser("verify", help="start a throwaway headless Firefox and check the add-on installs")

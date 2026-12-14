@@ -57,12 +57,22 @@ are dimmed; this one decides how dark, what is revealed, and two kinds of image 
   64 px). The 101-image corpus of ADR 0003 holds only PNG renders of SVGs
   (`…svg/250px-….svg.png`), no SVG document, so no corpus verdict moves and none of it
   calibrates the SVG path: that rests on the live checks below (two real marks, synthetic logos).
-- Known and not fixed here, read from the code and not reproduced: `consider()` marks a large
-  image `pending` on the call made before it has loaded; if `MAX_IMAGES_PER_PAGE` is reached by
-  the time its `load` fires, the cap check returns early and the mark stays; a load that fails
-  never fires `load` (only `load` is listened for), so that mark stays too; and a `bgFetch`
-  has no timeout, so a lost background answer holds one of the two analysis slots for good and
-  the images queued behind it stay `pending`. Revealing is the safety net, not the cure.
+- Known when this was written and not fixed here: `consider()` marks a large image `pending` on
+  the call made before it has loaded; if `MAX_IMAGES_PER_PAGE` is reached by the time its `load`
+  fires, the cap check returned early and the mark stayed; a load that fails never fires `load`
+  (only `load` was listened for), so that mark stayed too; and a `bgFetch` has no timeout, so a
+  lost background answer held one of the two analysis slots for good and the images queued behind
+  it stayed `pending`. Revealing is the safety net, not the cure.
+- **Fixed 2026-12-13** (`inject/image-triage.ts`; all three reproduced first, see Evidence):
+  an image over the cap has its `pending` mark removed (it gets no verdict); a capturing `error`
+  listener removes the mark of a load that failed; `analyse()` gives `samplePixels` 20 s
+  (`ANALYSIS_TIMEOUT_MS`, `withTimeout` in `utils/timeout.ts`) and a timeout takes the path of
+  any other failure: verdict `none` for that URL, slot freed. The 20 s is a guess, not a
+  measurement: the background's own fetch has no timeout, so this is the only bound, and it is
+  meant to be well over what a photo takes on a slow link. Cost: a lost answer leaves that one
+  image untreated (bright) instead of dimmed, as any failed fetch already did.
+- Still open, by design: an image whose own request never answers stays `pending` (it is still
+  loading, it may yet paint); hover and Tab reveal it.
 - Verified in headless Firefox only; Chrome is untested (in particular `crossOrigin = 'anonymous'`
   on a data-URL SVG).
 
@@ -90,3 +100,20 @@ Checked in a throwaway headless Firefox with `tools/triage_live_check.py` (debug
   is left alone. Before the change a fetched SVG always stayed `none`.
 
 Unit tests: `tests/unit/utils/image-triage.tests.ts` (constants, reveal rules, `isSVG`, `sizeSVG`).
+
+Stuck `pending` marks (2026-12-13), same throwaway headless Firefox, a 240x120 light image, each run
+on the build before the fix (verdict stays `pending`, `brightness(0.4)`) and after (no mark, no filter):
+
+- failed load: `--delay 2 --fail --settle 6`: the server answers 404 after 2 s, so the image has
+  failed (`complete`, 0x0) when the check reads it;
+- cap: `--delay 8 --fillers 310 --settle 12`: 310 tiny distinct images use the 300 up, the subject
+  loads at 8 s and is `complete` (240x120) yet `pending`;
+- lost background answer: `--cross-origin --lose-fetch --settle 30`: the server answers the page's
+  own request and never the background's. The refusal of a local host (`shouldIgnoreCors`) was
+  lifted in a COPY of the build (`return false;` as its first line), so `http://localhost:PORT` can
+  stand in for a cross-origin image; the same copy with a server that answers both gives the
+  normal `invert` verdict, so the background path is the one exercised;
+- unchanged: `--hang --reveal --expect pending` (an image still loading stays `pending`, revealed
+  on hover and Tab) and the control image, `invert`, in every run.
+
+Unit test of the timeout: `tests/unit/utils/timeout.tests.ts`.
