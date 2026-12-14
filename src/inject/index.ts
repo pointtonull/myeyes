@@ -3,7 +3,7 @@ import {isSystemDarkModeEnabled, runColorSchemeChangeDetector, stopColorSchemeCh
 import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTypeCStoUI, MessageTypeUItoCS} from '../utils/message';
 import {generateUID} from '../utils/uid';
 
-import {writeEnabledForHost} from './cache';
+import {rememberDark, wasDarkLastVisit, writeEnabledForHost} from './cache';
 import {runDarkThemeDetector, stopDarkRecheck, stopDarkThemeDetector} from './detector';
 import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} from './dynamic-theme';
 import {collectCSS} from './dynamic-theme/css-collection';
@@ -49,6 +49,7 @@ function cleanup() {
     removeSiteFixes();
     stopDarkThemeDetector();
     stopDarkRecheck();
+    stopHold();
     stopColorSchemeChangeDetector();
 }
 
@@ -60,6 +61,88 @@ function updateImageTriage(enabled: boolean | undefined, engine: 'dynamic' | 'fi
     } else {
         runImageTriage(engine);
     }
+}
+
+// The longest the first theme of a page that was dark at the last visit is held back waiting for the look
+// (below). The look runs as soon as the page has content, so this only matters to a page that cannot be
+// judged yet (an empty shell): it gets the theme then, as it would have at once before adr/0007. Short on
+// purpose: the page has no flat fallback colour meanwhile, so this is the longest a page that turned
+// light, or paints white until its script runs, can stay uncovered; a theme that goes on and comes off a
+// dark page costs less than that. A choice, not a measured value.
+const HOLD_MAX_MS = 300;
+let holdTimer = 0;
+// this document has had a theme message: a later one is a change of settings, not a first visit
+let hadThemeMessage = false;
+
+function stopHold() {
+    if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = 0;
+    }
+}
+
+/**
+ * Puts the theme on the page (`apply`) and, when asked (`detect`), watches for the page being dark by
+ * itself (`remove` takes the theme off again). MyEyes! (adr/0007): a page that was dark by itself at the
+ * last visit (cache.ts) is looked at first, with the theme held back, so a page that is still dark is
+ * not touched at all: no theme to take off again, no flat fallback colour (fallback.ts). A page that is
+ * light after all gets the theme the moment the look says so. Only the first theme message of a
+ * document is held, and never one for a page with detector hints, whose own detection decides (and
+ * that is never remembered).
+ */
+function showTheme(apply: () => void, remove: () => void, detect: boolean, hints: Parameters<typeof runDarkThemeDetector>[1]) {
+    stopHold();
+    const first = !hadThemeMessage;
+    hadThemeMessage = true;
+    if (!detect) {
+        apply();
+        // e.g. the site was just set to Enabled: no pending re-check may undo that
+        stopDarkThemeDetector();
+        stopDarkRecheck();
+        return;
+    }
+    const remembered = !(hints && hints.length > 0);
+    const onDark = () => {
+        stopHold();
+        remove();
+        stopImageTriage();
+        stopHoverReveal();
+        if (remembered) {
+            rememberDark(true);
+        }
+        onDarkThemeDetected();
+    };
+    if (!(first && remembered && wasDarkLastVisit())) {
+        apply();
+        runDarkThemeDetector((hasDarkTheme) => {
+            if (hasDarkTheme) {
+                onDark();
+            } else if (remembered) {
+                rememberDark(false);
+            }
+        }, hints, onPageTurnedLight);
+        return;
+    }
+    let applied = false;
+    const applyNow = () => {
+        if (!applied) {
+            applied = true;
+            stopHold();
+            apply();
+        }
+    };
+    holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        applyNow();
+    }, HOLD_MAX_MS);
+    runDarkThemeDetector((hasDarkTheme) => {
+        if (hasDarkTheme) {
+            onDark();
+        } else {
+            rememberDark(false);
+            applyNow();
+        }
+    }, hints, onPageTurnedLight);
 }
 
 function sendMessageForTesting(uuid: string) {
@@ -195,6 +278,7 @@ function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) 
             // MyEyes!: a page left alone because it is already dark still gets its AI Enhance fixes
             updateSiteFixes(message.data?.siteFixes);
             stopDarkThemeDetector();
+            stopHold();
             writeEnabledForHost(false);
             break;
         default:
@@ -283,6 +367,7 @@ function onDarkThemeDetected() {
 // MyEyes!: a page judged dark before `load` turned out light. The background decides what to do
 // (it knows the current settings) and sends the theme back, with the detector switched off.
 function onPageTurnedLight() {
+    rememberDark(false);
     sendMessage({type: MessageTypeCStoBG.DARK_THEME_NOT_DETECTED});
 }
 
