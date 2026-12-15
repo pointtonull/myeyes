@@ -93,6 +93,8 @@
         color: var(--text); text-decoration: underline; text-underline-offset: .25em;
     }
 
+    .note { margin: .25rem 0 0; font-size: .9rem; color: var(--muted); }
+
     .cards { display: grid; gap: 1.25rem; margin-top: 2.5rem; }
     .card { padding: 1.25rem 1.5rem 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
     .card > :last-child { margin-bottom: 0; }
@@ -102,7 +104,6 @@
     @media (min-width: 46rem) {
         .hero { grid-template-columns: 1.1fr .9fr; }
         .cards { grid-template-columns: 1fr 1fr; }
-        .card.wide { grid-column: 1 / -1; }
     }
 </style>
 </head>
@@ -112,21 +113,13 @@
         <div>
             <h1 class="brand"><img src="assets/mark.svg" width="64" height="64" alt="">MyEyes!</h1>
             <p class="lead">A dark mode for the web, built for eyes that need a break. Pages are dark from the first frame, and everything works from the keyboard.</p>
-            <a class="button" href="https://github.com/pointtonull/myeyes/releases/latest">Get the latest release</a>
+            <a class="button" href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/">Install from Mozilla Add-ons</a>
+            <p class="note">For Firefox 140 or newer.</p>
         </div>
         <img class="hero-art" src="assets/hero.webp" width="786" height="588" alt="The MyEyes! mascot, a friendly purple blob wearing glasses, smiling at its laptop.">
     </header>
 
     <main class="cards">
-        <section class="card wide">
-            <h2>Install (Firefox 140 or newer)</h2>
-            <ol>
-                <li>Download the <code>.xpi</code> file from the latest release.</li>
-                <li>In Firefox open <code>about:addons</code>, click the gear and choose <em>Install Add-on From File…</em>.</li>
-            </ol>
-            <p>The file is signed by Mozilla, so it stays installed. From version 0.1.1 on, Firefox updates it by itself.</p>
-        </section>
-
         <section class="card">
             <h2>Your data</h2>
             <p>MyEyes! collects nothing: no accounts, no analytics, no telemetry. Read the <a href="https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md">privacy policy</a>.</p>
