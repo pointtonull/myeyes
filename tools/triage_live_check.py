@@ -79,13 +79,15 @@ PAGE = """<!doctype html><meta charset=utf-8><title>triage live check</title>
 <script>
 const ids = ['subject', 'control'];
 const t0 = performance.now();
+%(swap)s
 const state = () => Object.fromEntries(ids.map((id) => {
     const el = document.getElementById(id);
     const cs = getComputedStyle(el);
     return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter,
                  complete: el.complete, natural: [el.naturalWidth, el.naturalHeight],
-                 backgroundImage: cs.backgroundImage.slice(0, 60), boxShadow: cs.boxShadow,
-                 overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal')}];
+                 backgroundImage: cs.backgroundImage.slice(0, 80), boxShadow: cs.boxShadow,
+                 overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal'),
+                 inlineBgImageMark: el.hasAttribute('data-darkreader-inline-bgimage')}];
 }));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // what the pointer resting on the subject, then Tab focus landing on it, do to it (inject/hover-reveal)
