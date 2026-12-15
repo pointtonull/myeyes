@@ -75,6 +75,20 @@ are dimmed; this one decides how dark, what is revealed, and two kinds of image 
   loading, it may yet paint); hover and Tab reveal it.
 - Verified in headless Firefox only; Chrome is untested (in particular `crossOrigin = 'anonymous'`
   on a data-URL SVG).
+- **Fixed 2026-12-15, lazy-loaded tiles** (`inline-style.ts`; reproduced first, see Evidence): a tile
+  that a lazy loader first paints with a placeholder (an inline `background-image` on a near-white
+  graphic, cross-origin on the page where it was seen) and then swaps for the photo was analysed once
+  per URL, and each answer was written when it arrived. The placeholder's answer (a replacement
+  image: a solid colour or a filtered copy) could arrive after the photo's and be written over it,
+  pinning the placeholder in place of the photo for good: the image looked hidden, and only on the
+  tiles where the placeholder was the slower to answer, hence "some". Upstream never hit it because
+  it does not analyse inline backgrounds. `overrideValue` takes a third optional parameter,
+  `isCurrent`, and `setAsyncValue` writes nothing once it is false. `overrideBackgroundPhoto` passes
+  the same per-element call counter that already guarded the overlay mark, so an answer for a
+  background that was replaced, or removed, is dropped. `<html>` and `<body>` keep upstream's path.
+- Known, not fixed here: a tile with `pointer-events: none` inside a link is never the pointer's
+  target, and `hover-reveal` walks up from the target, so hover does not reveal its overlay (Tab does).
+  Its own task.
 
 ## Revisit when
 
@@ -117,3 +131,15 @@ on the build before the fix (verdict stays `pending`, `brightness(0.4)`) and aft
   on hover and Tab) and the control image, `invert`, in every run.
 
 Unit test of the timeout: `tests/unit/utils/timeout.tests.ts`.
+
+Lazy-loaded tiles (2026-12-15), same throwaway headless Firefox, a light 330x257 JPEG as the photo and
+a near-white gradient SVG with a faint icon as the placeholder (shaped like the one a real lazy-loading
+site serves), `--lazy-swap 1500 --settle 8`:
+
+- `--placeholder-delay 3` (the placeholder's answer comes last): before the fix the tile ends with
+  `--darkreader-inline-bgimage` set to a `data:image/svg+xml` URL (a copy of the placeholder) and
+  the photo is gone; after it, the photo's URL is painted under the overlay (`overlay`). The check now
+  exits 1 on the first and 0 on the second (the same bundle with the guard replaced by `if (false)`
+  fails it);
+- `--placeholder-delay 0` (the placeholder answers first): the photo is painted, before and after;
+- unchanged: `--inline-background --expect overlay` on the same photo, and the control, `invert`.

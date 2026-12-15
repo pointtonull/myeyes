@@ -445,6 +445,8 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
         // and what to do once that is known (for an inline background photo: see overrideBackgroundPhoto)
         pushElementFilter: ((type: FilterType) => void) | null = null,
         onSettled: (() => void) | null = null,
+        // MyEyes!: false once a newer value (or none) replaced this one, so a verdict that answers late is not written
+        isCurrent: (() => boolean) | null = null,
     ) {
         if (sourceAttr !== 'style' && cssVal.includes('var(')) {
             variablesStore.addVarDependantForMatching(modifierCSSProp, cssVal);
@@ -512,6 +514,11 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
 
         function setAsyncValue(promise: Promise<string | null>, sourceValue: string) {
             promise.then((value) => {
+                if (isCurrent && !isCurrent()) {
+                    // a lazy-loaded tile swaps its placeholder for the photo: the placeholder's answer (a solid
+                    // colour, an inverted copy) may arrive after the photo's, and would pin itself over the photo
+                    return;
+                }
                 if (value && targetCSSProp === 'background' && value.startsWith('var(--darkreader-bg--')) {
                     setStaticValue(value);
                 }
@@ -568,7 +575,7 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
             if (!overlaid && isCurrent()) {
                 element.removeAttribute(INLINE_OVERLAY_ATTR);
             }
-        });
+        }, isCurrent);
     }
 
     if (ignoreInlineSelectors.length > 0) {
