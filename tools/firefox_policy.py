@@ -3,11 +3,15 @@
 
 A signed MyEyes! installed through a policy is in every profile, including the ones you create
 later, survives Firefox upgrades and cannot be disabled or removed by accident
-(`force_installed`). It updates itself like any add-on of addons.mozilla.org: the policy installs the
-listed file, and since 0.1.3 the manifest has no `update_url`, so Firefox gets later versions from
-AMO. (docs/updates.json on the project site only tells `install` which file to write, and moves the
-0.1.2 and older installs, which still have an `update_url`, to the listed add-on.) The policy also
-switches the add-on on in private windows. Python standard library only.
+(`force_installed`). It updates itself like any add-on of addons.mozilla.org: the policy this tool
+writes pins the listed file as `install_url` and sets no `update_url`, and since 0.1.3 the manifest
+has none either, so Firefox gets later versions from AMO. The policy also switches the add-on on in
+private windows. Python standard library only.
+
+Every release still needs its entry in docs/updates.json on the project site. `install` takes the
+file to write from there, the 0.1.1 and 0.1.2 installs name it as `update_url` in their manifest,
+and a policy that sets `update_url` to it (the macOS one, adr/0004) makes Firefox ask it instead of
+AMO: with no entry, "Check for Updates" says "No updates found" although AMO has the new version.
 
     sudo python3 tools/firefox_policy.py install     # write the policy (newest signed release)
     python3 tools/firefox_policy.py verify           # prove it: throwaway headless Firefox
@@ -48,9 +52,10 @@ import time
 import urllib.request
 
 ADDON_ID = "myeyes@pointtonull.github.io"
-# Not how installs update: `install` reads it to find the .xpi to write into the policy (its newest
-# entry links the file on addons.mozilla.org). It stays published for the 0.1.2 and older installs,
-# whose manifest has this URL as `update_url`; later versions have none and update through AMO.
+# The update manifest: every release needs an entry in it. `install` reads the newest one (it links
+# the file on addons.mozilla.org) but writes no `update_url`, so its installs update from AMO.
+# Firefox asks this URL instead of AMO where a policy (adr/0004) or a 0.1.1 or 0.1.2 manifest names
+# it as `update_url`.
 UPDATES_URL = "https://www.pointtonull.dev/myeyes/updates.json"
 POLICIES_FILE = "/etc/firefox/policies/policies.json"
 OTHER_POLICIES_FILES = (
