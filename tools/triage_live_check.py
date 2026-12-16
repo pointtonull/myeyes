@@ -102,14 +102,30 @@ async function revealChecks() {
     const out = {};
     // a tile with `pointer-events: none` (--lazy-swap) is never the pointer's target: its link is
     const target = document.getElementById('wrap') || el;
-    target.dispatchEvent(new PointerEvent('pointerover', {bubbles: true}));
+    const at = (node) => { const r = node.getBoundingClientRect(); return {clientX: r.left + r.width / 2, clientY: r.top + r.height / 2}; };
+    const pointer = (type, where) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, ...at(where)}));
+    pointer('pointerover', el);
     await sleep(150);
     out.hoverBeforeIntent = state().subject;
     await sleep(500);
     out.hover = state().subject;
-    target.dispatchEvent(new PointerEvent('pointerout', {bubbles: true}));
+    pointer('pointerout', el);
     await sleep(100);
     out.afterLeave = state().subject;
+    const caption = document.getElementById('caption');
+    if (caption) {  // the pointer enters the link beside the tile, then moves onto it and off again
+        pointer('pointerover', caption);
+        await sleep(500);
+        out.besideTile = state().subject;
+        pointer('pointermove', el);
+        await sleep(500);
+        out.movedOnTile = state().subject;
+        pointer('pointermove', caption);
+        await sleep(100);
+        out.movedOffTile = state().subject;
+        pointer('pointerout', caption);
+        await sleep(100);
+    }
     el.setAttribute('tabindex', '0');
     el.focus({focusVisible: true});
     await sleep(600);
@@ -154,6 +170,15 @@ SUBJECT_INLINE = """<div id=subject style="width: %(width)dpx; height: %(height)
 # with no pointer events of its own and inside a link, as the real ones are (the pointer lands on the link)
 SUBJECT_LAZY = """<a id=wrap href="#" style="display: inline-block"><div id=subject style="width: %(width)dpx; height: %(height)dpx; background-image: url('/placeholder.svg'); background-size: cover; background-repeat: no-repeat; pointer-events: none"></div><span id=caption style="display: block">caption</span></a><i id=noise style="display: none"></i>"""
 SWAP_JS = "setTimeout(() => { document.getElementById('subject').style.backgroundImage = \"url('%(image)s')\"; }, %(ms)d);"
+# --swap-batches: the swap is the middle one of three style changes in one task, each a mutation batch of its own
+# (an `await` lets the observer deliver the batch before the next change): the theme's attribute observer is called
+# three times within a frame, and its throttle used to keep only the last call's mutations, so the swap was never seen.
+SWAP_BATCHES_JS = """setTimeout(async () => {
+  const noise = document.getElementById('noise');
+  noise.style.opacity = '0.99'; await null;
+  document.getElementById('subject').style.backgroundImage = "url('%(image)s')"; await null;
+  noise.style.opacity = '1';
+}, %(ms)d);"""
 OVERLAY_SHADOW = "rgba(0, 0, 0, 0.6)"  # utils/image-triage OVERLAY_SHADOW
 
 
@@ -169,17 +194,11 @@ def background_treatment(subject: dict, original: str) -> str:
 def reveal_problems(reveal: dict) -> list[str]:
     """What is wrong with the hover/Tab reveal (inject/hover-reveal): hidden until the intent delay
     is over, shown while hovered or focused, hidden again once the pointer or the focus leaves."""
-    wanted = {"hoverBeforeIntent": False, "hover": True, "afterLeave": False, "focus": True, "afterBlur": False}
-# --swap-batches: the swap is the middle one of three style changes in one task, each a mutation batch of its own
-# (an `await` lets the observer deliver the batch before the next change): the theme's attribute observer is called
-# three times within a frame, and its throttle used to keep only the last call's mutations, so the swap was never seen.
-SWAP_BATCHES_JS = """setTimeout(async () => {
-  const noise = document.getElementById('noise');
-  noise.style.opacity = '0.99'; await null;
-  document.getElementById('subject').style.backgroundImage = "url('%(image)s')"; await null;
-  noise.style.opacity = '1';
-}, %(ms)d);"""
-    return [f"{step}: revealed={reveal[step]['revealed']}, wanted {want}" for step, want in wanted.items() if reveal[step]["revealed"] != want]
+    wanted = {"hoverBeforeIntent": False, "hover": True, "afterLeave": False,
+              "besideTile": False, "movedOnTile": True, "movedOffTile": False,  # --lazy-swap: a link with a caption under the tile
+              "focus": True, "afterBlur": False}
+    return [f"{step}: revealed={reveal[step]['revealed']}, wanted {want}" for step, want in wanted.items()
+            if step in reveal and reveal[step]["revealed"] != want]
 
 
 def control_png() -> bytes:
@@ -279,6 +298,7 @@ def main() -> int:
     ap.add_argument("--lose-fetch", action="store_true", help="the server answers the image once and then never: the extension's background fetch is lost (needs --cross-origin)")
     ap.add_argument("--cross-origin", action="store_true", help="serve the --image-file as http://localhost:PORT/..., another origin than the page, so it is fetched through the background (needs a build copy with shouldIgnoreCors patched)")
     ap.add_argument("--lazy-swap", type=int, metavar="MS", help="a lazy-loaded tile: inline background on /placeholder.svg, switched to the image under test after MS ms (needs --image-file; give --settle more than MS/1000)")
+    ap.add_argument("--swap-batches", action="store_true", help="with --lazy-swap: make the swap one of three style changes of one frame, each its own mutation batch (the page restyles other elements around it)")
     ap.add_argument("--placeholder-delay", type=float, default=0, help="seconds the server waits before answering for /placeholder.svg (--lazy-swap): a slow placeholder is analysed after the photo")
     ap.add_argument("--settle", type=int, default=6, help="seconds to wait after the control's verdict before reporting (default 6)")
     ap.add_argument("--reveal", action="store_true", help="after the verdict, hover then Tab-focus the image and report what changed (inject/hover-reveal)")
@@ -298,7 +318,6 @@ def main() -> int:
     if args.image_file and not args.image_file.is_file():
         print(f"no such file: {args.image_file}", file=sys.stderr)
         return 2
-    ap.add_argument("--swap-batches", action="store_true", help="with --lazy-swap: make the swap one of three style changes of one frame, each its own mutation batch (the page restyles other elements around it)")
     for flag, used in (("--hang", args.hang), ("--delay", args.delay), ("--fail", args.fail), ("--lose-fetch", args.lose_fetch), ("--cross-origin", args.cross_origin)):
         if used and not args.image_file:
             print(f"{flag} needs --image-file", file=sys.stderr)

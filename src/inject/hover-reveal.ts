@@ -9,6 +9,9 @@ import {mediaFilterSelectors} from './dynamic-theme/selectors';
  * under the dynamic theme's overlay, from a stylesheet rule or an inline style —
  * so photo albums and product shots can still be looked at. Inverted diagrams are not revealed (a white flash).
  *
+ * Hover: a tile with `pointer-events: none` (a lazy loader's, inside a link) is never what the
+ * pointer hits, so those inside the hit element are found by where the pointer is.
+ *
  * Focus: images are rarely focusable themselves, the link or button around
  * them is, so focusing an element reveals the dimmed images inside it (a few).
  *
@@ -24,6 +27,8 @@ const INTENT_MS = 350;
 const MAX_VIEWPORT_SHARE = 0.75;
 /** Dimmed images inside one focused element that are revealed together (a card, not a whole grid). */
 const MAX_FOCUS_REVEALS = 6;
+/** Elements the pointer cannot hit that are looked at inside the one it hit (a card, not a whole grid). */
+const MAX_UNHITTABLE = 20;
 // a pending image is revealed too: some never get a verdict (adr/0005)
 const DIMMED_IMG = `img[${IMAGE_ATTR}="dim"], img[${IMAGE_ATTR}="glare"], img[${IMAGE_ATTR}="pending"]`;
 
@@ -33,6 +38,7 @@ let active = false;
 let hovered: Element | null = null; // under the pointer, maybe still waiting out the intent delay
 let hoverRevealed: Element | null = null;
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let unhittable: Element[] = []; // `pointer-events: none` candidates inside the element the pointer last hit
 // focus state
 let focusTargets: Element[] = [];
 let focusRevealed: Element[] = [];
@@ -70,15 +76,57 @@ function isPageSized(el: Element): boolean {
     return r.width * r.height > MAX_VIEWPORT_SHARE * innerWidth * innerHeight;
 }
 
+function isRevealable(el: Element): boolean {
+    const overlaid = overlaySelector();
+    return el.matches(DIMMED_IMG) || (Boolean(overlaid) && el.matches(overlaid));
+}
+
 /** The dimmed image or overlaid element at or around `target`, unless it is page-sized. */
 function findCandidate(target: EventTarget | null): Element | null {
-    const overlaid = overlaySelector();
     for (let el = target instanceof Element ? target : null; el && el !== document.documentElement; el = el.parentElement) {
-        if (el.matches(DIMMED_IMG) || (overlaid && el.matches(overlaid))) {
+        if (isRevealable(el)) {
             return isPageSized(el) ? null : el;
         }
     }
     return null;
+}
+
+/**
+ * The dimmed images and overlaid elements inside `host` that the pointer cannot hit (`pointer-events: none`,
+ * as a lazy loader's tile inside a link has): the pointer lands on `host`, never on them, so they are
+ * found by where they are. Nothing inside a page-sized host, which would be most of the page to search.
+ */
+function findUnhittable(host: Element): Element[] {
+    const found: Element[] = [];
+    if (host === document.body || isPageSized(host)) {
+        return found;
+    }
+    const overlaid = overlaySelector();
+    const inside = host.querySelectorAll(overlaid ? `${DIMMED_IMG}, ${overlaid}` : DIMMED_IMG);
+    for (let i = 0; i < inside.length && found.length < MAX_UNHITTABLE; i++) {
+        if (getComputedStyle(inside[i]).pointerEvents === 'none') {
+            found.push(inside[i]);
+        }
+    }
+    return found;
+}
+
+/** The smallest of `unhittable` (not page-sized) with the point inside it: the innermost one under the pointer. */
+function unhittableAt(x: number, y: number): Element | null {
+    let best: Element | null = null;
+    let bestArea = Infinity;
+    for (const el of unhittable) {
+        if (!el.isConnected || !isRevealable(el)) {
+            continue;
+        }
+        const r = el.getBoundingClientRect();
+        const area = r.width * r.height;
+        if (x >= r.left && x < r.right && y >= r.top && y < r.bottom && area < bestArea && !isPageSized(el)) {
+            best = el;
+            bestArea = area;
+        }
+    }
+    return best;
 }
 
 /** Make REVEAL_ATTR match what hover and focus want shown. */
@@ -104,8 +152,7 @@ function hideHover() {
     sync();
 }
 
-function onPointerOver(e: PointerEvent) {
-    const next = findCandidate(e.target);
+function setHovered(next: Element | null) {
     if (next === hovered) {
         return;
     }
@@ -122,8 +169,26 @@ function onPointerOver(e: PointerEvent) {
     }
 }
 
+/** What is under the pointer: an element it cannot hit (inside the one it hit), else what the hit element sits in. */
+function underPointer(target: EventTarget | null, x: number, y: number): Element | null {
+    return unhittableAt(x, y) || findCandidate(target);
+}
+
+function onPointerOver(e: PointerEvent) {
+    unhittable = e.target instanceof Element ? findUnhittable(e.target) : [];
+    setHovered(underPointer(e.target, e.clientX, e.clientY));
+}
+
+/** Only while the element under the pointer holds some it cannot hit: the pointer may cross into one of them with no new pointerover. */
+function onPointerMove(e: PointerEvent) {
+    if (unhittable.length) {
+        setHovered(underPointer(e.target, e.clientX, e.clientY));
+    }
+}
+
 function onPointerOut(e: PointerEvent) {
     if (!e.relatedTarget) {
+        unhittable = [];
         hideHover(); // left the window
     }
 }
@@ -190,6 +255,7 @@ function onFocusOut() {
 }
 
 function hideAll() {
+    unhittable = [];
     hideHover();
     hideFocus();
 }
@@ -200,6 +266,7 @@ export function runHoverReveal(): void {
     }
     active = true;
     document.addEventListener('pointerover', onPointerOver, {passive: true, capture: true});
+    document.addEventListener('pointermove', onPointerMove, {passive: true, capture: true});
     document.addEventListener('pointerout', onPointerOut, {passive: true, capture: true});
     document.addEventListener('focusin', onFocusIn, {passive: true, capture: true});
     document.addEventListener('focusout', onFocusOut, {passive: true, capture: true});
@@ -210,6 +277,7 @@ export function stopHoverReveal(): void {
     active = false;
     hideAll();
     document.removeEventListener('pointerover', onPointerOver, {capture: true});
+    document.removeEventListener('pointermove', onPointerMove, {capture: true});
     document.removeEventListener('pointerout', onPointerOut, {capture: true});
     document.removeEventListener('focusin', onFocusIn, {capture: true});
     document.removeEventListener('focusout', onFocusOut, {capture: true});
