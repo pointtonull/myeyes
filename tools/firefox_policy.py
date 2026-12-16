@@ -3,9 +3,11 @@
 
 A signed MyEyes! installed through a policy is in every profile, including the ones you create
 later, survives Firefox upgrades and cannot be disabled or removed by accident
-(`force_installed`). It still updates itself: Firefox follows the `update_url` in the add-on's
-own manifest (docs/updates.json on the project site). The policy also switches the add-on on in
-private windows. Python standard library only.
+(`force_installed`). It updates itself like any add-on of addons.mozilla.org: the policy installs the
+listed file, and since 0.1.3 the manifest has no `update_url`, so Firefox gets later versions from
+AMO. (docs/updates.json on the project site only tells `install` which file to write, and moves the
+0.1.2 and older installs, which still have an `update_url`, to the listed add-on.) The policy also
+switches the add-on on in private windows. Python standard library only.
 
     sudo python3 tools/firefox_policy.py install     # write the policy (newest signed release)
     python3 tools/firefox_policy.py verify           # prove it: throwaway headless Firefox
@@ -46,6 +48,9 @@ import time
 import urllib.request
 
 ADDON_ID = "myeyes@pointtonull.github.io"
+# Not how installs update: `install` reads it to find the .xpi to write into the policy (its newest
+# entry links the file on addons.mozilla.org). It stays published for the 0.1.2 and older installs,
+# whose manifest has this URL as `update_url`; later versions have none and update through AMO.
 UPDATES_URL = "https://www.pointtonull.dev/myeyes/updates.json"
 POLICIES_FILE = "/etc/firefox/policies/policies.json"
 OTHER_POLICIES_FILES = (

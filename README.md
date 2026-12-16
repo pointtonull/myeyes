@@ -4,6 +4,8 @@
 
 <p align="center"><strong>Accessibility-first dark mode for every website.</strong><br/>Dark by default, so bright pages never catch you off guard.</p>
 
+<p align="center"><a href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/"><strong>Install from Mozilla Add-ons</strong></a> (Firefox 140 or newer)</p>
+
 ---
 
 **MyEyes!** is an open-source (MIT) browser extension that turns any site dark — proactively, keyboard-driven, and easy on photophobic eyes. It's a rebranded fork of [Dark Reader](https://github.com/darkreader/darkreader): it keeps Dark Reader's proven dynamic-theme engine and its community-maintained per-site fixes (fetched and cached at runtime), wrapped in a deliberately small, calm UI: one pane, no tabs, no wall of sliders.
@@ -56,7 +58,7 @@
 
 ## Always on (Firefox on Linux)
 
-If you can't be without MyEyes!, let a Firefox policy install it instead of you. It then lives in every profile (new ones too), survives Firefox upgrades, can't be disabled or removed by accident, runs in private windows, and still updates itself:
+If you can't be without MyEyes!, let a Firefox policy install it instead of you. It then lives in every profile (new ones too), survives Firefox upgrades, can't be disabled or removed by accident, runs in private windows, and Firefox updates it from [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/) like any other add-on:
 
 ```sh
 git clone https://github.com/pointtonull/myeyes && cd myeyes
