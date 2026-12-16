@@ -57,8 +57,12 @@ Why these choices:
 
 ## Consequences
 
-- MyEyes! is in every profile, new ones included, survives Firefox upgrades (the plist is
-  outside the bundle) and keeps updating itself through the `update_url` in its own manifest.
+- MyEyes! is in every profile, new ones included, and survives Firefox upgrades (the plist is
+  outside the bundle).
+- It updates from `docs/updates.json`, not from AMO: Firefox asks the policy's `update_url` in
+  place of AMO (Evidence, 2026-12-16). **Every release needs an entry there**, added once AMO shows
+  the version `public` (`tools/amo_submit.py`); until then "Check for Updates" says "No updates
+  found".
 - Getting rid of it needs `sudo` and a restart. A MyEyes! bug cannot be sidestepped by disabling
   it; the per-site and global switches in its popup still work.
 - Firefox will say it is managed (`about:policies`); expected, harmless, untested wording.
@@ -78,7 +82,8 @@ Why these choices:
 
 - The AMO listed add-on is live: switch to `install_url`
   `https://addons.mozilla.org/firefox/downloads/latest/<slug>/latest.xpi` (AMO-hosted updates
-  replace `docs/updates.json`).
+  replace `docs/updates.json`). The add-on has been listed since 0.1.3 and the switch is not
+  made: while the plist keeps `update_url`, each release adds its `docs/updates.json` entry.
 - Another macOS user wants this: add a `macos` mode to `tools/firefox_policy.py` (it would also
   stop pinning `install_url` on Linux) and a README section.
 - Temporary add-on load/unload breaks under the lock: drop the lock for development
@@ -89,8 +94,8 @@ Why these choices:
 - Firefox source, tag `FIREFOX_162_0_RELEASE` (the installed 162.0): in
   `browser/components/enterprisepolicies/Policies.sys.mjs`, the `ExtensionSettings` handler
   disallows `uninstall-extension:<id>` for both install modes and `disable-extension:<id>` for
-  `force_installed`, whether or not the add-on is already installed; `update_url` is used only
-  when it is not installed (`installAddonFromUpdateURL`, newest compatible version, needs an
+  `force_installed`, whether or not the add-on is already installed; this handler uses `update_url`
+  only when it is not installed (`installAddonFromUpdateURL`, newest compatible version, needs an
   https link or a hash, which `docs/updates.json` has). `toolkit/components/enterprisepolicies/
   macOSPoliciesParser.sys.mjs` reads `managed` (configuration profiles), `system`
   (`/Library/Preferences`) and `user`, merges `system` + `managed` as the policies, and needs
@@ -132,3 +137,10 @@ Why these choices:
   click on "Load Temporary Add-on..." refused as covered by another window; a 15-minute wait for 60 s of
   idle time that never came) because he was using the Mac: the loader needs about 25 s of uncontested
   focus, not a policy effect.
+- **The policy's `update_url` also serves updates** (2026-12-16, the 0.1.5 release): "Check for
+  Updates" said "No updates found" while AMO's version check already offered 0.1.5; once the 0.1.5
+  entry of `docs/updates.json` (PR #19) was live, the forced update installed it (AMO's sha256). In
+  the installed 162.0, `modules/addons/XPIInstall.sys.mjs` (`UpdateChecker`) takes
+  `Services.policies?.getExtensionSettings(id)?.update_url?.href || addon.updateURL`, and asks AMO
+  (`extensions.update.url` or `extensions.update.background.url`) only when both are empty. A comment
+  there names bug 2032469 as able to change this.

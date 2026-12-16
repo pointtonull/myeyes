@@ -25,6 +25,12 @@ What the listing is made of: `amo/listing.json` (fields), `amo/description.md`, 
 3000 characters at most and `submit` checks that before it uploads) and
 `amo/screenshots/`. The source archive is `git archive --format=zip --prefix=myeyes-<version>/
 -o SOURCE.zip v<version>`; the package is `web-ext build` of `build/release/firefox`.
+
+Last step of a release: once AMO shows the version `public`, add it to `docs/updates.json`, with the
+version's `file.url` as `update_link` and its `file.hash` as `update_hash` (both are in
+https://addons.mozilla.org/api/v5/addons/addon/myeyes-dark-mode/versions/), and merge that to main,
+which publishes it (Pages caches it about 10 minutes). A Firefox whose policy sets `update_url` to
+that file (adr/0004) asks it instead of AMO and finds no update until then.
 """
 import argparse
 import json
