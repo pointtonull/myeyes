@@ -35,6 +35,8 @@ More cases (adr/0005):
   --lazy-swap MS        a lazy-loaded tile (adr/0005, amendment): an inline background on /placeholder.svg (a near-white
                         gradient SVG), switched to the image after MS ms; exits 1 unless the photo is what ends up painted.
                         `--placeholder-delay 3` makes the placeholder's verdict arrive after the photo's.
+                        `--swap-batches` makes the swap one of three style changes of one frame (three mutation batches),
+                        as when a page restyles other elements around it: the swap must still be seen.
   --cross-origin        serve the image as http://localhost:PORT/..., another origin than the page's 127.0.0.1. The
                         extension refuses that fetch (http, local name: shouldIgnoreCors), so use a COPY of the build whose
                         shouldIgnoreCors starts with `return false;` (`--build-dir`): never the real build.
@@ -150,7 +152,7 @@ SUBJECT_BACKGROUND = """<style>#subject { width: %(width)dpx; height: %(height)d
 SUBJECT_INLINE = """<div id=subject style="width: %(width)dpx; height: %(height)dpx; %(prop)s: url('%(image)s'); background-repeat: no-repeat"></div>"""
 # a lazy-loaded tile: an inline background on the placeholder first, the photo a moment later (--lazy-swap),
 # with no pointer events of its own and inside a link, as the real ones are (the pointer lands on the link)
-SUBJECT_LAZY = """<a id=wrap href="#" style="display: inline-block"><div id=subject style="width: %(width)dpx; height: %(height)dpx; background-image: url('/placeholder.svg'); background-size: cover; background-repeat: no-repeat; pointer-events: none"></div></a>"""
+SUBJECT_LAZY = """<a id=wrap href="#" style="display: inline-block"><div id=subject style="width: %(width)dpx; height: %(height)dpx; background-image: url('/placeholder.svg'); background-size: cover; background-repeat: no-repeat; pointer-events: none"></div><span id=caption style="display: block">caption</span></a><i id=noise style="display: none"></i>"""
 SWAP_JS = "setTimeout(() => { document.getElementById('subject').style.backgroundImage = \"url('%(image)s')\"; }, %(ms)d);"
 OVERLAY_SHADOW = "rgba(0, 0, 0, 0.6)"  # utils/image-triage OVERLAY_SHADOW
 
@@ -168,6 +170,15 @@ def reveal_problems(reveal: dict) -> list[str]:
     """What is wrong with the hover/Tab reveal (inject/hover-reveal): hidden until the intent delay
     is over, shown while hovered or focused, hidden again once the pointer or the focus leaves."""
     wanted = {"hoverBeforeIntent": False, "hover": True, "afterLeave": False, "focus": True, "afterBlur": False}
+# --swap-batches: the swap is the middle one of three style changes in one task, each a mutation batch of its own
+# (an `await` lets the observer deliver the batch before the next change): the theme's attribute observer is called
+# three times within a frame, and its throttle used to keep only the last call's mutations, so the swap was never seen.
+SWAP_BATCHES_JS = """setTimeout(async () => {
+  const noise = document.getElementById('noise');
+  noise.style.opacity = '0.99'; await null;
+  document.getElementById('subject').style.backgroundImage = "url('%(image)s')"; await null;
+  noise.style.opacity = '1';
+}, %(ms)d);"""
     return [f"{step}: revealed={reveal[step]['revealed']}, wanted {want}" for step, want in wanted.items() if reveal[step]["revealed"] != want]
 
 
@@ -287,6 +298,7 @@ def main() -> int:
     if args.image_file and not args.image_file.is_file():
         print(f"no such file: {args.image_file}", file=sys.stderr)
         return 2
+    ap.add_argument("--swap-batches", action="store_true", help="with --lazy-swap: make the swap one of three style changes of one frame, each its own mutation batch (the page restyles other elements around it)")
     for flag, used in (("--hang", args.hang), ("--delay", args.delay), ("--fail", args.fail), ("--lose-fetch", args.lose_fetch), ("--cross-origin", args.cross_origin)):
         if used and not args.image_file:
             print(f"{flag} needs --image-file", file=sys.stderr)
@@ -304,7 +316,7 @@ def main() -> int:
     template = (SUBJECT_LAZY if args.lazy_swap is not None else SUBJECT_INLINE if args.inline_background
                 else SUBJECT_BACKGROUND if background else SUBJECT_IMG)
     subject = template % {"image": image, "width": width, "height": height, "prop": args.inline_property}
-    swap = SWAP_JS % {"image": image, "ms": args.lazy_swap} if args.lazy_swap is not None else ""
+    swap = (SWAP_BATCHES_JS if args.swap_batches else SWAP_JS) % {"image": image, "ms": args.lazy_swap} if args.lazy_swap is not None else ""
     fillers = "".join(f'<img src="/control.png?n={n}" width=8 height=8>' for n in range(args.fillers))
     page = PAGE % {"subject": subject, "limit": (args.timeout - 20) * 1000, "settle": args.settle * 1000, "fillers": fillers,
                    "reveal": "true" if args.reveal else "false", "restyle": "true" if args.restyle else "false", "swap": swap}
@@ -357,7 +369,7 @@ def main() -> int:
         painted = report["images"]["subject"]["backgroundImage"]
         print(f"after the placeholder was swapped for the photo: backgroundImage={painted!r}")
         if f"/subject{args.image_file.suffix}" not in painted:
-            print("lazy-swap problem: the photo is not what is painted (a late verdict for the placeholder replaced it)", file=sys.stderr)
+            print("lazy-swap problem: the photo is not what is painted (the placeholder's replacement stayed over it: a late verdict, or a swap the theme never saw)", file=sys.stderr)
             return 1
     if not report["theme"]["triageSheet"] or report["images"]["control"]["verdict"] != "invert":
         print("harness problem: the theme or triage did not run (the control should be inverted)", file=sys.stderr)
