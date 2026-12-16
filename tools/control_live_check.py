@@ -18,11 +18,18 @@ Must be lifted to 3:1 or more (a checked-state fill is a mark, see modifyChecked
   ashby-dot-late   the same, the class added 1.5 s after the theme is on (the user clicks)
   input-checked    `input:checked + .dot` with a plain colour (no variable)
   aria-checked     `[aria-checked="true"] .dot`
+  shorthand, shorthand-var   the same through the `background:` shorthand, with a colour and with a variable
+  vivid-blue, dark-red, dark-green   the extreme hues: blue has the least luminance for its OKLCH lightness
   checkbox-fill    a checked box filled with the brand colour, white tick drawn on top: the tick must stay
-                   readable on the lifted fill (white on it >= 3:1)
+                   readable on the lifted fill (white on it >= 3:1, every ticked case)
+Reported, only the tick must hold (already bright on the dark page, a lift is a no-op or nearly):
+  bootstrap, material   Bootstrap #0d6efd and Material #1a73e8 checkbox fills, HSL l about 0.5
 Must NOT be lifted (they are surfaces or neutrals, not marks):
   navy-panel       an unchecked dark navy panel: big surfaces stay as dark as the engine makes them
   white-segment    `input:checked + label { background: #fff }`: a neutral fill must not become a grey slab
+  pale-card, pale-card-var, pale-row   a pale blue radio card (`:has(input:checked)`, plain colour and
+                   variable) and a selected row (`.is-checked`): chromatic and under a checked selector, but
+                   a surface that was light in the light theme, so it must stay dark, not turn a bright slab
   unchecked-dot    `:not(:checked)` selectors are not checked states
 
 Needs the debug build (`node tasks/cli.js build --debug --firefox`), the devDependency web-ext and Firefox.
@@ -67,6 +74,19 @@ input:not(:checked) + .ring .dot{background-color:#020a47}
 /* a checkbox filled with the brand colour when checked, a white tick on top */
 .box{box-sizing:border-box;width:22px;height:22px;border:2px solid #0b0778;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
 input:checked + .box{background-color:#0b0778}
+input:checked + .bootstrap{background-color:#0d6efd}
+input:checked + .material{background-color:#1a73e8}
+input:checked + .ring .dot2{background:#020a47}
+input:checked + .ring .dot3{background:var(--colorPrimary600)}
+/* pale selected surfaces under a checked selector: radio cards, selected rows. They are surfaces, not marks */
+:root{--tint:#e8f0fe}
+.card{padding:10px 14px;width:300px}
+.card:has(input:checked){background-color:#e8f0fe}
+.row.is-checked{background-color:#e3f2fd}
+.card-var:has(input:checked){background-color:var(--tint)}
+input:checked + .vb-blue{background-color:#0000aa}
+input:checked + .vb-red{background-color:#5a0000}
+input:checked + .vb-green{background-color:#003300}
 /* negatives */
 .hero{background:#020a47;color:#fff;padding:14px 18px;width:260px}
 input:checked + .seg{background-color:#fff;border:1px solid #ccc;padding:4px 12px}
@@ -76,6 +96,16 @@ input:checked + .seg{background-color:#fff;border:1px solid #ccc;padding:4px 12p
 <p id=input-checked><input type=radio checked hidden><span class=ring><span class=dot></span></span> input:checked</p>
 <p id=aria-checked><span role=radio aria-checked=true class=ring><span class=dot></span></span> aria-checked</p>
 <p id=checkbox-fill><input type=checkbox checked hidden><span class=box>&#10003;</span> checkbox</p>
+<p id=vivid-blue><input type=checkbox checked hidden><span class="box vb-blue">&#10003;</span> vivid blue</p>
+<p id=dark-red><input type=checkbox checked hidden><span class="box vb-red">&#10003;</span> dark red</p>
+<p id=dark-green><input type=checkbox checked hidden><span class="box vb-green">&#10003;</span> dark green</p>
+<p id=bootstrap><input type=checkbox checked hidden><span class="box bootstrap">&#10003;</span> Bootstrap #0d6efd</p>
+<p id=material><input type=checkbox checked hidden><span class="box material">&#10003;</span> Material #1a73e8</p>
+<p id=shorthand><input type=radio checked hidden><span class=ring><span class=dot2 style="width:12px;height:12px;border-radius:50%"></span></span> background shorthand</p>
+<p id=shorthand-var><input type=radio checked hidden><span class=ring><span class=dot3 style="width:12px;height:12px;border-radius:50%"></span></span> background shorthand with a variable</p>
+<div id=pale-card class=card><input type=radio checked> A radio card, pale blue when chosen</div>
+<div id=pale-card-var class="card card-var"><input type=radio checked> The same, the tint from a variable</div>
+<div id=pale-row class="card row is-checked">A selected row, pale blue</div>
 <p id=unchecked-dot><input type=radio hidden><span class=ring><span class=dot></span></span> unchecked, :not(:checked) rule</p>
 <p id=white-segment><input type=radio checked hidden><span class=seg>Selected segment</span></p>
 <div id=navy-panel class=hero>A navy panel that is not a control</div>
@@ -91,8 +121,10 @@ const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
 const target = {
     'ashby-dot': '._circle_132c8_77', 'ashby-dot-late': '._circle_132c8_77', 'input-checked': '.dot', 'aria-checked': '.dot',
-    'checkbox-fill': '.box', 'unchecked-dot': '.dot', 'white-segment': '.seg', 'navy-panel': null,
+    'checkbox-fill': '.box', 'vivid-blue': '.box', 'dark-red': '.box', 'dark-green': '.box', 'bootstrap': '.box', 'material': '.box',
+    'shorthand': '.dot2', 'shorthand-var': '.dot3', 'unchecked-dot': '.dot', 'white-segment': '.seg', 'navy-panel': null, 'pale-card': null, 'pale-card-var': null, 'pale-row': null,
 };
+const ticked = ['checkbox-fill', 'vivid-blue', 'dark-red', 'dark-green', 'bootstrap', 'material'];
 const facts = () => {
     const page = px(getComputedStyle(document.body).backgroundColor);
     const out = {themed: document.querySelectorAll('style.darkreader').length > 0, pageBg: page, items: {}};
@@ -102,7 +134,7 @@ const facts = () => {
         const css = getComputedStyle(el).backgroundColor;
         const bg = px(css);
         const item = {css, bg, transparent: bg[3] === 0, contrast: bg[3] === 0 ? 1 : ratio(bg, page)};
-        if (id === 'checkbox-fill') item.tick = ratio(px(getComputedStyle(el).color), bg);
+        if (ticked.includes(id)) item.tick = ratio(px(getComputedStyle(el).color), bg);
         out.items[id] = item;
     }
     return out;
@@ -113,8 +145,10 @@ addEventListener('load', () => setTimeout(() => {
 }, __SETTLE__));
 </script>"""
 
-LIFT = ["ashby-dot", "ashby-dot-late", "input-checked", "aria-checked", "checkbox-fill"]
-KEEP = ["navy-panel", "white-segment", "unchecked-dot"]
+LIFT = ["ashby-dot", "ashby-dot-late", "input-checked", "aria-checked", "shorthand", "shorthand-var", "checkbox-fill", "vivid-blue", "dark-red", "dark-green"]
+KEEP = ["navy-panel", "white-segment", "unchecked-dot", "pale-card", "pale-card-var", "pale-row"]
+# Already as bright as a mark needs on the dark page without any help: reported, only the tick must hold
+ALREADY = ["bootstrap", "material"]
 
 
 def run(build_dir: Path, firefox: str | None, timeout: int) -> dict | None:
@@ -179,10 +213,10 @@ def main() -> int:
     failures = []
     if not report["themed"]:
         failures.append("the extension did not theme the page")
-    for case in LIFT + KEEP:
+    for case in LIFT + ALREADY + KEEP:
         item = report["items"][case]
-        want = f">= {LIFT_MIN}" if case in LIFT else f"<= {KEEP_MAX}"
-        ok = item["contrast"] >= LIFT_MIN if case in LIFT else item["contrast"] <= KEEP_MAX
+        want = f">= {LIFT_MIN}" if case in LIFT else "any" if case in ALREADY else f"<= {KEEP_MAX}"
+        ok = item["contrast"] >= LIFT_MIN if case in LIFT else True if case in ALREADY else item["contrast"] <= KEEP_MAX
         extra = ""
         if "tick" in item:
             extra = f", white tick on it {item['tick']:.2f}:1"
