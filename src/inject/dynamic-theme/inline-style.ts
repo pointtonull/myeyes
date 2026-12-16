@@ -232,20 +232,33 @@ function deepWatchForInlineStyles(
     let cache: MutationRecord[] = [];
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    const handleAttributeMutations = throttle((mutations: MutationRecord[]) => {
-        const handledTargets = new Set<Node>();
-        mutations.forEach((m) => {
-            const target = m.target as HTMLElement;
-            if (handledTargets.has(target)) {
-                return;
-            }
-            if (INLINE_STYLE_ATTRS.includes(m.attributeName!)) {
-                handledTargets.add(target);
-                elementStyleDidChange(target);
-            }
-        });
+    // MyEyes!: upstream threw each batch of mutations at `throttle`, which keeps only the arguments of the
+    // last call within a frame: a style change delivered in an earlier batch of the same frame was never
+    // handled (a lazy loader swapping a tile's placeholder for its photo, whose own replacement then stayed
+    // over the photo). So the elements are queued here and the throttled function takes whatever is queued.
+    // Capped, because a tab that is never shown has no frames to take them.
+    const MAX_QUEUED_STYLE_CHANGES = 1000;
+    const queuedStyleChanges = new Set<HTMLElement>();
+    const handleQueuedStyleChanges = throttle(() => {
+        const targets = Array.from(queuedStyleChanges);
+        queuedStyleChanges.clear();
+        targets.forEach((target) => elementStyleDidChange(target));
         variablesStore.matchVariablesAndDependents();
     });
+    const handleAttributeMutations = (mutations: MutationRecord[]) => {
+        mutations.forEach((m) => {
+            if (INLINE_STYLE_ATTRS.includes(m.attributeName!)) {
+                const target = m.target as HTMLElement;
+                // the newest change last, so the oldest ones are what the cap drops
+                queuedStyleChanges.delete(target);
+                queuedStyleChanges.add(target);
+                if (queuedStyleChanges.size > MAX_QUEUED_STYLE_CHANGES) {
+                    queuedStyleChanges.delete(queuedStyleChanges.values().next().value!);
+                }
+            }
+        });
+        handleQueuedStyleChanges();
+    };
     const attrObserver = new MutationObserver((mutations) => {
         if (timeoutId) {
             cache.push(...mutations);
@@ -445,6 +458,8 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
         // and what to do once that is known (for an inline background photo: see overrideBackgroundPhoto)
         pushElementFilter: ((type: FilterType) => void) | null = null,
         onSettled: (() => void) | null = null,
+        // MyEyes!: false once a newer value (or none) replaced this one, so a verdict that answers late is not written
+        isCurrent: (() => boolean) | null = null,
     ) {
         if (sourceAttr !== 'style' && cssVal.includes('var(')) {
             variablesStore.addVarDependantForMatching(modifierCSSProp, cssVal);
@@ -512,6 +527,11 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
 
         function setAsyncValue(promise: Promise<string | null>, sourceValue: string) {
             promise.then((value) => {
+                if (isCurrent && !isCurrent()) {
+                    // a lazy-loaded tile swaps its placeholder for the photo: the placeholder's answer (a solid
+                    // colour, an inverted copy) may arrive after the photo's, and would pin itself over the photo
+                    return;
+                }
                 if (value && targetCSSProp === 'background' && value.startsWith('var(--darkreader-bg--')) {
                     setStaticValue(value);
                 }
@@ -552,10 +572,15 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
      */
     function overrideBackgroundPhoto(value: string) {
         sawBackgroundPhoto = true;
-        // a verdict that comes back after the style changed again is stale
+        // a verdict that comes back after the style changed again is stale: whether the change was already
+        // handled (a newer call) or is still waiting to be (the element's background is no longer `value`).
+        // The second matters: a stale verdict that is written also stamps the element's cache with its
+        // current style, which already holds the new background, so the change is then skipped as cached
+        // and the verdict of the old background (a lazy tile's placeholder) stays over the photo.
         const call = (backgroundPhotoCalls.get(element) ?? 0) + 1;
         backgroundPhotoCalls.set(element, call);
-        const isCurrent = () => backgroundPhotoCalls.get(element) === call;
+        const isCurrent = () => backgroundPhotoCalls.get(element) === call &&
+            element.style.getPropertyValue('background-image').trim() === value;
         let overlaid = false;
         overrideValue('style', 'background-image', 'background-image', 'background-image', value, value, (type) => {
             if (type === 'overlay' && isCurrent()) {
@@ -568,7 +593,7 @@ export function overrideInlineStyle(element: HTMLElement, theme: Theme, ignoreIn
             if (!overlaid && isCurrent()) {
                 element.removeAttribute(INLINE_OVERLAY_ATTR);
             }
-        });
+        }, isCurrent);
     }
 
     if (ignoreInlineSelectors.length > 0) {

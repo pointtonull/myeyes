@@ -32,6 +32,11 @@ More cases (adr/0005):
   --lose-fetch          the image answers its first request (the page's own) and never the second (the extension's
                         background fetch), so it needs `--cross-origin` (only a cross-origin image is fetched through
                         the background). `pending` must clear once the analysis times out (`--expect none`, `--settle` 30).
+  --lazy-swap MS        a lazy-loaded tile (adr/0005, amendment): an inline background on /placeholder.svg (a near-white
+                        gradient SVG), switched to the image after MS ms; exits 1 unless the photo is what ends up painted.
+                        `--placeholder-delay 3` makes the placeholder's verdict arrive after the photo's.
+                        `--swap-batches` makes the swap one of three style changes of one frame (three mutation batches),
+                        as when a page restyles other elements around it: the swap must still be seen.
   --cross-origin        serve the image as http://localhost:PORT/..., another origin than the page's 127.0.0.1. The
                         extension refuses that fetch (http, local name: shouldIgnoreCors), so use a COPY of the build whose
                         shouldIgnoreCors starts with `return false;` (`--build-dir`): never the real build.
@@ -79,25 +84,30 @@ PAGE = """<!doctype html><meta charset=utf-8><title>triage live check</title>
 <script>
 const ids = ['subject', 'control'];
 const t0 = performance.now();
+%(swap)s
 const state = () => Object.fromEntries(ids.map((id) => {
     const el = document.getElementById(id);
     const cs = getComputedStyle(el);
     return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter,
                  complete: el.complete, natural: [el.naturalWidth, el.naturalHeight],
-                 backgroundImage: cs.backgroundImage.slice(0, 60), boxShadow: cs.boxShadow,
-                 overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal')}];
+                 backgroundImage: cs.backgroundImage.slice(0, 80), boxShadow: cs.boxShadow,
+                 overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal'),
+                 inlineBgImageMark: el.hasAttribute('data-darkreader-inline-bgimage'),
+                 inlineBgImageVar: el.style.getPropertyValue('--darkreader-inline-bgimage').slice(0, 80)}];
 }));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // what the pointer resting on the subject, then Tab focus landing on it, do to it (inject/hover-reveal)
 async function revealChecks() {
     const el = document.getElementById('subject');
     const out = {};
-    el.dispatchEvent(new PointerEvent('pointerover', {bubbles: true}));
+    // a tile with `pointer-events: none` (--lazy-swap) is never the pointer's target: its link is
+    const target = document.getElementById('wrap') || el;
+    target.dispatchEvent(new PointerEvent('pointerover', {bubbles: true}));
     await sleep(150);
     out.hoverBeforeIntent = state().subject;
     await sleep(500);
     out.hover = state().subject;
-    el.dispatchEvent(new PointerEvent('pointerout', {bubbles: true}));
+    target.dispatchEvent(new PointerEvent('pointerout', {bubbles: true}));
     await sleep(100);
     out.afterLeave = state().subject;
     el.setAttribute('tabindex', '0');
@@ -140,6 +150,10 @@ SUBJECT_BACKGROUND = """<style>#subject { width: %(width)dpx; height: %(height)d
 <div id=subject></div>"""
 # the same, as an inline style (an element with no selector to overlay: it gets marked instead)
 SUBJECT_INLINE = """<div id=subject style="width: %(width)dpx; height: %(height)dpx; %(prop)s: url('%(image)s'); background-repeat: no-repeat"></div>"""
+# a lazy-loaded tile: an inline background on the placeholder first, the photo a moment later (--lazy-swap),
+# with no pointer events of its own and inside a link, as the real ones are (the pointer lands on the link)
+SUBJECT_LAZY = """<a id=wrap href="#" style="display: inline-block"><div id=subject style="width: %(width)dpx; height: %(height)dpx; background-image: url('/placeholder.svg'); background-size: cover; background-repeat: no-repeat; pointer-events: none"></div><span id=caption style="display: block">caption</span></a><i id=noise style="display: none"></i>"""
+SWAP_JS = "setTimeout(() => { document.getElementById('subject').style.backgroundImage = \"url('%(image)s')\"; }, %(ms)d);"
 OVERLAY_SHADOW = "rgba(0, 0, 0, 0.6)"  # utils/image-triage OVERLAY_SHADOW
 
 
@@ -156,6 +170,15 @@ def reveal_problems(reveal: dict) -> list[str]:
     """What is wrong with the hover/Tab reveal (inject/hover-reveal): hidden until the intent delay
     is over, shown while hovered or focused, hidden again once the pointer or the focus leaves."""
     wanted = {"hoverBeforeIntent": False, "hover": True, "afterLeave": False, "focus": True, "afterBlur": False}
+# --swap-batches: the swap is the middle one of three style changes in one task, each a mutation batch of its own
+# (an `await` lets the observer deliver the batch before the next change): the theme's attribute observer is called
+# three times within a frame, and its throttle used to keep only the last call's mutations, so the swap was never seen.
+SWAP_BATCHES_JS = """setTimeout(async () => {
+  const noise = document.getElementById('noise');
+  noise.style.opacity = '0.99'; await null;
+  document.getElementById('subject').style.backgroundImage = "url('%(image)s')"; await null;
+  noise.style.opacity = '1';
+}, %(ms)d);"""
     return [f"{step}: revealed={reveal[step]['revealed']}, wanted {want}" for step, want in wanted.items() if reveal[step]["revealed"] != want]
 
 
@@ -177,11 +200,22 @@ def control_png() -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")
 
 
+# what a lazy loader shows first: an opaque near-white gradient with a faint picture icon (a light graphic, not a photo)
+PLACEHOLDER_SVG = (b'<svg width="188" height="188" viewBox="0 0 188 188" fill="none" xmlns="http://www.w3.org/2000/svg">'
+                   b'<defs><linearGradient id="g" x1="188" y1="94" x2="0" y2="94" gradientUnits="userSpaceOnUse">'
+                   b'<stop offset="0.26" stop-color="#F8F8F8"/><stop offset="0.51" stop-color="white"/>'
+                   b'<stop offset="0.71" stop-color="#F8F8F8"/></linearGradient></defs>'
+                   b'<rect width="188" height="188" fill="url(#g)"/>'
+                   b'<path d="M75 107L83 94L91 102L102 86L113 107H75Z" fill="#DBDBDB" fill-opacity="0.5"/>'
+                   b'<circle cx="87" cy="82" r="4" fill="#DBDBDB" fill-opacity="0.5"/></svg>')
+
+
 def serve(page: str, report: dict, got: threading.Event, image_file: Path | None = None, hang: bool = False,
-          delay: float = 0, fail: bool = False, lose_fetch: bool = False) -> ThreadingHTTPServer:
+          delay: float = 0, fail: bool = False, lose_fetch: bool = False, placeholder_delay: float = 0) -> ThreadingHTTPServer:
     """`hang`: never answer a request for the image, so it never finishes loading (stays 'pending').
     `delay`: answer it only after this many seconds; `fail`: with a 404. `lose_fetch`: answer the first
-    request (the page's own) and never a later one (the extension's background fetch)."""
+    request (the page's own) and never a later one (the extension's background fetch).
+    `placeholder_delay`: seconds /placeholder.svg (the lazy-loading stand-in, --lazy-swap) waits."""
     control = control_png()
     subject = image_file.read_bytes() if image_file else b""
     subject_type = (mimetypes.guess_type(image_file.name)[0] if image_file else None) or "application/octet-stream"
@@ -204,6 +238,9 @@ def serve(page: str, report: dict, got: threading.Event, image_file: Path | None
             nonlocal subject_requests
             if self.path.split("?")[0] == "/control.png":  # the fillers are /control.png?n=...
                 self._send(control, "image/png")
+            elif self.path.split("?")[0] == "/placeholder.svg":
+                time.sleep(placeholder_delay)
+                self._send(PLACEHOLDER_SVG, "image/svg+xml")
             elif self.path.startswith("/subject") and image_file:
                 subject_requests += 1
                 if hang or (lose_fetch and subject_requests > 1):
@@ -241,6 +278,8 @@ def main() -> int:
     ap.add_argument("--fillers", type=int, default=0, help="N extra tiny distinct images after the control, to use up the 300-image cap (310 does)")
     ap.add_argument("--lose-fetch", action="store_true", help="the server answers the image once and then never: the extension's background fetch is lost (needs --cross-origin)")
     ap.add_argument("--cross-origin", action="store_true", help="serve the --image-file as http://localhost:PORT/..., another origin than the page, so it is fetched through the background (needs a build copy with shouldIgnoreCors patched)")
+    ap.add_argument("--lazy-swap", type=int, metavar="MS", help="a lazy-loaded tile: inline background on /placeholder.svg, switched to the image under test after MS ms (needs --image-file; give --settle more than MS/1000)")
+    ap.add_argument("--placeholder-delay", type=float, default=0, help="seconds the server waits before answering for /placeholder.svg (--lazy-swap): a slow placeholder is analysed after the photo")
     ap.add_argument("--settle", type=int, default=6, help="seconds to wait after the control's verdict before reporting (default 6)")
     ap.add_argument("--reveal", action="store_true", help="after the verdict, hover then Tab-focus the image and report what changed (inject/hover-reveal)")
     ap.add_argument("--console", action="store_true", help="print the extension's own console lines (DARK READER ...: why a verdict, what failed)")
@@ -259,6 +298,7 @@ def main() -> int:
     if args.image_file and not args.image_file.is_file():
         print(f"no such file: {args.image_file}", file=sys.stderr)
         return 2
+    ap.add_argument("--swap-batches", action="store_true", help="with --lazy-swap: make the swap one of three style changes of one frame, each its own mutation batch (the page restyles other elements around it)")
     for flag, used in (("--hang", args.hang), ("--delay", args.delay), ("--fail", args.fail), ("--lose-fetch", args.lose_fetch), ("--cross-origin", args.cross_origin)):
         if used and not args.image_file:
             print(f"{flag} needs --image-file", file=sys.stderr)
@@ -266,18 +306,23 @@ def main() -> int:
     if args.lose_fetch and not args.cross_origin:
         print("--lose-fetch needs --cross-origin (a same-origin image is read without the background)", file=sys.stderr)
         return 2
-    background = args.background or args.inline_background
+    if args.lazy_swap is not None and not args.image_file:
+        print("--lazy-swap needs --image-file", file=sys.stderr)
+        return 2
+    background = args.background or args.inline_background or args.lazy_swap is not None
     image = f"/subject{args.image_file.suffix}" if args.image_file else args.image
     if args.cross_origin:
         image = f"http://localhost:{PORT_MARK}{image}"
-    template = SUBJECT_INLINE if args.inline_background else SUBJECT_BACKGROUND if background else SUBJECT_IMG
+    template = (SUBJECT_LAZY if args.lazy_swap is not None else SUBJECT_INLINE if args.inline_background
+                else SUBJECT_BACKGROUND if background else SUBJECT_IMG)
     subject = template % {"image": image, "width": width, "height": height, "prop": args.inline_property}
+    swap = (SWAP_BATCHES_JS if args.swap_batches else SWAP_JS) % {"image": image, "ms": args.lazy_swap} if args.lazy_swap is not None else ""
     fillers = "".join(f'<img src="/control.png?n={n}" width=8 height=8>' for n in range(args.fillers))
     page = PAGE % {"subject": subject, "limit": (args.timeout - 20) * 1000, "settle": args.settle * 1000, "fillers": fillers,
-                   "reveal": "true" if args.reveal else "false", "restyle": "true" if args.restyle else "false"}
+                   "reveal": "true" if args.reveal else "false", "restyle": "true" if args.restyle else "false", "swap": swap}
     report: dict = {}
     got = threading.Event()
-    server = serve(page, report, got, args.image_file, args.hang, args.delay, args.fail, args.lose_fetch)
+    server = serve(page, report, got, args.image_file, args.hang, args.delay, args.fail, args.lose_fetch, args.placeholder_delay)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
 
     cmd = [str(web_ext), "run", "--source-dir", str(args.build_dir), "--start-url", url,
@@ -319,6 +364,12 @@ def main() -> int:
         print(f"after the inline background was set to none: overlayMark={after['overlayMark']} boxShadow={after['boxShadow'][:40]!r}")
         if after["overlayMark"] or after["boxShadow"] != "none":
             print("restyle problem: the overlay stayed on an element with no background image", file=sys.stderr)
+            return 1
+    if args.lazy_swap is not None:
+        painted = report["images"]["subject"]["backgroundImage"]
+        print(f"after the placeholder was swapped for the photo: backgroundImage={painted!r}")
+        if f"/subject{args.image_file.suffix}" not in painted:
+            print("lazy-swap problem: the photo is not what is painted (the placeholder's replacement stayed over it: a late verdict, or a swap the theme never saw)", file=sys.stderr)
             return 1
     if not report["theme"]["triageSheet"] or report["images"]["control"]["verdict"] != "invert":
         print("harness problem: the theme or triage did not run (the control should be inverted)", file=sys.stderr)

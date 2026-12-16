@@ -75,6 +75,36 @@ are dimmed; this one decides how dark, what is revealed, and two kinds of image 
   loading, it may yet paint); hover and Tab reveal it.
 - Verified in headless Firefox only; Chrome is untested (in particular `crossOrigin = 'anonymous'`
   on a data-URL SVG).
+- **Fixed 2026-12-15, lazy-loaded tiles** (`inline-style.ts`; reproduced first, see Evidence): a tile
+  that a lazy loader first paints with a placeholder (an inline `background-image` on a near-white
+  graphic, cross-origin on the page where it was seen) and then swaps for the photo was analysed once
+  per URL, and each answer was written when it arrived. The placeholder's answer (a replacement
+  image: a solid colour or a filtered copy) could arrive after the photo's and be written over it,
+  pinning the placeholder in place of the photo for good: the image looked hidden, and only on the
+  tiles where the placeholder was the slower to answer, hence "some". Upstream never hit it because
+  it does not analyse inline backgrounds. `overrideValue` takes a third optional parameter,
+  `isCurrent`, and `setAsyncValue` writes nothing once it is false. `overrideBackgroundPhoto` passes
+  the same per-element call counter that already guarded the overlay mark, so an answer for a
+  background that was replaced, or removed, is dropped. `<html>` and `<body>` keep upstream's path.
+- **Fixed 2026-12-16, two more causes of the same symptom** (`inline-style.ts`), found on a real
+  lazy-loading card page where the guard above was not enough (the first screen's tiles, 7, 6 and 7 of 9
+  on the three loads measured, kept the placeholder's solid replacement over their photos in the released
+  0.1.4):
+  - *Swap never handled.* Upstream's attribute observer wrapped its handler in `throttle`, which keeps
+    only the arguments of the last call in a frame. When several mutation batches arrive in one frame
+    (a loader restyling other elements around the swap), a tile's style change delivered in an earlier
+    batch was dropped. The elements are now queued in a set and the throttled function takes whatever
+    is queued (capped at 1000, oldest dropped first: a tab never shown has no frames to take them).
+  - *Swap skipped as cached.* `setAsyncValue` stamps `inlineStyleCache` with the element's style when
+    an answer is written. When the placeholder's answer arrived after the page had swapped the
+    background but before the theme handled that change (the handler waits for the next frame), the
+    stamp already held the photo's style, so the swap was then skipped as "unchanged" and the photo was
+    never analysed. `isCurrent` now also requires the element's background to still be the value the
+    answer is for, so that answer is dropped before it writes or stamps anything. Traced on the page:
+    `swap seen` → `placeholder answer written` → `swap handled: cache hit, no analysis`.
+- Known, not fixed here: a tile with `pointer-events: none` inside a link is never the pointer's
+  target, and `hover-reveal` walks up from the target, so hover does not reveal its overlay (Tab does).
+  Its own task.
 
 ## Revisit when
 
@@ -117,3 +147,34 @@ on the build before the fix (verdict stays `pending`, `brightness(0.4)`) and aft
   on hover and Tab) and the control image, `invert`, in every run.
 
 Unit test of the timeout: `tests/unit/utils/timeout.tests.ts`.
+
+Lazy-loaded tiles (2026-12-15), same throwaway headless Firefox, a light 330x257 JPEG as the photo and
+a near-white gradient SVG with a faint icon as the placeholder (shaped like the one a real lazy-loading
+site serves), `--lazy-swap 1500 --settle 8`:
+
+- `--placeholder-delay 3` (the placeholder's answer comes last): before the fix the tile ends with
+  `--darkreader-inline-bgimage` set to a `data:image/svg+xml` URL (a copy of the placeholder) and
+  the photo is gone; after it, the photo's URL is painted under the overlay (`overlay`). The check now
+  exits 1 on the first and 0 on the second (the same bundle with the guard replaced by `if (false)`
+  fails it);
+- `--placeholder-delay 0` (the placeholder answers first): the photo is painted, before and after;
+- unchanged: `--inline-background --expect overlay` on the same photo, and the control, `invert`.
+
+The two causes added on 2026-12-16, same harness plus the real page (a feed of 45 lazy tiles, 9 on the
+first screen, loaded in Firefox with the debug build as a temporary add-on, reloaded 25 times per build,
+a tile counts as stuck when its photo is painted but the replacement variable still holds the placeholder's
+solid colour):
+
+- swap never handled: `--lazy-swap 1500 --swap-batches --expect overlay` (the swap is one of three style
+  changes of a frame, each its own mutation batch): the build with only the placeholder guard exits 1 and
+  paints the placeholder's replacement; with the queue it exits 0 and paints the photo under the overlay.
+  The plain `--lazy-swap 1500` passes on both;
+- swap skipped as cached has no deterministic harness case (the window is the few milliseconds between the
+  swap and the next frame), so it is measured on the page: with the queue but without the `isCurrent`
+  background check, **5 of 25 reloads were stuck, 8 tiles each, all with the same trace** (swap seen,
+  placeholder answer written, swap handled as a cache hit, no second analysis); with the check, **0 of
+  25**, then 0 of 25 again on the final build without trace lines, and after scrolling all 45 tiles in,
+  0 stuck. The released 0.1.4 had 7, 6 and 7 of 9 first-screen tiles stuck on the three loads measured
+  (two reloads and a tab left open); the build with only the placeholder guard, 8 of 9 on its one load;
+- unchanged with the final bundle: `--inline-background --expect overlay`, `--lazy-swap 1500 --expect overlay`,
+  `--lazy-swap 1500 --placeholder-delay 3 --expect overlay` and `--inline-background --restyle`.
