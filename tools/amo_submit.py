@@ -11,6 +11,7 @@
                                                slug is left alone unless listing.json or --slug names one
     amo_submit.py icon [--dry-run]             upload only the icon named in amo/listing.json (`listing`
                                                would also recreate the screenshots)
+    amo_submit.py privacy [--dry-run]          apply only PRIVACY.md (same reason)
     amo_submit.py submit PACKAGE.zip --source SOURCE.zip --release-notes "..."
                           [--validate-only]    upload, wait for AMO's validation, create the listed
                                                version with the source and the reviewer notes
@@ -95,6 +96,11 @@ def addon_payload(listing, description, existing):
     return body
 
 
+def policy_payload(policy, locale):
+    """The PATCH body for the add-on's eula_policy from PRIVACY.md."""
+    return {"privacy_policy": translated(for_amo(policy), locale)}
+
+
 def checked_approval_notes(text):
     """The reviewer notes as `version_payload` sends them; exits when AMO would refuse them as too long."""
     notes = text.strip()
@@ -168,12 +174,22 @@ def cmd_icon(amo, listing, dry_run):
         print("icon applied; AMO now lists", json.dumps(addon.get("icons")))
 
 
+def cmd_privacy(amo, listing, dry_run):
+    """Upload only the privacy policy: `listing` would also delete and recreate the screenshots."""
+    body = policy_payload((ROOT / "PRIVACY.md").read_text(), listing["locale"])
+    if dry_run:
+        print(json.dumps(body, indent=2, ensure_ascii=False))
+        return
+    amo.call("PATCH", f"addons/addon/{listing['guid']}/eula_policy/", json=body)
+    print("privacy policy applied")
+
+
 def cmd_listing(amo, listing, dry_run):
     guid, loc = listing["guid"], listing["locale"]
     addon = amo.call("GET", f"addons/addon/{guid}/")
     description = (ROOT / "amo" / "description.md").read_text()
     body = addon_payload(listing, description, addon)
-    policy = {"privacy_policy": translated(for_amo((ROOT / "PRIVACY.md").read_text()), loc)}
+    policy = policy_payload((ROOT / "PRIVACY.md").read_text(), loc)
     if dry_run:
         print(json.dumps({"addon": body, "eula_policy": policy,
                           "icon": listing["icon"], "screenshots": listing["screenshots"]}, indent=2, ensure_ascii=False))
@@ -232,6 +248,8 @@ def main():
     p.add_argument("--slug", help="the URL name on AMO; it must be free, or the whole PATCH fails")
     p = sub.add_parser("icon")
     p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("privacy")
+    p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("submit")
     p.add_argument("package")
     p.add_argument("--source", required=True)
@@ -246,6 +264,8 @@ def main():
         cmd_status(amo, listing)
     elif args.command == "icon":
         cmd_icon(amo, listing, args.dry_run)
+    elif args.command == "privacy":
+        cmd_privacy(amo, listing, args.dry_run)
     elif args.command == "listing":
         cmd_listing(amo, listing, args.dry_run)
     else:
