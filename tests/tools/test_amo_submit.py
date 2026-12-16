@@ -52,6 +52,10 @@ class Payloads(unittest.TestCase):
         self.assertEqual(body["homepage"], {"en-US": LISTING["homepage"]})
         self.assertEqual(body["support_url"], {"de": None, "en-US": LISTING["support_url"]})
 
+    def test_policy_payload_is_the_privacy_text_as_amo_renders_it(self):
+        self.assertEqual(amo.policy_payload("# Title\n\ntext\n", "en-US"),
+                         {"privacy_policy": {"en-US": "**Title**\n\ntext"}})
+
     def test_version_payload_is_desktop_only_and_licensed(self):
         body = amo.version_payload(LISTING, "abc-123", "notes\n", "First listed version")
         self.assertEqual(body["upload"], "abc-123")
