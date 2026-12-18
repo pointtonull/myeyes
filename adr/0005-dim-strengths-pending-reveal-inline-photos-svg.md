@@ -102,9 +102,19 @@ are dimmed; this one decides how dark, what is revealed, and two kinds of image 
     never analysed. `isCurrent` now also requires the element's background to still be the value the
     answer is for, so that answer is dropped before it writes or stamps anything. Traced on the page:
     `swap seen` → `placeholder answer written` → `swap handled: cache hit, no analysis`.
-- Known, not fixed here: a tile with `pointer-events: none` inside a link is never the pointer's
-  target, and `hover-reveal` walks up from the target, so hover does not reveal its overlay (Tab does).
-  Its own task.
+- **Fixed 2026-12-15, hover on a `pointer-events: none` tile** (`inject/hover-reveal.ts`; reproduced
+  first, see Evidence): such a tile inside a link is never the pointer's target, and `hover-reveal`
+  only walked up from the target, so hover did not reveal its overlay (Tab did, by searching inside
+  the focused element). Now a `pointerover` also searches inside the element the pointer hit for
+  dimmed images and overlaid elements whose computed `pointer-events` is `none` (at most 20, none
+  inside a page-sized host or `<body>`), and the one with the smallest box that contains the
+  pointer wins over what the walk-up finds. A `pointermove` listener (it does nothing unless that
+  search found some) re-checks the position, because the pointer can enter the link beside the tile
+  (a caption) and cross onto it, or off it, with no new `pointerover`. `elementsFromPoint` is no help:
+  hit-testing skips `pointer-events: none` too.
+- Known, not fixed here: a `pointer-events: none` tile that is a sibling of the element the pointer
+  hits (an overlay laid over a link, not inside it) is not found, and neither is one inside a
+  page-sized host. No site has shown either yet.
 
 ## Revisit when
 
@@ -178,3 +188,17 @@ solid colour):
   (two reloads and a tab left open); the build with only the placeholder guard, 8 of 9 on its one load;
 - unchanged with the final bundle: `--inline-background --expect overlay`, `--lazy-swap 1500 --expect overlay`,
   `--lazy-swap 1500 --placeholder-delay 3 --expect overlay` and `--inline-background --restyle`.
+
+Hover on a `pointer-events: none` tile (2026-12-15), same harness, a light 330x257 JPEG, `--lazy-swap 1500
+--settle 8 --reveal --expect overlay`. The tile sits in a link with a caption under it, and the harness
+now gives its pointer events the coordinates a real pointer has (the geometry decides) and, for this
+case, walks the pointer in over the caption, onto the tile and back (`besideTile`, `movedOnTile`,
+`movedOffTile`):
+
+- before the fix: exit 1, `hover: revealed=False, wanted True; movedOnTile: revealed=False, wanted
+  True`; Tab (`focus`) revealed it, as always;
+- after: exit 0, hidden before the intent delay, revealed on hover and after moving onto the tile,
+  hidden after leaving, after moving back onto the caption and after blur, revealed on Tab;
+- unchanged, all exit 0 with the same step table: `--hang --reveal --expect pending`,
+  `--inline-background --reveal --expect overlay`, `--background --reveal --expect overlay`, a plain
+  dimmed `<img>` with `--reveal`, and `--lazy-swap 1500 --placeholder-delay 3 --reveal --expect overlay`.

@@ -11,6 +11,7 @@ import {getAbsoluteURL} from '../../utils/url';
 import {readImageDetailsCache, writeImageDetailsCache} from '../cache';
 import {logWarn, logInfo} from '../utils/log';
 
+import {isCheckedStateSelector, isMarkSourceColor, liftCheckedFill} from './checked-fill';
 import {cssURLRegex, getCSSURLValue, getCSSBaseBath, getRuleMediaText} from './css-rules';
 import type {ImageDetails} from './image';
 import {getImageDetails, getFilteredImageURL, getSolidColorImageURL, cleanImageProcessingCache, requestBlobURLCheck, isBlobURLCheckResultReady, isConfidentGraphic, tryConvertDataURLToBlobURL} from './image';
@@ -127,7 +128,28 @@ export function getModifiableCSSDeclaration(
         return null;
     }
 
+    // MyEyes!: the fill of a checked control (a radio's dot, a checkbox) is a mark, keep it off the page
+    // (`background: var(--x)` is not split into longhands; liftCheckedFillModifier only lifts when the source is a plain colour)
+    if ((property === 'background-color' || property === 'background') && typeof modifier === 'function' && rule.selectorText && isCheckedStateSelector(rule.selectorText)) {
+        modifier = liftCheckedFillModifier(modifier as CSSValueModifier, value, variablesStore);
+    }
+
     return {property, value: modifier, important: getPriority(rule.style, property), sourceValue: value};
+}
+
+function liftCheckedFillModifier(inner: CSSValueModifier, sourceValue: string, variablesStore: VariablesStore): CSSValueModifier {
+    return (theme) => {
+        const value = inner(theme);
+        // Resolved when the sheet is written, once the page's variables have been collected
+        const source = sourceValue.includes('var(') ? variablesStore.resolveSourceValue(sourceValue) : sourceValue;
+        if (!isMarkSourceColor(source)) {
+            return value;
+        }
+        if (value instanceof Promise) {
+            return value.then((resolved) => resolved && liftCheckedFill(resolved, theme));
+        }
+        return liftCheckedFill(value, theme);
+    };
 }
 
 function joinSelectors(...selectors: string[]) {

@@ -13,11 +13,10 @@ const COLOR_SCHEME_META_SELECTOR = 'meta[name="color-scheme"]';
 // was light and inverted, and missed `invert(90%)` (Stylus), which Firefox writes `invert(0.9)`. A page
 // inverted by another extension is now left to the probe, which reads what the screen shows
 // (see runCheck, isAlreadyDark and brightness-probe).
+// MyEyes!: upstream took `color-scheme: dark` on the root as "dark" without a look. A page can declare
+// that and paint white (a next-themes site whose "dark" variables are white), so only the paint decides.
 function hasBuiltInDarkTheme() {
     const rootStyle = getComputedStyle(document.documentElement);
-    if (rootStyle.colorScheme === 'dark') {
-        return true;
-    }
 
     const CELL_SIZE = 256;
     const MAX_ROW_COUNT = 4;
@@ -102,11 +101,7 @@ function canvasIsDark(rootStyle: CSSStyleDeclaration): boolean {
  * under another extension's inverting filter it says "no".
  */
 export function looksDarkForNow(): boolean {
-    if (pageIsInverted()) {
-        return false;
-    }
-    const rootStyle = getComputedStyle(document.documentElement);
-    return rootStyle.colorScheme === 'dark' || canvasIsDark(rootStyle);
+    return !pageIsInverted() && canvasIsDark(getComputedStyle(document.documentElement));
 }
 
 /** The sheets of the theme (any engine), the ones the verdict switches off to look at the page without it. */
@@ -119,46 +114,49 @@ function themeSheets(): CSSStyleSheet[] {
         );
 }
 
-/** Does something other than the theme invert the page (see pageIsInverted)? Looks with the theme's sheets off. */
-function invertedWithoutTheme(): boolean {
-    const sheets = themeSheets();
+/**
+ * MyEyes!: runs `read` with the theme's sheets off, in the same task, so no un-themed frame is ever painted.
+ * A page can transition the very properties the theme changes (a reduced-motion reset gives every property a
+ * .01 ms transition), and a computed value read right after the change is then still the themed one: the
+ * detector would judge its own theme and call any such page dark. So transitions are off while the sheets
+ * are switched (`none`, not a zero duration: that leaves those already running in place), and the themed
+ * styles are computed again *before* they are allowed back, or the page would fade in from its un-themed
+ * colours. The selectors carry an id's specificity, to outrank a page's own `!important` transition rules.
+ */
+function withoutTheme<T>(sheets: CSSStyleSheet[], read: () => T): T {
+    const still = document.createElement('style');
+    still.className = 'darkreader darkreader--still';
+    still.textContent = ':not(#_), :not(#_)::before, :not(#_)::after { transition: none !important; }';
+    document.documentElement.append(still);
     sheets.forEach((sheet) => sheet.disabled = true);
     try {
-        return pageIsInverted();
+        return read();
     } finally {
         sheets.forEach((sheet) => sheet.disabled = false);
+        document.documentElement.getBoundingClientRect(); // computes the themed styles now
+        still.remove();
     }
 }
 
-function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () => void) {
-    // an explicit declaration (color-scheme meta, a `dark` class) describes the page's own colours; under
-    // another extension's inverting filter the screen shows the opposite, so only the probe can decide
-    const trustDeclarations = !invertedWithoutTheme();
-    const colorSchemeMeta = trustDeclarations ? document.querySelector(COLOR_SCHEME_META_SELECTOR) as HTMLMetaElement : null;
-    if (colorSchemeMeta) {
-        const content = colorSchemeMeta.content.toLocaleLowerCase();
-        const isStrictlyDark = content === 'dark' || content === 'only dark';
-        const isStrictlyLight = content === 'light' || content === 'only light';
-        if (isStrictlyDark || isStrictlyLight) {
-            callback(isStrictlyDark);
-            return;
-        }
-    }
+/** Does something other than the theme invert the page (see pageIsInverted)? Looks with the theme's sheets off. */
+function invertedWithoutTheme(): boolean {
+    return withoutTheme(themeSheets(), pageIsInverted);
+}
 
-    if (
-        trustDeclarations && (
-            document.documentElement.classList.contains('dark') ||
-            document.body?.classList.contains('dark') ||
-            document.documentElement.dataset.theme?.toLocaleLowerCase() === 'dark'
-        )
-    ) {
-        callback(true);
+function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () => void) {
+    // A page's declaration that it is light is final (under another extension's inverting filter the screen
+    // shows the opposite, so not there). MyEyes!: a declaration that it is dark (color-scheme meta or
+    // property, a `dark` class, data-theme) is not, as upstream had it: the page can paint white all the same
+    const colorSchemeMeta = document.querySelector(COLOR_SCHEME_META_SELECTOR) as HTMLMetaElement | null;
+    const scheme = colorSchemeMeta?.content.toLocaleLowerCase();
+    if ((scheme === 'light' || scheme === 'only light') && !invertedWithoutTheme()) {
+        callback(false);
         return;
     }
 
     const darkThemeDetected = isAlreadyDark();
     // decided before the page has finished loading: its look may still change, look once more
-    // after `load` (an explicit declaration above, or a verdict taken after `load`, is final)
+    // after `load` (a light declaration above, or a verdict taken after `load`, is final)
     const early = document.readyState !== 'complete';
     callback(darkThemeDetected);
     if (!darkThemeDetected) {
@@ -178,19 +176,15 @@ function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () 
  */
 function isAlreadyDark(mediaColor: RGB = WHITE): boolean {
     const drSheets = themeSheets();
-    drSheets.forEach((sheet) => sheet.disabled = true);
-
     let strictlyDark = false;
     let before = 1;
-    try {
+    withoutTheme(drSheets, () => {
         // the strict test reads computed colours: under an inverting filter it says the opposite of the screen
         strictlyDark = !pageIsInverted() && hasBuiltInDarkTheme();
         if (!strictlyDark) {
             before = sampleViewportBrightness(mediaColor);
         }
-    } finally {
-        drSheets.forEach((sheet) => sheet.disabled = false);
-    }
+    });
     if (strictlyDark) {
         return true;
     }
