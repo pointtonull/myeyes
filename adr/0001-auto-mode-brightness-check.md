@@ -126,6 +126,11 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
 - A look without the theme cancels the page's own transitions that happen to be running (they
   jump to their end and fire `transitioncancel`, not `transitionend`). Two looks at most per
   page load, plus the light-declaration check; no page seen to mind.
+- Each look adds a `<style class="darkreader darkreader--still">` to the root and removes it in the
+  same task, so it is never painted, but a page's `MutationObserver` sees it come and go (the
+  harness lists it among the changes of a left-alone page; the `residue` check, what is left once
+  the verdict is in, stays empty). Upstream's style manager skips elements with the class
+  `darkreader`.
 - A natively dark page with many small icons and avatars (Calendar's toolbar and attendee
   pictures) no longer reads light because of them: each weighs its share of a cell, not
   0.006 of the mean.
@@ -258,6 +263,25 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   without the filter; `invert(1)`: 0). Not run: the real calendar.google.com with Stylus (the
   cases are pages that imitate its filter), Chrome, a filter on `body` only or one nested in
   the page (the per-element chain is unit-tested only through `invertColor`, the DOM walk is not).
+- Two job pages Auto left white (2026-12-18; `jobs.ashbyhq.com` and `www.client-server.com`).
+  The real pages, in a throwaway headless Firefox that sees `prefers-color-scheme: dark` (a copy
+  of the detector with `console.info` lines): Ashby's root and body read `rgb(24, 26, 27)` with
+  the theme's sheets disabled, its `transition` computed as `0.00001s` on 37 running animations,
+  and the brightness log said `without theme 0.010, with 0.010: theme not needed` on a white
+  page; client-server's root had `class="dark"` and `color-scheme: dark` over white variables.
+  With the change both read `kept` (client-server 0.945 and 1.000, Ashby 0.963 twice, `with
+  n/a`: a bright "before" keeps the theme). A first fix with `transition-duration: 0s` mended
+  client-server only and left Ashby at 0.010 (the running transitions stayed), which is why
+  `none`. The `declared`, `revisitdeclared`, `motion` (the reset plus a CSP that allows only a
+  nonce, so the sheet of the look is shown to pass it), `motiondark`, `schemedark` and `fade`
+  (a white page whose own `background-color` and `color` transition for 2 s, polled every 30 ms:
+  never light after it was dark) cases of `tools/auto_live_check.py`: all 25 cases ok on the
+  working tree; on a build of the commit before the change `declared`, `revisitdeclared`,
+  `motion` and `fade` are **WRONG** (the white page is left white; `fade` also faded back to
+  light after being dark), and the two controls `schemedark` and `motiondark` are ok. `flip`
+  2068 ms as before. Unit tests (376), tsc (`src` and `tests/unit`) and eslint clean. Not run:
+  Chrome; his own window (the pages were read in a headless profile, and the fix is not in
+  the add-on he has installed).
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would
