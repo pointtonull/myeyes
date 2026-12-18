@@ -259,6 +259,14 @@ export class VariablesStore {
         };
     }
 
+    /**
+     * MyEyes!: a value that uses variables as the page wrote it, with the variables replaced by their
+     * source values (the last definition seen), or null when one cannot be resolved.
+     */
+    resolveSourceValue(sourceValue: string): string | null {
+        return insertVarValues(sourceValue, this.unstableVarValues);
+    }
+
     getModifierForVarDependant(property: string, sourceValue: string, rule?: CSSStyleRule): CSSValueModifier | null {
         if (rule && rule.selectorText && isFilterCompatibleProp(property)) {
             this.watchFilterVars(sourceValue, rule.selectorText);

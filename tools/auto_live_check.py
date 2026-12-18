@@ -49,6 +49,15 @@ The verdict before `load` can be wrong the other way, so there is a re-check aft
            at the end. The report prints how long the page was bright (the cost of not waiting
            for `load` before the first verdict)
 
+What a page declares, and how its styles change, must not fool the look without the theme:
+  declared   declares dark in every way (meta, property, `dark` class, data-theme), paints white -> themed
+  schemedark dark by `color-scheme` alone, no colours of its own  -> left alone
+  motion     white page with a reduced-motion reset (.01 ms transitions on everything) and a CSP that
+             allows only its own stylesheet                        -> themed
+  motiondark the same reset on a dark page                         -> left alone
+  fade       white page with 2 s colour transitions                -> themed, and once dark never light
+             again (the detector's looks without the theme leave no fade behind)
+
 A site visited again (adr/0007), run with the page seeing `prefers-color-scheme: dark` (as on Carlos's Mac,
 so fallback.js flattens pages); the report is the second visit's, in what looks like a new tab (sessionStorage
 cleared, the origin's localStorage kept):
@@ -61,6 +70,7 @@ cleared, the origin's localStorage kept):
                  the report says how long nothing covered the white shell (the hold's peek interval)
   revisitturned  dark the first time, white from its first byte the second -> must end themed. The report
                  says how long nothing covered the white page, which is the price of remembering "dark"
+  revisitdeclared  as revisitturned, the second page also declaring dark -> must end themed
 
 Needs: a Firefox debug build (`node tasks/cli.js build --debug --firefox-mv2`, i.e.
 build/debug/firefox), the devDependency web-ext (`npm install`) and Firefox itself. Python
@@ -153,6 +163,7 @@ addEventListener('load', () => setTimeout(() => {
         bodyBg: getComputedStyle(document.body).backgroundColor,
         wasEnabledForHost: (() => { try { return sessionStorage.getItem('__darkreader__wasEnabledForHost'); } catch (e) { return null; } })(),
         changes, residue: residue(), flipAt: window.flipAt ?? null,
+        everDark: window.everDark ?? null, lightAgain: window.lightAgain ?? false,
         viewport: [innerWidth, innerHeight],
     })});
 }, %(settle)d));
@@ -362,19 +373,67 @@ img{display:block;margin:24px 0;filter:invert(1) hue-rotate(180deg)}</style>
 <body><h1>Loading shell, then dark</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <script>const CASE = 'late'; %(script)s
 addEventListener('DOMContentLoaded', () => setTimeout(() => { document.body.classList.add('dark'); addChips(); }, 400));</script>""",
+    # a page that says it is dark in every way there is, and paints white (seen on a next-themes site whose
+    # "dark" variables are white)
+    "declared": """<!doctype html><html class=dark data-theme=dark style="color-scheme: dark"><meta charset=utf-8>
+<meta name=color-scheme content=dark><script>%(head)s</script><title>declared</title>
+<style>%(css)s body{background:#fff;color:#222}</style>
+<body class=dark><h1>Declared dark, painted white</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'declared'; %(script)s</script>""",
+    # the same site again, after a visit that ended in "dark" (what 0.1.5 remembered for it): the hold
+    # before the theme (adr/0007) must not believe the declaration either
+    "revisitdeclared": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>revisitdeclared</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3} html.dark body{background:#fff;color:#222}</style>
+<script>if (location.search) { document.documentElement.classList.add('dark'); document.documentElement.style.colorScheme = 'dark'; }</script>
+<body><h1>Dark the first time, then white and declared dark</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'revisitdeclared'; const REVISIT = true; %(script)s if (!location.search) addChips();</script>""",
+    # dark by its `color-scheme` alone: no colour of its own, the browser paints the canvas and the text
+    "schemedark": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>schemedark</title>
+<style>%(css)s :root{color-scheme:dark}</style>
+<body><h1>Dark by color-scheme alone</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'schemedark'; %(script)s</script>""",
+    # the usual reduced-motion reset (here whatever the system says): every property, on every element,
+    # changes through a .01 ms transition, so a style read right after a change is still the old one. The
+    # page's CSP allows its own stylesheet only: the detector's transition blocker must get through it
+    "motion": """<!doctype html><meta charset=utf-8><meta http-equiv=content-security-policy content="style-src 'nonce-page'"><script>%(head)s</script><title>motion</title>
+<style nonce=page>%(css)s body{background:#fff;color:#222}
+*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}</style>
+<body><h1>White page with a reduced-motion reset</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'motion'; %(script)s</script>""",
+    # the same reset on a dark page: the blocker must not turn a dark page into a "light" one
+    "motiondark": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>motiondark</title>
+<style>%(css)s body{background:#131314;color:#e3e3e3}
+*,*::before,*::after{transition-duration:.01ms!important}</style>
+<body><h1>Dark page with a reduced-motion reset</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'motiondark'; %(script)s addChips();</script>""",
+    # slow colour transitions of the page's own. The looks without the theme (one after `load` too, the
+    # verdict's re-check) must leave no trace: once the page has been dark it never fades back to light
+    "fade": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>fade</title>
+<style>%(css)s body{background:#fff;color:#222} body,div,h1{transition:background-color 2s,color 2s}</style>
+<body><h1>White page with slow colour transitions</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'fade'; %(script)s
+let wasDark = false;
+setInterval(() => {
+    const dark = lightness(rgba(getComputedStyle(document.body).backgroundColor)) < 0.3;
+    if (wasDark && !dark) window.lightAgain = true;
+    wasDark ||= dark;
+    window.everDark = wasDark;
+}, 30);</script>""",
 }
 
 EXPECT_THEMED = {"light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True,
                  "stylus": False, "stylusdark": True, "stylusdecl": True,
                  "revisit": False, "revisitlight": True, "revisitturned": True, "revisitstream": False,
-                 "revisitshellturned": True}
+                 "revisitshellturned": True, "revisitdeclared": True,
+                 "declared": True, "schemedark": False, "motion": True, "motiondark": False, "fade": True}
 
 # What a revisit is for (adr/0007): a page remembered as dark and still dark is not touched at all, not
 # even by the theme that goes on before the verdict nor by the flat fallback colour of fallback.js
 REVISIT_UNTOUCHED = {"revisit", "revisitstream"}
 # The fallback and the revisit cases need a page that sees `prefers-color-scheme: dark`, as on Carlos's Mac
 # (tools/firefox_policy.py sets the same pref): without it fallback.js never runs
-DARK_SCHEME_CASES = {"revisit", "revisitlight", "revisitturned", "revisitstream", "revisitshellturned"}
+DARK_SCHEME_CASES = {"revisit", "revisitlight", "revisitturned", "revisitstream", "revisitshellturned", "revisitdeclared"}
 DARK_SCHEME_PREF = "--pref=layout.css.prefers-color-scheme.content-override=0"
 
 THEME_NODE = "style.darkreader.darkreader--user-agent"
@@ -496,7 +555,12 @@ def main() -> int:
         revisit_problem = ""
         if case in REVISIT_UNTOUCHED and covers:
             revisit_problem = f"a revisited dark page was covered from {min(covers)} ms to {max(uncovers) if uncovers else 'the end'} (theme or fallback colour): it must not be touched"
-        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem and not revisit_problem else "WRONG"
+        # fade: the page's own transitions must never show the light page after the dark one (and it must
+        # have been seen dark at all, or the case proves nothing)
+        fade_problem = ""
+        if case == "fade" and (report.get("lightAgain") or not report.get("everDark")):
+            fade_problem = "the page faded back to light after it was dark" if report.get("lightAgain") else "the page was never seen dark"
+        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem and not revisit_problem and not fade_problem else "WRONG"
         failures += verdict == "WRONG"
         print(f"[{case}] {verdict}: expected {'themed' if want else 'left alone'}; {json.dumps(report)}")
         if leftover:
@@ -505,6 +569,8 @@ def main() -> int:
             print(f"[{case}]   {flip_problem}")
         if revisit_problem:
             print(f"[{case}]   {revisit_problem}")
+        if fade_problem:
+            print(f"[{case}]   {fade_problem}")
         if case in DARK_SCHEME_CASES:
             # the timeline of the second visit, in ms from the page's first script. For a page that is
             # white from its first byte (revisitturned) the time before the first cover is the time it

@@ -43,8 +43,9 @@ setting.
     goes on at once and the entry is removed.
   - The detector cannot judge a page without content (an empty single-page-app shell, which is what
     Calendar or Gmail send first), so the hold looks at the page's own **canvas colour**
-    (`looksDarkForNow`: the declared `color-scheme`, or the root and body backgrounds over the default
-    white) every `HOLD_PEEK_MS` (300 ms). It still reads dark: keep waiting, the verdict comes with the
+    (`looksDarkForNow`: the root and body backgrounds over the default white, or, with neither, the
+    text colour; a declared `color-scheme: dark` counted by itself until 2026-12-18, see adr/0001)
+    every `HOLD_PEEK_MS` (300 ms). It still reads dark: keep waiting, the verdict comes with the
     content (at `load` at the latest). It does not: the theme goes on, as it did before this ADR. (The
     strict test of the detector is no use here: its sample points land on the root, whose transparent
     background and default dark text it reads as "light" while the body paints the canvas dark.)

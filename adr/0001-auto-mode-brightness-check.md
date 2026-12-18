@@ -30,6 +30,24 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
 - **Before and after in one synchronous task.** The theme's sheets are switched off, the
   page measured, the sheets switched on, the page measured again. The browser never paints
   in between, so no un-themed frame is shown.
+- **The look without the theme switches transitions off** (2026-12-18, `withoutTheme`). A page may
+  transition the properties the theme changes, and a computed value read right after the change is
+  then still the themed one: the detector judged its own theme and called the page dark. The
+  common case is the reduced-motion reset (`*, ::before, ::after { transition-duration: .01ms
+  !important }`), which makes every property transition, and Carlos's Mac has reduce motion on
+  (reported on a jobs.ashbyhq.com page). While the sheets are switched, a sheet of our own sets
+  `transition: none !important` on everything, with an id's specificity so that it outranks the
+  page's rules. `none`, not a zero duration: with a zero duration the transitions already running
+  (started when the theme went on) stayed, and the real page still measured 0.010. The themed
+  styles are computed again **before** the sheet is removed, or the page would fade from its
+  un-themed colours to the themed ones: a white flash. Upstream's `rgb(24, 26, 27)` guard in
+  `hasBuiltInDarkTheme` met the same effect ("Probably a browser bug") and stays.
+- **A page's declaration that it is dark is not believed** (2026-12-18). Upstream skipped the
+  look for a `color-scheme: dark` (meta or property), a `dark` class or `data-theme="dark"`. A
+  next-themes site puts class and property on `<html>` when the system is dark, whatever its
+  colours are, and one reported here defines its "dark" variables as white, so Auto left a white
+  page alone. Now the paint decides, as for any page. A declaration that it is **light** is still
+  final: believing it keeps the theme on.
 - **Asymmetric and conservative.** What computed styles cannot show (images, video, canvas,
   iframes, gradients, colours that do not parse) counts as white, **weighted by the share of
   the cell its box covers** (amended 2026-12-11; before, the whole cell). An avatar or icon
@@ -61,8 +79,9 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   assumption about pixels, and an image another extension filters back is unknown either way.
   `hue-rotate` is not modelled (it keeps greys). When the root or the body inverts by at least
   half (`pageIsInverted`, read with the theme's sheets off), the shortcuts that read computed
-  colours are skipped and the probe decides alone: the `color-scheme` meta, the `dark`
-  class and `data-theme`, and the strict sampling in `hasBuiltInDarkTheme`, which also lost
+  colours are skipped and the probe decides alone: the `color-scheme` meta (the `dark` class and
+  `data-theme` were skipped too, until they stopped being shortcuts at all, 2026-12-18), and the
+  strict sampling in `hasBuiltInDarkTheme`, which also lost
   upstream's `filter.includes('invert(1)')` guess ("a root inverted by 100% is a dark page").
   Detector hints are not touched. The "after" is read through the same inversion, so the
   theme's darker colours show as a brighter page, never as a drop: a page that paints dark
@@ -83,8 +102,7 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   light then, the content script sends `DARK_THEME_NOT_DETECTED` and the background undoes
   the verdict: every frame is "not dark" again and gets its message rebuilt from the current
   settings, with the detector off, so there is no third look. A verdict taken after `load`,
-  or from an explicit declaration (`color-scheme` meta, `dark` class, a detector hint), is
-  final. The re-check has its own timer apart from `stopDarkThemeDetector`, because the
+  or from a `light` `color-scheme` meta or a detector hint, is final. The re-check has its own timer apart from `stopDarkThemeDetector`, because the
   background answers every dark verdict with a CLEAN_UP that stops the detector. In this look
   pictures, video, canvas and frames count as black, not white: pictures that arrive after the
   first look are content, and a page that really turned light shows it in its backgrounds.
@@ -103,7 +121,11 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
 - The "dim but not dark" pages (about #808080 and brighter) keep the theme: they are
   above `DARK_ENOUGH`.
 - Pages that paint mostly with images or gradients read as white and keep the theme even if
-  they are dark in practice.
+  they are dark in practice. Since declarations are not believed (2026-12-18) that includes such
+  a page that says it is dark: it is darkened a second time, never left bright.
+- A look without the theme cancels the page's own transitions that happen to be running (they
+  jump to their end and fire `transitioncancel`, not `transitionend`). Two looks at most per
+  page load, plus the light-declaration check; no page seen to mind.
 - A natively dark page with many small icons and avatars (Calendar's toolbar and attendee
   pictures) no longer reads light because of them: each weighs its share of a cell, not
   0.006 of the mean.
