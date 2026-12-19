@@ -51,7 +51,10 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 3. `amo/screenshots/3-themes.png`: save a tweak as a named theme and pin it to any site.
 4. `amo/screenshots/4-on-screen-confirmation.png`: every shortcut answers with a small on-screen confirmation that stays dark.
 
-**Small promo tile** (440x280, required by the dashboard): not made yet.
+**Small promo tile** (440x280, required by the dashboard): `chrome-store/promo-tile-440x280.png`, opaque, dark, made by
+`python3 tools/gen_promo_tile.py` from the app icon (a draft for Carlos to look at; no marquee tile is needed).
+
+**Icon**: the 128x128 icon is inside the package (`src/icons/me_128.png`); the dashboard asks for it again as a file.
 
 **Homepage URL**: https://www.pointtonull.dev/myeyes/
 **Support URL**: https://github.com/pointtonull/myeyes/issues
@@ -68,13 +71,13 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 - `alarms`: a one-minute alarm that wakes the background service worker (Chrome stops an idle one) so the extension's state and shortcuts keep working, the switch-on-schedule setting (`auto-time-alarm`), and the expiry of the short-lived cache of downloaded stylesheets and images (`network`).
 - `fontSettings`: reads the list of fonts installed in the browser (`chrome.fontSettings.getFontList`, `src/ui/utils.ts`) so the settings pane can offer them in its font picker.
 - `contextMenus` (optional, off until the user turns it on in the settings): an optional right-click menu "MyEyes!" with three entries: turn on or off everywhere, toggle the current site, switch engine.
-- AI Enhance's screenshot (`tabs.captureVisibleTab`, needs the host permission above): a small picture of the visible tab, analyzed on the device to find its brightest area, neither stored nor sent.
+- AI Enhance's screenshot (`tabs.captureVisibleTab`, which uses the host permission above): a small picture of the visible tab, analyzed on the device to find its brightest area, neither stored nor sent. UNCONFIRMED before submitting: Chrome's docs say this call needs `<all_urls>` or `activeTab` and do not say whether `*://*/*` is enough (adr/0009).
 
 **Remote code**: No. The extension downloads data only (Dark Reader's per-site fix files, and community CSS when the user presses AI Enhance). No remote JavaScript is run. The CSS is sanitized first (remote `url()`, `@import`, `behavior` and `expression()` are dropped, and `@import`s are limited to a short list of hosts).
 
 **Data usage**: the extension collects no user data. In the dashboard's list, tick nothing. Certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending.
 
-**Privacy policy URL**: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md (it mentions Firefox only for Firefox's own update checks; add a line for Chrome's before submitting: see the open question in `docs/chrome-port-assessment.md`).
+**Privacy policy URL**: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md (the file now also covers Chrome's sync and Chrome's own update checks; the store reads the version on `main`, so it has to be merged and pushed before the dashboard is filled in).
 
 ## Distribution tab
 
