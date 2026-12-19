@@ -6,6 +6,11 @@ on a throwaway profile, the extension loaded with `--load-extension`, the window
 screen, loopback pages only. Nothing drives the browser. Each test page reports what it sees to the
 check's own local server (auto_live_check.py), and anything the extension logs goes to `--log-file`.
 
+DOES NOT HOLD (probe, 2026-12-19): `--window-position=-6000,-6000` is ignored on this Mac, Chromium 138's
+window came up at 0,0 on screen. auto_live_check.py's `--probe` (a black page that reports its own
+screenX/screenY) caught it and no case ran, so no white page was shown. Do not run the cases until
+another way to keep the window off the display is agreed.
+
 The browser is started with `open -g -n -a` so it does not take focus or join a running Chromium. It
 is found again by its unique `--user-data-dir`, which is also what teardown deletes (a profile named
 `chromium-profile*` inside the temp dir, nothing else). Standard library only.
@@ -31,8 +36,8 @@ FORBIDDEN_FLAGS = ("--headless", "--remote-debugging", "--remote-allow-origins",
 
 
 def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dark_scheme: bool) -> list[str]:
-    """The argv after the binary. `dark_scheme` sets `prefers-color-scheme` for the pages (as on
-    Carlos's Mac, where fallback.js needs it), else they see light, whatever the system says."""
+    """The argv after the binary. `dark_scheme` asks for `prefers-color-scheme: dark` for the pages (as
+    on Carlos's Mac, where fallback.js needs it); without it Chromium follows the system's appearance."""
     args = [
         f"--user-data-dir={profile}",
         f"--load-extension={extension_dir.resolve()}",
@@ -51,12 +56,16 @@ def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dar
         "--disable-backgrounding-occluded-windows",
         "--disable-renderer-backgrounding",
         "--disable-background-timer-throttling",
-        f"--blink-settings=preferredColorScheme={1 if dark_scheme else 0}",
         "--enable-logging",
         f"--log-file={log_file}",
         "--v=0",
         url,
     ]
+    if dark_scheme:
+        # NOT `--blink-settings=preferredColorScheme=1`: the 2026-12-19 probe passed it and the page still
+        # saw `prefers-color-scheme: light`. snap-free's chrome_trial.mjs uses this one; the first run's
+        # probe reports `prefersDark`, which is what shows whether it took
+        args.insert(-1, "--force-dark-mode")
     assert not [a for a in args if a.startswith(FORBIDDEN_FLAGS)], "a flag Carlos's browser rule bans"
     return args
 

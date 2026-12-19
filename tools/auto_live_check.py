@@ -75,6 +75,14 @@ cleared, the origin's localStorage kept):
 Needs: a Firefox debug build (`node tasks/cli.js build --debug --firefox-mv2`, i.e.
 build/debug/firefox), the devDependency web-ext (`npm install`) and Firefox itself. Python
 standard library only. Nothing bright is shown anywhere: it is headless.
+
+In Chromium (`--chromium`, the chrome-mv3 build: `node tasks/cli.js build --debug --chrome-mv3`): the same
+pages, in a throwaway Chromium that tools/chromium_launch.py starts with flags only (no headless, no
+DevTools protocol) and whose window sits off every screen. A first run of a dark page (`probe`) reads the
+window's position from the page itself and stops everything if it landed on a display. One more case:
+  wake       white page visited twice, 50 s apart: Chrome stops an idle extension service worker after
+             30 s, so the second visit must find the extension working again -> themed both times
+Run it with `--build-dir build/release/chrome-mv3` to check what would ship. Python standard library only.
 """
 import argparse
 import json

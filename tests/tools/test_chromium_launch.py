@@ -34,9 +34,12 @@ class BuildArgs(unittest.TestCase):
     def test_the_window_is_placed_off_screen(self):
         self.assertIn(f"--window-position={cl.OFFSCREEN_POSITION}", self.args())
 
-    def test_colour_scheme_is_set_either_way(self):
-        self.assertIn("--blink-settings=preferredColorScheme=0", self.args(False))
-        self.assertIn("--blink-settings=preferredColorScheme=1", self.args(True))
+    def test_dark_scheme_is_asked_with_force_dark_mode(self):
+        # preferredColorScheme=1 was tried first and the page still saw light (probe, 2026-12-19)
+        self.assertIn("--force-dark-mode", self.args(True))
+        self.assertNotIn("--force-dark-mode", self.args(False))
+        for dark in (False, True):
+            self.assertFalse([a for a in self.args(dark) if a.startswith("--blink-settings=preferredColorScheme")])
 
 
 class ParsePs(unittest.TestCase):
