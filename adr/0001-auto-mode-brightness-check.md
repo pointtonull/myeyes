@@ -295,7 +295,11 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   which the hint waited for, so the theme stayed on a dark page and turned its header fade
   (a `currentColor` gradient) light; without the theme the probe read 0.0013 to 0.0022.
   `capcut.com/my-edit`: 0.976 on a white body, listed as always dark. Unit test in
-  `tests/unit/config/config.tests.ts`, each assertion seen failing before its edit.
+  `tests/unit/config/config.tests.ts`, each assertion seen failing before its edit. Debug builds
+  with the old and the new two files, on the public front pages in a throwaway headless Firefox
+  that sees a dark system: capcut.com untouched (white body) before, themed after (0.968);
+  chatgpt.com themed although dark before, left alone after. 377 unit tests, tsc (`src`) and
+  eslint clean. Not run: the two signed-in pages with the built add-on, and his own window.
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would
