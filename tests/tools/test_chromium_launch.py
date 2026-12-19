@@ -26,6 +26,30 @@ class BuildArgs(unittest.TestCase):
         self.assertIn(f"--load-extension={Path('/tmp/ext').resolve()}", args)
         self.assertEqual(args[-1], "http://127.0.0.1:1/")
 
+    def test_only_loopback_is_reachable(self):
+        # the release build opens its help page on github.com on every fresh profile (26 fetches in one run)
+        for dark in (False, True):
+            args = self.args(dark)
+            self.assertIn("--proxy-server=http://127.0.0.1:9", args)
+            self.assertIn("--host-resolver-rules=MAP * ^NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", args)
+            # either of these would undo the proxy layer
+            self.assertFalse([a for a in args if a.startswith(("--proxy-bypass-list", "--no-proxy-server"))])
+
+    def test_the_start_url_must_be_loopback(self):
+        def build(url):
+            return cl.build_args(Path(PROFILE), Path("/tmp/ext"), url, Path("/tmp/x.log"), False)
+
+        self.assertEqual(build("http://localhost:1/")[-1], "http://localhost:1/")  # the `warm` case
+        for url in ("https://github.com/pointtonull/myeyes", "http://192.168.1.10:8000/",
+                    "http://127.0.0.1@github.com/", "http://localhost.example.com/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                build(url)
+
+    def test_the_window_is_tall_enough_to_give_pages_firefoxs_viewport(self):
+        # headless Chromium takes 139 off the height: 683 asked gave pages 544, and `slow` and `lazy` failed
+        for dark in (False, True):
+            self.assertIn("--window-size=1366,822", self.args(dark))
+
     def test_no_flag_that_the_browser_rule_bans(self):
         for dark in (False, True):
             for arg in self.args(dark):

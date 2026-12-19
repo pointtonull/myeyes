@@ -50,7 +50,8 @@ What is known:
   service worker is untested. Popup and settings, keyboard commands, AI Enhance and Google Chrome 159 itself are untested.
 - That run cost two things worth knowing: a fresh profile makes the **release** build open its help page
   (`github.com/pointtonull/myeyes`) in a tab in front of the test page, which made 26 unplanned github.com fetches and may
-  have made the test page a background tab; and the release build prints no detector log.
+  have made the test page a background tab; and the release build prints no detector log. The launcher has blocked
+  non-loopback hosts since (2026-12-19, not yet seen in a live run); the help tab itself still opens.
 - Publishing before those are resolved would ship a build that is only partly tested in Chrome. That is Carlos's call. The
   listing describes the product as it is in Firefox (shortcuts, on-screen confirmation, AI Enhance, Auto leaving a dark
   page alone); the assessment doc is the list of what was not verified in Chrome. `slow`/`lazy` no longer count against the
@@ -77,9 +78,9 @@ What is known:
 
 ## Revisit when
 
-- Carlos allows another headless run (both his allowances are spent): give the window a height that makes the viewport
-  1366x683 like Firefox, and find a way to see a really stopped worker (the log shows `Welcome to MyEyes!` twice); the 54 s
-  of idleness did not stop it.
+- Carlos allows another headless run (both his allowances are spent): run `slow` and `lazy` to confirm that the window
+  height the launcher asks for since (822) gives the pages 1366x683 like Firefox (not yet seen in a live run), and find a
+  way to see a really stopped worker (the log shows `Welcome to MyEyes!` twice); the 54 s of idleness did not stop it.
 - A Chrome user reports the page flashing white or a theme that does not come back: a service-worker wake-up bug is the
   first suspect.
 - The Web Store rejects the CSP, the host permission or the single-purpose text.

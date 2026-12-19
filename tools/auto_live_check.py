@@ -81,7 +81,8 @@ the same pages, in a throwaway headless Chromium 138 that tools/chromium_launch.
 (no DevTools protocol, no window, a throwaway profile). The global browser rule bans headless Chrome, so
 it runs only after Carlos allowed it (`--allowed`; he did on 2026-12-19, for the MyEyes! Chrome task). Every
 case asks for `prefers-color-scheme: dark`, as his dark-mode Mac gives Firefox (flags and a seeded profile;
-the page reports what it saw). A dark-scheme case (`revisit*`) whose page saw light is NOT JUDGED, never ok. One more case:
+the page reports what it saw). A dark-scheme case (`revisit*`) whose page saw light is NOT JUDGED, never ok; nor are `slow` and `lazy` at
+another viewport than Firefox's 1366x683. One more case:
   wake       white page visited twice, 50 s apart: Chrome stops an idle extension service worker after
              30 s, so the second visit must find the extension working again -> themed both times
 Run it with `--build-dir build/release/chrome-mv3` to check what would ship. Python standard library only.
@@ -465,6 +466,8 @@ REVISIT_UNTOUCHED = {"revisit", "revisitstream"}
 # (tools/firefox_policy.py sets the same pref): without it fallback.js never runs
 DARK_SCHEME_CASES = {"revisit", "revisitlight", "revisitturned", "revisitstream", "revisitshellturned", "revisitdeclared"}
 DARK_SCHEME_PREF = "--pref=layout.css.prefers-color-scheme.content-override=0"
+# at the detector's threshold: they only mean something at chromium_launch.VIEWPORT (544 high flipped both)
+VIEWPORT_CASES = {"slow", "lazy"}
 
 THEME_NODE = "style.darkreader.darkreader--user-agent"
 FALLBACK_NODE = "style.darkreader.darkreader--fallback"
@@ -638,6 +641,11 @@ def main() -> int:
             if case in DARK_SCHEME_CASES:
                 unjudged += 1
                 continue
+        if args.chromium and report.get("viewport") != list(chromium_launch.VIEWPORT):
+            print(f"[{case}] {'NOT JUDGED' if case in VIEWPORT_CASES else 'note'}: the page saw a {report.get('viewport')} viewport, not {list(chromium_launch.VIEWPORT)}: HEADLESS_UI_HEIGHT in tools/chromium_launch.py is off")
+            if case in VIEWPORT_CASES:
+                unjudged += 1
+                continue
         want = EXPECT_THEMED[case]
         # a page left alone must carry no trace of the extension once the verdict is in
         leftover = [] if want else report.get("residue", [])
@@ -692,7 +700,7 @@ def main() -> int:
                   if back > flip_at else f"[{case}]   the theme never came back after the flip at {flip_at} ms")
         if not want or flip_at is not None or case in DARK_SCHEME_CASES:
             print(f"[{case}]   changes ({len(changes)}): " + "; ".join(f"{c['t']}ms {c['what']} {c['text']}" for c in changes))
-    print(f"{len(cases)} cases: {failures} wrong or without a report, {unjudged} not judged (no dark scheme)")
+    print(f"{len(cases)} cases: {failures} wrong or without a report, {unjudged} not judged (no dark scheme, or another viewport)")
     return 1 if failures or unjudged else 0
 
 

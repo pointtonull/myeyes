@@ -3,7 +3,8 @@
 Carlos's rule is no headless Chrome, no `--remote-debugging-*`, no Playwright/Selenium (`~/CLAUDE.md`,
 "Browser control"). For the MyEyes! Chrome port he allowed ONE way, on 2026-12-19, as a one-run waiver
 for that task: Chromium 138 (`/Applications/Chromium.app`) with `--headless=new` on a throwaway profile,
-the extension loaded with `--load-extension`, loopback pages only, no Google Chrome, none of his
+the extension loaded with `--load-extension`, loopback pages only (enforced: see LOOPBACK_ONLY_FLAGS;
+`build_args` refuses any other start URL), no Google Chrome, none of his
 profiles. Nothing drives the browser: each test page reports what it sees to the check's own local
 server (auto_live_check.py), and anything the extension logs goes to `--log-file`. Headless means no
 window at all: he chose it after a visible Chromium ignored `--window-position=-6000,-6000` and came up
@@ -22,24 +23,43 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 APP = Path("/Applications/Chromium.app")
 BINARY = APP / "Contents/MacOS/Chromium"
 PROFILE_PREFIX = "chromium-profile"
+# what the check's pages must see, as in headless Firefox: `slow` and `lazy` sit at the detector's threshold
+VIEWPORT = (1366, 683)
+# what headless Chromium 138 takes off the window's height (683 asked, 544 seen: one measure, 2026-12-19)
+HEADLESS_UI_HEIGHT = 139
 TERM_GRACE = 5.0  # seconds a Chromium gets on SIGTERM before SIGKILL
 KILL_GRACE = 3.0
 
 # `--headless=new` is the one waived flag (see the docstring); nothing that opens a debugging channel
 FORBIDDEN_FLAGS = ("--remote-debugging", "--remote-allow-origins", "--enable-automation")
 
+# The browser may reach loopback only: the release build opens its help page on github.com on every fresh
+# profile. Two layers, both read in Chromium's source at tag 138.0.7153.0 and not yet seen in a live run:
+# every request that is not loopback goes to a proxy nobody runs (loopback is sent directly, the implicit
+# bypass rules of net/docs/proxy.md), and every other host name resolved here fails (`^NOTFOUND`, as in
+# net/dns/mapped_host_resolver_unittest.cc; `localhost` is the second origin of the `warm` case).
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
+LOOPBACK_ONLY_FLAGS = (
+    "--proxy-server=http://127.0.0.1:9",
+    "--host-resolver-rules=MAP * ^NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
+)
+
 
 def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dark_scheme: bool) -> list[str]:
     """The argv after the binary. `dark_scheme` asks for `prefers-color-scheme: dark` for the pages (as
     on Carlos's Mac, where fallback.js needs it); without it Chromium follows the system's appearance."""
+    if urlsplit(url).hostname not in LOOPBACK_HOSTS:
+        raise ValueError(f"not a loopback page: {url}")
     args = [
         "--headless=new",
         f"--user-data-dir={profile}",
         f"--load-extension={extension_dir.resolve()}",
+        *LOOPBACK_ONLY_FLAGS,
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-default-apps",
@@ -48,7 +68,7 @@ def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dar
         "--disable-search-engine-choice-screen",
         "--use-mock-keychain",  # no "Chromium Safe Storage" keychain prompt on his Mac
         "--password-store=basic",
-        "--window-size=1366,683",
+        f"--window-size={VIEWPORT[0]},{VIEWPORT[1] + HEADLESS_UI_HEIGHT}",
         "--disable-backgrounding-occluded-windows",
         "--disable-renderer-backgrounding",
         "--disable-background-timer-throttling",

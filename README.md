@@ -8,7 +8,7 @@
 
 ---
 
-**MyEyes!** is an open-source (MIT) browser extension that turns any site dark — proactively, keyboard-driven, and easy on photophobic eyes. It's a rebranded fork of [Dark Reader](https://github.com/darkreader/darkreader): it keeps Dark Reader's proven dynamic-theme engine and its community-maintained per-site fixes (fetched and cached at runtime), wrapped in a deliberately small, calm UI: one pane, no tabs, no wall of sliders.
+**MyEyes!** is an open-source (MIT) browser extension that turns any site dark — proactively, keyboard-driven, and easy on photophobic eyes. It's a rebranded fork of [Dark Reader](https://github.com/darkreader/darkreader): it keeps Dark Reader's proven dynamic-theme engine and its community-maintained per-site fixes (a copy ships with the extension), wrapped in a deliberately small, calm UI: one pane, no tabs, no wall of sliders.
 
 <p align="center">
   <img width="260" alt="The MyEyes! popup" src="brand/screenshots/popup.png">
@@ -23,7 +23,7 @@
 **Dark by default**
 
 - 🌙 Proactive dark mode for every website, using Dark Reader's dynamic engine, or **Filter+** (a simpler, filter-based engine) when you prefer it.
-- 🔄 Community per-site fixes, fetched and cached from upstream at runtime, with a bundled offline fallback, so popular sites keep looking right.
+- 🔄 Community per-site fixes, bundled with the extension, so popular sites keep looking right. They don't update by themselves: to load Dark Reader's latest files from GitHub in place of the bundled copy each time MyEyes! starts, turn on *Synchronize sites fixes* (popup gear → *Advanced*; off by default).
 - 🖼️ **Tames bright images** (on by default): only things that are surely not photos are inverted (logos, line art, charts and diagrams: flat colour, pixel for pixel), and black logos on transparent backgrounds stay visible. Every photo, product shots on white backgrounds included, is dimmed and never inverted (a negative photo is worse). A dimmed image shows unmodified while the pointer is over it or Tab has focused it. Under Filter+ the engine's own image filter handles photos. There's no switch for it in the UI yet.
 
 **One pane, per site**
@@ -32,6 +32,7 @@
 - **Dynamic · Filter+ · Custom · Theme** cards show where the site's look comes from, with **Brightness, Contrast, Saturation and Sepia** sliders under them.
 - **Named, reusable themes.** Move a slider and the site quietly forks its theme (a pink dot marks unsaved changes). *Save*, *Save as…* or *Revert* from the Theme menu, pin any saved theme to any site, or make one the **Default for new sites**.
 - **Tweaks aren't lost by accident.** Switching cards or themes parks a site's own settings, and the Custom card brings them back. **Reset** (two clicks) drops them for good.
+- **Report a broken page** with the flag in the popup's corner: it opens a GitHub issue already filled in with the page and its settings, and you just send it. [What goes in it](PRIVACY.md).
 
 **Keyboard-first**
 
