@@ -63,7 +63,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 
 **Single purpose**: Make web pages dark, with per-site and named-theme settings, so that bright pages do not hurt light-sensitive eyes.
 
-**Permission justifications** (the manifest's `permissions`, `optional_permissions` and `host_permissions`):
+**Permission justifications** (the manifest's `permissions`, `optional_permissions` and `host_permissions`; the release manifest lists `activeTab`, `alarms`, `fontSettings`, `scripting`, `storage`):
 
 - `host_permissions` `*://*/*` (and content scripts in all frames at `document_start`): the extension recolors every page the user opens, and it must start before the page paints so that a bright page never flashes. It reads a page's styles and colors to darken them and downloads that page's own stylesheets and images again when it needs to recolor ones served from another domain. It sends nothing about the page anywhere.
 - `scripting`: injects the dark theme, and its removal, into the open tabs (including tabs that were already open when the extension was installed or updated).
@@ -71,7 +71,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 - `alarms`: a one-minute alarm that wakes the background service worker (Chrome stops an idle one) so the extension's state and shortcuts keep working, the switch-on-schedule setting (`auto-time-alarm`), and the expiry of the short-lived cache of downloaded stylesheets and images (`network`).
 - `fontSettings`: reads the list of fonts installed in the browser (`chrome.fontSettings.getFontList`, `src/ui/utils.ts`) so the settings pane can offer them in its font picker.
 - `contextMenus` (optional, off until the user turns it on in the settings): an optional right-click menu "MyEyes!" with three entries: turn on or off everywhere, toggle the current site, switch engine.
-- AI Enhance's screenshot (`tabs.captureVisibleTab`, which uses the host permission above): a small picture of the visible tab, analyzed on the device to find its brightest area, neither stored nor sent. UNCONFIRMED before submitting: Chrome's docs say this call needs `<all_urls>` or `activeTab` and do not say whether `*://*/*` is enough (adr/0009).
+- `activeTab`: AI Enhance's screenshot (`tabs.captureVisibleTab`, `src/background/glare-fixer.ts`). Chrome requires `<all_urls>` or `activeTab` for that call and the docs do not say that `*://*/*` is enough, so the manifest asks for `activeTab`: Chrome grants it for the one tab the user is on only when they click the toolbar button or press the extension's shortcut, and the screenshot is only taken on such a press. It adds no install warning. The picture is small, analyzed on the device to find the brightest area, neither stored nor sent. NOT tested in Chrome (adr/0009).
 
 **Remote code**: No. The extension downloads data only (Dark Reader's per-site fix files, and community CSS when the user presses AI Enhance). No remote JavaScript is run. The CSS is sanitized first (remote `url()`, `@import`, `behavior` and `expression()` are dropped, and `@import`s are limited to a short list of hosts).
 

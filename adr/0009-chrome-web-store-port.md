@@ -41,26 +41,36 @@ What is known:
 ## Consequences
 
 - The one headless run (26 cases, release build) loaded the extension in every launch and gave the expected verdict in 18
-  cases. Two cases (`slow`, `lazy`: a natively dark page whose picture is still loading) stayed themed, where Firefox takes the
-  theme off again in its re-check after `load`; the cause is not found (neither the help tab nor the shorter viewport looks
-  likely from the code; the doc has the detail). Six `revisit*` cases (ADR-0007) could not be judged because headless Chromium never saw
-  `prefers-color-scheme: dark`. The `wake` case passed but the worker was never stopped, so the recovery of a stopped
+  cases. Two cases (`slow`, `lazy`: a natively dark page whose picture is still loading) stayed themed. A second headless run
+  (debug build, Carlos's yes, 2026-12-19) and a Firefox re-run found the cause: headless Chromium's viewport was 1366x544
+  against Firefox's 1366x683, and those two pages sit at the detector's threshold (0.082 and 0.086 against 0.08); Firefox at
+  1366x544 fails them the same way. It is the test window, not a Chrome defect, and the theme stays on, the cautious side.
+  Six `revisit*` cases (ADR-0007) could not be judged because headless Chromium never saw
+  `prefers-color-scheme: dark`. The `wake` case passed twice but the worker was never stopped, so the recovery of a stopped
   service worker is untested. Popup and settings, keyboard commands, AI Enhance and Google Chrome 159 itself are untested.
 - That run cost two things worth knowing: a fresh profile makes the **release** build open its help page
   (`github.com/pointtonull/myeyes`) in a tab in front of the test page, which made 26 unplanned github.com fetches and may
   have made the test page a background tab; and the release build prints no detector log.
 - Publishing before those are resolved would ship a build that is only partly tested in Chrome. That is Carlos's call. The
   listing describes the product as it is in Firefox (shortcuts, on-screen confirmation, AI Enhance, Auto leaving a dark
-  page alone); the assessment doc is the list of what was not verified in Chrome, and `slow`/`lazy` bear on the last claim.
-- `AI Enhance` calls `tabs.captureVisibleTab` with only the `*://*/*` host permission. Chrome's `tabs` reference says the
-  method needs "the <all_urls> permission or the activeTab permission" and does not say whether a pattern like `*://*/*`
-  counts (read 2026-12-19). It is untested, and if Chrome refuses, the fix is a manifest change (`activeTab` or
-  `<all_urls>`, which widens permissions) and a new version.
+  page alone); the assessment doc is the list of what was not verified in Chrome. `slow`/`lazy` no longer count against the
+  last claim (they are the test window's height), but ADR-0007's remembered-dark Auto is unjudged in Chrome.
+- `AI Enhance` calls `tabs.captureVisibleTab`, and the Chrome manifest had only the `*://*/*` host permission. Chrome's `tabs`
+  reference says the method needs "the <all_urls> permission or the activeTab permission" and does not say whether
+  `*://*/*` counts. Chromium's `PermissionsData::CanCaptureVisiblePage` (read 2026-12-19) accepts the all-URLs case only if
+  a granted pattern's `match_all_urls()` is true, which the page I could read does not define; I expect it to be true for
+  the literal `<all_urls>` only. So **`activeTab` was added to `src/manifest-chrome-mv3.json`** (Carlos, 2026-12-19: "better
+  fix it before submitting"). Chrome grants it for the current tab when the user clicks the toolbar button or presses a
+  shortcut, and AI Enhance only runs on such a press (`enhance` in `background/extension.ts`); it adds no install warning and
+  no host access beyond the existing `*://*/*` for web pages. The Firefox manifest is unchanged. The fix is **not tested in
+  Chrome** (no way to without another browser run), and the zip built from tag `v0.1.6` does not have it: the Chrome zip has to
+  come from a commit that includes it, so its source is no longer the tag. Which version number it ships under is open.
 
 ## Revisit when
 
-- Carlos allows another headless run: use the debug build (no help tab, detector logged) to settle `slow` and `lazy`, and a
-  worker that is really stopped (the log shows `Welcome to MyEyes!` twice).
+- Carlos allows another headless run (both his allowances are spent): give the window a height that makes the viewport
+  1366x683 like Firefox, and find a way to see a really stopped worker (the log shows `Welcome to MyEyes!` twice); the 54 s
+  of idleness did not stop it.
 - A Chrome user reports the page flashing white or a theme that does not come back: a service-worker wake-up bug is the
   first suspect.
 - The Web Store rejects the CSP, the host permission or the single-purpose text.
@@ -68,7 +78,7 @@ What is known:
 
 ## Evidence
 
-- `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the one run.
+- `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the two runs.
 - `tools/auto_live_check.py --chromium`, `tools/chromium_launch.py` and `tests/tools/test_chromium_launch.py` (69 tool
   tests pass).
 - `chrome-store/listing.md`: the listing text and the permission justifications, each checked against `src/`.
