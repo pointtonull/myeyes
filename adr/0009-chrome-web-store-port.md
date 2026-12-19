@@ -72,7 +72,7 @@ What is known:
   (1,218,371 bytes), status "Pending review", set to publish automatically after review. The dashboard warned that the
   broad host permission may mean an in-depth review (`activeTab` alone cannot darken a page before it paints), and the
   submission went on. The contact email `point.to@gmail.com` is public and verified. The EEA trader declaration on the
-  Settings page is still unanswered. The store listing text is in `chrome-store/listing.md` (its `activeTab` justification
+  Settings page is "non-trader" (Carlos, 2026-12-19; saved through the dashboard). The store listing text is in `chrome-store/listing.md` (its `activeTab` justification
   was entered without the "NOT tested" note, which is for us, not the reviewer).
 
 ## Revisit when
