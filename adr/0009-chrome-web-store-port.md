@@ -63,8 +63,17 @@ What is known:
   fix it before submitting"). Chrome grants it for the current tab when the user clicks the toolbar button or presses a
   shortcut, and AI Enhance only runs on such a press (`enhance` in `background/extension.ts`); it adds no install warning and
   no host access beyond the existing `*://*/*` for web pages. The Firefox manifest is unchanged. The fix is **not tested in
-  Chrome** (no way to without another browser run), and the zip built from tag `v0.1.6` does not have it: the Chrome zip has to
-  come from a commit that includes it, so its source is no longer the tag. Which version number it ships under is open.
+  Chrome** (no way to without another browser run), and the zip built from tag `v0.1.6` does not have it, so the Chrome zip
+  comes from `main` instead: PR #25 (merge commit `65c5ceec8`, 2026-12-19, with the `PRIVACY.md` text) put the manifest line and
+  the privacy text on `main`. That tree is `v0.1.6` plus #23 (`updates.json`) and #24 (the chatgpt.com and capcut.com config), so
+  the Chrome zip is not the Firefox 0.1.6 source. It keeps the version 0.1.6, which both browsers share
+  (`src/manifest.json`); no tag has been made for it.
+- **Submitted 2026-12-19** (Carlos: "fill it, and submit"): item `jijjnfgoeenpghcobiknjjdabfjmfelm`, zip from `65c5ceec8`
+  (1,218,371 bytes), status "Pending review", set to publish automatically after review. The dashboard warned that the
+  broad host permission may mean an in-depth review (`activeTab` alone cannot darken a page before it paints), and the
+  submission went on. The contact email `point.to@gmail.com` is public and verified. The EEA trader declaration on the
+  Settings page is still unanswered. The store listing text is in `chrome-store/listing.md` (its `activeTab` justification
+  was entered without the "NOT tested" note, which is for us, not the reviewer).
 
 ## Revisit when
 

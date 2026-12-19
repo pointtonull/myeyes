@@ -77,7 +77,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 
 **Data usage**: the extension collects no user data. In the dashboard's list, tick nothing. Certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending.
 
-**Privacy policy URL**: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md (the file now also covers Chrome's sync and Chrome's own update checks; the store reads the version on `main`, so it has to be merged and pushed before the dashboard is filled in).
+**Privacy policy URL**: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md (the file now also covers Chrome's sync and Chrome's own update checks; the store reads the version on `main`, and PR #25 put it there on 2026-12-19, merge commit `65c5ceec8`).
 
 ## Distribution tab
 
