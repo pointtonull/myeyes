@@ -2,13 +2,14 @@ import {readFile} from 'node:fs';
 
 import type {StaticTheme} from '../../../src/definitions';
 import {parseInversionFixes, formatInversionFixes} from '../../../src/generators/css-filter';
-import {parseDetectorHints, formatDetectorHints} from '../../../src/generators/detector-hints';
+import {parseDetectorHints, formatDetectorHints, getDetectorHintsFor} from '../../../src/generators/detector-hints';
 import {parseDynamicThemeFixes, formatDynamicThemeFixes} from '../../../src/generators/dynamic-theme';
 import {parseStaticThemes, formatStaticThemes} from '../../../src/generators/static-theme';
+import {indexSitesFixesConfig} from '../../../src/generators/utils/parse';
 import {parseColorSchemeConfig} from '../../../src/utils/colorscheme-parser';
 import type {ParsedColorSchemeConfig} from '../../../src/utils/colorscheme-parser';
 import {parseArray, formatArray, getTextDiffIndex, getTextPositionMessage} from '../../../src/utils/text';
-import {compareURLPatterns} from '../../../src/utils/url';
+import {compareURLPatterns, isURLInList} from '../../../src/utils/url';
 import {rootPath} from '../../support/test-utils';
 
 function readConfig(fileName: string) {
@@ -86,6 +87,15 @@ test('Dark Sites list', async () => {
 
     // sites are properly formatted
     expect(throwIfDifferent(file, formatArray(sites), 'Dark Sites list format error')).not.toThrow();
+});
+
+// MyEyes!: upstream entries that had gone stale; Auto judges these sites by what they paint (adr/0001)
+test('Auto judges chatgpt.com and capcut.com itself', async () => {
+    const hints = await readConfig('detector-hints.config');
+    expect(getDetectorHintsFor('https://chatgpt.com/c/1234', hints, indexSitesFixesConfig(hints))).toBeNull();
+
+    const darkSites = parseArray(await readConfig('dark-sites.config'));
+    expect(isURLInList('https://www.capcut.com/my-edit', darkSites)).toBe(false);
 });
 
 test('Detector Hints config', async () => {

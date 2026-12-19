@@ -152,9 +152,17 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
 - The reading does not model `hue-rotate` (greys are kept; a saturated background moves a
   little in luminance), nor a `filter` that blurs, dims or brightens. Detector hints
   (`src/config/detector-hints.config`) still decide as before for the sites that have one.
+- A detector hint or a `dark-sites.config` entry is upstream's claim about a site, and nothing
+  checks it: when the site changes, the page stays themed (a hint that never matches) or
+  untouched (the dark list) until the entry is edited. Two stale ones were removed 2026-12-19,
+  the `chatgpt.com` hint and the `capcut.com` dark-list entry, so this check decides for both.
+  CapCut's video editor was not looked at: if a dark editor reads as light (video and canvas
+  count as white) it is darkened a second time, the cheaper mistake.
 
 ## Revisit when
 
+- Another hint or dark-list entry turns out stale: have the probe check listed sites too,
+  instead of removing entries one at a time.
 - A page bright on screen under another extension's filter should be fixed by Auto itself:
   cancel the root's filter as AI Enhance does (`unfilterFix`), with the same check that the
   whole frame does not get brighter. Not done: it changes a page the user themed on purpose.
@@ -282,6 +290,12 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   2068 ms as before. Unit tests (376), tsc (`src` and `tests/unit`) and eslint clean. Not run:
   Chrome; his own window (the pages were read in a headless profile, and the fix is not in
   the add-on he has installed).
+- Two stale upstream entries (2026-12-19), read in background tabs of the real pages.
+  `chatgpt.com/c/…`: the server's page carries `data-theme="dark"` and no `data-color-scheme`,
+  which the hint waited for, so the theme stayed on a dark page and turned its header fade
+  (a `currentColor` gradient) light; without the theme the probe read 0.0013 to 0.0022.
+  `capcut.com/my-edit`: 0.976 on a white body, listed as always dark. Unit test in
+  `tests/unit/config/config.tests.ts`, each assertion seen failing before its edit.
 - Not verified: the original failure. In both views the old 16-point test also found no
   light point, so it needs another view (a chip under a sample point) or the race with the
   loading shell, and the user's stored settings could not be read. Other causes that would
