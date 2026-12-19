@@ -76,10 +76,12 @@ Needs: a Firefox debug build (`node tasks/cli.js build --debug --firefox-mv2`, i
 build/debug/firefox), the devDependency web-ext (`npm install`) and Firefox itself. Python
 standard library only. Nothing bright is shown anywhere: it is headless.
 
-In Chromium (`--chromium`, the chrome-mv3 build: `node tasks/cli.js build --debug --chrome-mv3`): the same
-pages, in a throwaway Chromium that tools/chromium_launch.py starts with flags only (no headless, no
-DevTools protocol) and whose window sits off every screen. A first run of a dark page (`probe`) reads the
-window's position from the page itself and stops everything if it landed on a display. One more case:
+In Chromium (`--chromium --allowed`, the chrome-mv3 build: `node tasks/cli.js build --debug --chrome-mv3`):
+the same pages, in a throwaway headless Chromium 138 that tools/chromium_launch.py starts with flags only
+(no DevTools protocol, no window, a throwaway profile). The global browser rule bans headless Chrome, so
+it runs only after Carlos allowed it (`--allowed`; he did on 2026-12-19, for the MyEyes! Chrome task). Every
+case asks for `prefers-color-scheme: dark`, as his dark-mode Mac gives Firefox (flags and a seeded profile;
+the page reports what it saw). A dark-scheme case (`revisit*`) whose page saw light is NOT JUDGED, never ok. One more case:
   wake       white page visited twice, 50 s apart: Chrome stops an idle extension service worker after
              30 s, so the second visit must find the extension working again -> themed both times
 Run it with `--build-dir build/release/chrome-mv3` to check what would ship. Python standard library only.
@@ -447,15 +449,6 @@ PAGES["wake"] = """<!doctype html><meta charset=utf-8><script>%(head)s</script><
 <body><h1>White page, visited twice with the service worker idle between</h1><div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
 <script>const CASE = 'wake'; const WAKE = true; %(script)s</script>"""
 
-# Shown by --probe before any case: dark, so that even a window that lands on a display shows nothing bright
-PROBE_PAGE = """<!doctype html><meta charset=utf-8><title>probe</title><body style="background:#000;margin:0">
-<script>
-fetch('/report', {method: 'POST', body: JSON.stringify({
-    case: 'probe', screenX, screenY, outerWidth, outerHeight,
-    screenW: screen.width, screenH: screen.height, availLeft: screen.availLeft ?? 0, availTop: screen.availTop ?? 0,
-    prefersDark: matchMedia('(prefers-color-scheme: dark)').matches, ua: navigator.userAgent})});
-</script>"""
-
 # cases that only make sense in Chromium (a service worker that can be stopped): not in a Firefox run
 CHROMIUM_ONLY = {"wake"}
 
@@ -568,16 +561,19 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int, chro
 
 def run_chromium(case: str, build_dir: Path, url: str, server: ThreadingHTTPServer, got: threading.Event,
                  report: dict, timeout: int) -> dict | None:
-    """One case in a throwaway Chromium (tools/chromium_launch.py): started in the background with the
-    unpacked build, its window off every screen, no DevTools protocol. The report comes from the page;
+    """One case in a throwaway headless Chromium (tools/chromium_launch.py, the waiver Carlos gave for
+    this task): the unpacked build, no DevTools protocol, no window. The page asks for `prefers-color-scheme:
+    dark` in every case, as every case sees on his dark-mode Mac in Firefox. The report comes from the page;
     what the browser logged (extension errors included) is kept in `log` and its extension lines shown."""
     profile = chromium_launch.new_profile()
+    chromium_launch.seed_dark_scheme(profile)
     log = Path(tempfile.mkdtemp(prefix="chromium-live-check-")) / f"{case}.log"
+    proc = None
     try:
-        chromium_launch.launch(chromium_launch.build_args(profile, build_dir, url, log, case in DARK_SCHEME_CASES))
-        ok = got.wait(timeout)
+        proc = chromium_launch.launch(chromium_launch.build_args(profile, build_dir, url, log, True))
+        ok = got.wait(timeout + (WAKE_IDLE_MS // 1000 if case == "wake" else 0))
     finally:
-        chromium_launch.teardown(profile)
+        chromium_launch.teardown(profile, proc)
         server.shutdown()
     shown = extension_log_lines(log)
     if shown:
@@ -601,38 +597,19 @@ def extension_log_lines(log: Path) -> list[str]:
     return [line.strip()[:240] for line in text.splitlines() if any(k in line for k in keep)]
 
 
-def probe(build_dir: Path, timeout: int) -> bool:
-    """Start Chromium once on a dark page and read where its window is (the page's own screenX/screenY).
-    True when the window is outside the screen; nothing bright is ever shown by a run that starts here."""
-    server, report, got = serve(PROBE_PAGE)
-    url = f"http://127.0.0.1:{server.server_address[1]}/"
-    profile = chromium_launch.new_profile()
-    log = Path(tempfile.mkdtemp(prefix="chromium-live-check-")) / "probe.log"
-    try:
-        chromium_launch.launch(chromium_launch.build_args(profile, build_dir, url, log, True))
-        ok = got.wait(timeout)
-    finally:
-        chromium_launch.teardown(profile)
-        server.shutdown()
-    if not ok:
-        print(f"[probe] no report within {timeout} s: see {log}", file=sys.stderr)
-        return False
-    x, y, w, h = report["screenX"], report["screenY"], report["outerWidth"], report["outerHeight"]
-    left, top = report["availLeft"], report["availTop"]
-    visible = x + w > left and x < left + report["screenW"] and y + h > top and y < top + report["screenH"]
-    print(f"[probe] window at {x},{y} size {w}x{h}, screen {report['screenW']}x{report['screenH']} at {left},{top}: "
-          f"{'ON SCREEN' if visible else 'off screen'}; prefers dark {report['prefersDark']}; {report['ua']}")
-    return not visible
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", choices=sorted(PAGES), action="append", help="case to run (repeatable; default: all)")
     ap.add_argument("--build-dir", type=Path, default=None, help="unpacked build (default: build/debug/firefox, or build/debug/chrome-mv3 with --chromium)")
     ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None, help="Firefox binary (default: web-ext's own lookup)")
-    ap.add_argument("--chromium", action="store_true", help="run in a throwaway Chromium (/Applications/Chromium.app, window off-screen, no DevTools protocol) instead of headless Firefox; needs a chrome-mv3 build")
+    ap.add_argument("--chromium", action="store_true", help="run in a throwaway headless Chromium (/Applications/Chromium.app, no window, no DevTools protocol) instead of headless Firefox; needs a chrome-mv3 build and --allowed")
+    ap.add_argument("--allowed", action="store_true", help="Carlos said a headless Chromium may run this time (the global browser rule bans it; see tools/chromium_launch.py)")
     ap.add_argument("--timeout", type=int, default=90, help="seconds to wait for each report")
     args = ap.parse_args()
+
+    if args.chromium and not args.allowed:
+        print("not run: a headless Chromium needs Carlos's OK each time (global browser rule); pass --allowed once he gave it", file=sys.stderr)
+        return 2
 
     if args.build_dir is None:
         args.build_dir = REPO / ("build/debug/chrome-mv3" if args.chromium else "build/debug/firefox")
@@ -646,16 +623,21 @@ def main() -> int:
     if args.chromium and not chromium_launch.APP.exists():
         print(f"no Chromium at {chromium_launch.APP}", file=sys.stderr)
         return 2
-    if args.chromium and not probe(args.build_dir, args.timeout):
-        print("the Chromium window is not off screen (or never reported): no case was run", file=sys.stderr)
-        return 3
 
     failures = 0
+    unjudged = 0
     for case in cases:
         report = run_case(case, args.build_dir, args.firefox, args.timeout, chromium=args.chromium)
         if report is None:
             failures += 1
             continue
+        if args.chromium and not report.get("prefersDark"):
+            # dark was asked (flags and a seeded profile) and the page still saw light. A case that is about
+            # a dark-scheme page (fallback.js never runs without it) says nothing then: not judged, not ok
+            print(f"[{case}] {'NOT JUDGED' if case in DARK_SCHEME_CASES else 'note'}: the page saw prefers-color-scheme light although dark was asked")
+            if case in DARK_SCHEME_CASES:
+                unjudged += 1
+                continue
         want = EXPECT_THEMED[case]
         # a page left alone must carry no trace of the extension once the verdict is in
         leftover = [] if want else report.get("residue", [])
@@ -710,7 +692,8 @@ def main() -> int:
                   if back > flip_at else f"[{case}]   the theme never came back after the flip at {flip_at} ms")
         if not want or flip_at is not None or case in DARK_SCHEME_CASES:
             print(f"[{case}]   changes ({len(changes)}): " + "; ".join(f"{c['t']}ms {c['what']} {c['text']}" for c in changes))
-    return 1 if failures else 0
+    print(f"{len(cases)} cases: {failures} wrong or without a report, {unjudged} not judged (no dark scheme)")
+    return 1 if failures or unjudged else 0
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
     python3 -m unittest discover -s tests/tools
 """
+import json
 import os
 import sys
 import tempfile
@@ -31,15 +32,40 @@ class BuildArgs(unittest.TestCase):
                 for banned in cl.FORBIDDEN_FLAGS:
                     self.assertFalse(arg.startswith(banned), arg)
 
-    def test_the_window_is_placed_off_screen(self):
-        self.assertIn(f"--window-position={cl.OFFSCREEN_POSITION}", self.args())
-
-    def test_dark_scheme_is_asked_with_force_dark_mode(self):
-        # preferredColorScheme=1 was tried first and the page still saw light (probe, 2026-12-19)
-        self.assertIn("--force-dark-mode", self.args(True))
-        self.assertNotIn("--force-dark-mode", self.args(False))
+    def test_it_is_headless_and_never_opens_a_window(self):
+        # the one waived flag: no window can land on Carlos's screen (a visible one ignored --window-position)
         for dark in (False, True):
-            self.assertFalse([a for a in self.args(dark) if a.startswith("--blink-settings=preferredColorScheme")])
+            self.assertEqual(self.args(dark)[0], "--headless=new")
+            self.assertFalse([a for a in self.args(dark) if a.startswith("--window-position")])
+
+    def test_no_debugging_channel_whatever_the_scheme(self):
+        for dark in (False, True):
+            self.assertFalse([a for a in self.args(dark) if "remote-debugging" in a or "remote-allow" in a])
+
+    def test_dark_scheme_is_asked_both_ways_and_only_when_wanted(self):
+        # either flag may be ignored (the blink setting was, in a visible Chromium): the report says which took
+        self.assertIn("--force-dark-mode", self.args(True))
+        self.assertIn("--blink-settings=preferredColorScheme=1", self.args(True))
+        self.assertNotIn("--force-dark-mode", self.args(False))
+        self.assertFalse([a for a in self.args(False) if a.startswith("--blink-settings")])
+
+
+class Launch(unittest.TestCase):
+    def test_runs_the_binary_directly_in_its_own_session_with_nothing_attached(self):
+        calls = []
+        orig = cl.subprocess.Popen
+        cl.subprocess.Popen = lambda cmd, **kw: calls.append((cmd, kw)) or "proc"
+        try:
+            self.assertEqual(cl.launch(["--headless=new", "http://127.0.0.1:1/"]), "proc")
+        finally:
+            cl.subprocess.Popen = orig
+        cmd, kw = calls[0]
+        self.assertEqual(cmd, [str(cl.BINARY), "--headless=new", "http://127.0.0.1:1/"])
+        self.assertTrue(kw["start_new_session"])
+        self.assertEqual(kw["stdin"], cl.subprocess.DEVNULL)
+
+    def test_the_binary_is_inside_the_chromium_app(self):
+        self.assertEqual(cl.BINARY, cl.APP / "Contents/MacOS/Chromium")
 
 
 class ParsePs(unittest.TestCase):
@@ -60,6 +86,16 @@ class ParsePs(unittest.TestCase):
 
     def test_a_line_that_only_mentions_the_path_as_a_word_still_counts_once_delimited(self):
         self.assertEqual(cl.parse_ps(self.line(5, "tail", "-f", f"{PROFILE}/chrome_debug.log"), PROFILE), [5])
+
+
+class SeedDarkScheme(unittest.TestCase):
+    def test_writes_the_dark_browser_colour_scheme_into_the_profile_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            profile = Path(d) / "chromium-profile-seed"
+            prefs = cl.seed_dark_scheme(profile)
+            self.assertEqual(prefs, profile / "Default" / "Preferences")
+            self.assertEqual(json.loads(prefs.read_text()), {"browser": {"theme": {"color_scheme2": 2}}})
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["chromium-profile-seed"])
 
 
 class TempProfileGuard(unittest.TestCase):

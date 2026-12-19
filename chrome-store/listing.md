@@ -1,0 +1,81 @@
+# MyEyes! on the Chrome Web Store: listing text (draft)
+
+Everything the developer dashboard asks for, in the order it asks. Paste each block as it is. The dashboard
+takes plain text only (no Markdown), so the description below has none.
+
+Package: `build/release/myeyes-chrome-mv3.zip`, built from a clean `git archive` of the release tag with
+`node tasks/cli.js build --release --chrome-mv3` (never from the live working directory). Screenshots are
+the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts as they are.
+
+## Store listing tab
+
+**Name** (from the manifest): MyEyes!
+
+**Summary** (from the manifest, 115 of 132 characters):
+
+    Accessibility-first dark mode for every website. Dark by default, with reusable named themes and keyboard controls.
+
+**Category**: Accessibility. **Language**: English.
+
+**Description**:
+
+    MyEyes! makes every website dark before it can hurt. It is dark mode built for light-sensitive and photophobic eyes: dark by default, driven from the keyboard, with one calm pane instead of a wall of settings.
+
+    DARK BY DEFAULT
+    - Proactive dark mode on every site, with a dynamic-theme engine that recolors the page itself, or Filter+, a simpler filter-based engine.
+    - Auto darkens a page unless it is already dark, so sites with their own dark theme are left alone.
+    - Community per-site fixes keep popular sites looking right. They are downloaded and cached, with an offline copy bundled in the extension.
+    - Tames bright images: logos, line art and charts are inverted, photos are dimmed, and a dimmed image shows unmodified while the pointer is over it.
+
+    ONE PANE, PER SITE
+    - Disabled, Auto or Enabled for the current site.
+    - Brightness, contrast, saturation and sepia sliders.
+    - Named, reusable themes. Save one, pin it to any site, or make it the default for new sites.
+    - AI Enhance, only when you press it, finds the brightest thing still left on the page and fixes it with a community style written in plain CSS.
+
+    KEYBOARD FIRST
+    - Alt+Shift+A toggles darkening for the current site, Alt+Shift+T switches to its next theme, Alt+Shift+E runs AI Enhance (Alt is Option on a Mac).
+    - Three more commands, turning MyEyes! on or off everywhere, switching the default theme and switching the engine, can be bound at chrome://extensions/shortcuts.
+    - Every shortcut answers with a small on-screen confirmation that stays dark even on pages that invert their colors, never takes focus, and honors "reduce motion".
+
+    PRIVATE
+    No accounts, no analytics, no telemetry, and nothing about the pages you visit is sent to the author. The extension only downloads public files: Dark Reader's per-site fixes from GitHub and, when you press AI Enhance, community styles from userstyles.world. Privacy policy: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md
+
+    OPEN SOURCE
+    MyEyes! is free software under the MIT license, built on Dark Reader (https://github.com/darkreader/darkreader, MIT, (c) Dark Reader Ltd.). It is an independent project, not affiliated with or endorsed by Dark Reader. Source code, bug reports and contributions: https://github.com/pointtonull/myeyes
+
+**Screenshots** (1280x800, in this order and with these captions in mind):
+
+1. `amo/screenshots/1-before-after.png`: a bright page hurts, MyEyes! makes it dark before you see it.
+2. `amo/screenshots/2-dark-by-default.png`: Hacker News darkened, with the one-pane popup.
+3. `amo/screenshots/3-themes.png`: save a tweak as a named theme and pin it to any site.
+4. `amo/screenshots/4-on-screen-confirmation.png`: every shortcut answers with a small on-screen confirmation that stays dark.
+
+**Small promo tile** (440x280, required by the dashboard): not made yet.
+
+**Homepage URL**: https://www.pointtonull.dev/myeyes/
+**Support URL**: https://github.com/pointtonull/myeyes/issues
+
+## Privacy practices tab
+
+**Single purpose**: Make web pages dark, with per-site and named-theme settings, so that bright pages do not hurt light-sensitive eyes.
+
+**Permission justifications** (the manifest's `permissions`, `optional_permissions` and `host_permissions`):
+
+- `host_permissions` `*://*/*` (and content scripts in all frames at `document_start`): the extension recolors every page the user opens, and it must start before the page paints so that a bright page never flashes. It reads a page's styles and colors to darken them and downloads that page's own stylesheets and images again when it needs to recolor ones served from another domain. It sends nothing about the page anywhere.
+- `scripting`: injects the dark theme, and its removal, into the open tabs (including tabs that were already open when the extension was installed or updated).
+- `storage`: saves the user's settings, themes and per-site choices.
+- `alarms`: a one-minute alarm that wakes the background service worker (Chrome stops an idle one) so the extension's state and shortcuts keep working, the switch-on-schedule setting (`auto-time-alarm`), and the expiry of the short-lived cache of downloaded stylesheets and images (`network`).
+- `fontSettings`: reads the list of fonts installed in the browser (`chrome.fontSettings.getFontList`, `src/ui/utils.ts`) so the settings pane can offer them in its font picker.
+- `contextMenus` (optional, off until the user turns it on in the settings): an optional right-click menu "MyEyes!" with three entries: turn on or off everywhere, toggle the current site, switch engine.
+- AI Enhance's screenshot (`tabs.captureVisibleTab`, needs the host permission above): a small picture of the visible tab, analyzed on the device to find its brightest area, neither stored nor sent.
+
+**Remote code**: No. The extension downloads data only (Dark Reader's per-site fix files, and community CSS when the user presses AI Enhance). No remote JavaScript is run. The CSS is sanitized first (remote `url()`, `@import`, `behavior` and `expression()` are dropped, and `@import`s are limited to a short list of hosts).
+
+**Data usage**: the extension collects no user data. In the dashboard's list, tick nothing. Certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending.
+
+**Privacy policy URL**: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md (it mentions Firefox only for Firefox's own update checks; add a line for Chrome's before submitting: see the open question in `docs/chrome-port-assessment.md`).
+
+## Distribution tab
+
+Public, all regions, free. Visibility could start as "Unlisted" (reachable by link only) while the review runs.

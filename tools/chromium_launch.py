@@ -1,20 +1,19 @@
-"""Start and stop a throwaway Chromium for a live check: flags only, no DevTools protocol.
+"""Start and stop a throwaway headless Chromium for a live check: flags only, no DevTools protocol.
 
 Carlos's rule is no headless Chrome, no `--remote-debugging-*`, no Playwright/Selenium (`~/CLAUDE.md`,
-"Browser control"); he allowed this one way for the MyEyes! Chrome port (2026-12-19): a visible Chromium
-on a throwaway profile, the extension loaded with `--load-extension`, the window placed off every
-screen, loopback pages only. Nothing drives the browser. Each test page reports what it sees to the
-check's own local server (auto_live_check.py), and anything the extension logs goes to `--log-file`.
+"Browser control"). For the MyEyes! Chrome port he allowed ONE way, on 2026-12-19, as a one-run waiver
+for that task: Chromium 138 (`/Applications/Chromium.app`) with `--headless=new` on a throwaway profile,
+the extension loaded with `--load-extension`, loopback pages only, no Google Chrome, none of his
+profiles. Nothing drives the browser: each test page reports what it sees to the check's own local
+server (auto_live_check.py), and anything the extension logs goes to `--log-file`. Headless means no
+window at all: he chose it after a visible Chromium ignored `--window-position=-6000,-6000` and came up
+at 0,0 on his screen (probe, same day). Any other use needs his yes again.
 
-DOES NOT HOLD (probe, 2026-12-19): `--window-position=-6000,-6000` is ignored on this Mac, Chromium 138's
-window came up at 0,0 on screen. auto_live_check.py's `--probe` (a black page that reports its own
-screenX/screenY) caught it and no case ran, so no white page was shown. Do not run the cases until
-another way to keep the window off the display is agreed.
-
-The browser is started with `open -g -n -a` so it does not take focus or join a running Chromium. It
-is found again by its unique `--user-data-dir`, which is also what teardown deletes (a profile named
-`chromium-profile*` inside the temp dir, nothing else). Standard library only.
+The browser binary is run directly, in its own process group, and found again by its unique
+`--user-data-dir`, which is also what teardown deletes (a profile named `chromium-profile*` inside the
+temp dir, nothing else). Standard library only.
 """
+import json
 import os
 import re
 import shutil
@@ -25,20 +24,20 @@ import time
 from pathlib import Path
 
 APP = Path("/Applications/Chromium.app")
+BINARY = APP / "Contents/MacOS/Chromium"
 PROFILE_PREFIX = "chromium-profile"
 TERM_GRACE = 5.0  # seconds a Chromium gets on SIGTERM before SIGKILL
 KILL_GRACE = 3.0
-# Far outside any display, so a white test page is never painted where Carlos looks. The page itself
-# checks `screenX` before a run (auto_live_check.py `--probe`): macOS may pull a window back on screen.
-OFFSCREEN_POSITION = "-6000,-6000"
 
-FORBIDDEN_FLAGS = ("--headless", "--remote-debugging", "--remote-allow-origins", "--enable-automation")
+# `--headless=new` is the one waived flag (see the docstring); nothing that opens a debugging channel
+FORBIDDEN_FLAGS = ("--remote-debugging", "--remote-allow-origins", "--enable-automation")
 
 
 def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dark_scheme: bool) -> list[str]:
     """The argv after the binary. `dark_scheme` asks for `prefers-color-scheme: dark` for the pages (as
     on Carlos's Mac, where fallback.js needs it); without it Chromium follows the system's appearance."""
     args = [
+        "--headless=new",
         f"--user-data-dir={profile}",
         f"--load-extension={extension_dir.resolve()}",
         "--no-first-run",
@@ -49,10 +48,7 @@ def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dar
         "--disable-search-engine-choice-screen",
         "--use-mock-keychain",  # no "Chromium Safe Storage" keychain prompt on his Mac
         "--password-store=basic",
-        f"--window-position={OFFSCREEN_POSITION}",
-        "--window-size=900,700",
-        # an off-screen window counts as hidden: keep it painting and its timers running, as a visible one
-        "--disable-features=CalculateNativeWinOcclusion",
+        "--window-size=1366,683",
         "--disable-backgrounding-occluded-windows",
         "--disable-renderer-backgrounding",
         "--disable-background-timer-throttling",
@@ -62,21 +58,35 @@ def build_args(profile: Path, extension_dir: Path, url: str, log_file: Path, dar
         url,
     ]
     if dark_scheme:
-        # NOT `--blink-settings=preferredColorScheme=1`: the 2026-12-19 probe passed it and the page still
-        # saw `prefers-color-scheme: light`. snap-free's chrome_trial.mjs uses this one; the first run's
-        # probe reports `prefersDark`, which is what shows whether it took
+        # Both ways, since either may be ignored: with a visible Chromium on this Mac the first alone
+        # (`--blink-settings=preferredColorScheme=1`) left the page at `prefers-color-scheme: light`, and
+        # the second (snap-free's chrome_trial.mjs uses it) was never tried here. Every report carries
+        # `prefersDark`, and auto_live_check.py calls a dark-scheme case INVALID when it came out light.
         args.insert(-1, "--force-dark-mode")
+        args.insert(-1, "--blink-settings=preferredColorScheme=1")
     assert not [a for a in args if a.startswith(FORBIDDEN_FLAGS)], "a flag Carlos's browser rule bans"
     return args
 
 
-def launch(args: list[str]) -> None:
-    """Open a new Chromium instance in the background (no focus change)."""
-    subprocess.run(["open", "-g", "-n", "-a", str(APP), "--args", *args], check=True)
+def launch(args: list[str]) -> subprocess.Popen:
+    """Run Chromium in its own process group with its output discarded (it logs to `--log-file`)."""
+    return subprocess.Popen([str(BINARY), *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def new_profile() -> Path:
     return Path(tempfile.mkdtemp(prefix=PROFILE_PREFIX + "-"))
+
+
+def seed_dark_scheme(profile: Path) -> Path:
+    """Write the profile's Preferences with Chromium's own "browser colour scheme: dark" setting
+    (`browser.theme.color_scheme2`, 0 system / 1 light / 2 dark), which decides `prefers-color-scheme` for
+    pages. A file in the throwaway profile, not a flag and not a protocol. The first headless run showed
+    that `--force-dark-mode` and `--blink-settings=preferredColorScheme=1` leave pages at light."""
+    prefs = profile / "Default" / "Preferences"
+    prefs.parent.mkdir(parents=True, exist_ok=True)
+    prefs.write_text(json.dumps({"browser": {"theme": {"color_scheme2": 2}}}))
+    return prefs
 
 
 def is_temp_profile(path: str | Path) -> bool:
@@ -110,11 +120,24 @@ def _signal(pid: int, sig: int) -> None:
         pass
 
 
-def teardown(profile: Path) -> None:
-    """Quit the Chromium that runs on `profile`, then delete the profile."""
+def _signal_group(proc: subprocess.Popen | None, sig: int) -> None:
+    """Signal the process group that launch() made (its own session, so only this Chromium's tree)."""
+    if proc is None:
+        return
+    try:
+        os.killpg(proc.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def teardown(profile: Path, proc: subprocess.Popen | None = None) -> None:
+    """Quit the Chromium that runs on `profile` (and the process group `launch()` made, when `proc` is
+    given), reap it, then delete the profile."""
     start = time.monotonic()
     termed = False
     while True:
+        if proc is not None:
+            proc.poll()  # reaps it once it has exited, so it is not left as a zombie
         pids = running(profile)
         if not pids:
             break
@@ -123,9 +146,11 @@ def teardown(profile: Path) -> None:
             print(f"chromium teardown: {pids} survived SIGKILL")
             break
         if elapsed > TERM_GRACE:
+            _signal_group(proc, signal.SIGKILL)
             for pid in pids:
                 _signal(pid, signal.SIGKILL)
         elif not termed:
+            _signal_group(proc, signal.SIGTERM)
             for pid in pids:
                 _signal(pid, signal.SIGTERM)
             termed = True
