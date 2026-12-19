@@ -89,6 +89,6 @@ What is known:
 ## Evidence
 
 - `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the two runs.
-- `tools/auto_live_check.py --chromium`, `tools/chromium_launch.py` and `tests/tools/test_chromium_launch.py` (69 tool
+- `tools/auto_live_check.py --chromium`, `tools/chromium_launch.py` and `tests/tools/test_chromium_launch.py` (the tool
   tests pass).
 - `chrome-store/listing.md`: the listing text and the permission justifications, each checked against `src/`.
