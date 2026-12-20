@@ -1,6 +1,6 @@
 # 0010. A flag in the popup reports the broken page as a prefilled GitHub issue
 
-Status: proposed (2026-12-19): built, Carlos has not reviewed it. Not released.
+Status: accepted (2026-12-20). Carlos chose to keep the address site only. Not released.
 
 ## Context
 

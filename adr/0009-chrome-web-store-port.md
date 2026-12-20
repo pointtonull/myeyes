@@ -51,7 +51,8 @@ What is known:
 - That run cost two things worth knowing: a fresh profile makes the **release** build open its help page
   (`github.com/pointtonull/myeyes`) in a tab in front of the test page, which made 26 unplanned github.com fetches and may
   have made the test page a background tab; and the release build prints no detector log. The launcher has blocked
-  non-loopback hosts since (2026-12-19, not yet seen in a live run); the help tab itself still opens.
+  non-loopback hosts since (2026-12-19). A third run (2026-12-20) showed that leaves 127.0.0.1 pages working; the blocking
+  itself is still unseen, and the help tab still opens.
 - Publishing before those are resolved would ship a build that is only partly tested in Chrome. That is Carlos's call. The
   listing describes the product as it is in Firefox (shortcuts, on-screen confirmation, AI Enhance, Auto leaving a dark
   page alone); the assessment doc is the list of what was not verified in Chrome. `slow`/`lazy` no longer count against the
@@ -78,8 +79,8 @@ What is known:
 
 ## Revisit when
 
-- Carlos allows another headless run (both his allowances are spent): run `slow` and `lazy` to confirm that the window
-  height the launcher asks for since (822) gives the pages 1366x683 like Firefox (not yet seen in a live run), and find a
+- Carlos allows another headless run (his three allowances are spent): run `slow` and `lazy` to confirm that the window
+  height the launcher now asks for (875) gives the pages 1366x683 like Firefox (822 gave 630 on 2026-12-20), and find a
   way to see a really stopped worker (the log shows `Welcome to MyEyes!` twice); the 54 s of idleness did not stop it.
 - A Chrome user reports the page flashing white or a theme that does not come back: a service-worker wake-up bug is the
   first suspect.
@@ -88,7 +89,7 @@ What is known:
 
 ## Evidence
 
-- `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the two runs.
+- `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the three runs.
 - `tools/auto_live_check.py --chromium`, `tools/chromium_launch.py` and `tests/tools/test_chromium_launch.py` (the tool
   tests pass).
 - `chrome-store/listing.md`: the listing text and the permission justifications, each checked against `src/`.

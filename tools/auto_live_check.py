@@ -643,6 +643,8 @@ def main() -> int:
                 continue
         if args.chromium and report.get("viewport") != list(chromium_launch.VIEWPORT):
             print(f"[{case}] {'NOT JUDGED' if case in VIEWPORT_CASES else 'note'}: the page saw a {report.get('viewport')} viewport, not {list(chromium_launch.VIEWPORT)}: HEADLESS_UI_HEIGHT in tools/chromium_launch.py is off")
+            # a run needs Carlos's yes, so keep what the page said even when it is not judged
+            print(f"[{case}]   report: {json.dumps({k: v for k, v in report.items() if k != 'changes'})}")
             if case in VIEWPORT_CASES:
                 unjudged += 1
                 continue

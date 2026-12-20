@@ -46,9 +46,9 @@ class BuildArgs(unittest.TestCase):
                 build(url)
 
     def test_the_window_is_tall_enough_to_give_pages_firefoxs_viewport(self):
-        # headless Chromium takes 139 off the height: 683 asked gave pages 544, and `slow` and `lazy` failed
+        # headless Chromium takes 192 off the height with these flags: 822 asked gave pages 630, not 683
         for dark in (False, True):
-            self.assertIn("--window-size=1366,822", self.args(dark))
+            self.assertIn("--window-size=1366,875", self.args(dark))
 
     def test_no_flag_that_the_browser_rule_bans(self):
         for dark in (False, True):
