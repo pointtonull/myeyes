@@ -3,11 +3,12 @@ import {join} from 'path';
 
 import {DEFAULT_SETTINGS} from '../../../src/defaults';
 import type {UserSettings} from '../../../src/definitions';
-import {REPORT_DATA, canReport, consentFrom, reportIssueURL, reportedAddress} from '../../../src/utils/report-issue';
-import type {ReportedPage} from '../../../src/utils/report-issue';
+import {PAGE_DATA, REPORT_DATA, canReport, consentFrom, dataToSend, draftReport, reportIssueURL, reportPayload, reportedAddress} from '../../../src/utils/report-issue';
+import type {IssueContent, ReportDraft, ReportedPage} from '../../../src/utils/report-issue';
 
 const CONTEXT = {version: '1.2.3', debug: false, userAgent: 'TestBrowser/1.0'};
-const ALL = {address: true, details: true};
+const ALL = {address: true, details: true, page: true};
+const NOTHING_TICKED = {screenshot: false, styles: false, details: false};
 
 function makePage(over: Partial<ReportedPage> = {}): ReportedPage {
     return {url: 'https://broken.example/docs', isProtected: false, isInjected: true, isInDarkList: false, isDarkThemeDetected: null, ...over};
@@ -17,8 +18,12 @@ function makeSettings(over: Partial<UserSettings> = {}): UserSettings {
     return {...DEFAULT_SETTINGS, ...over};
 }
 
-function issue(settings = makeSettings(), page = makePage(), context = CONTEXT, consent = ALL) {
-    const link = new URL(reportIssueURL(settings, page, context, consent)!);
+function makeDraft(settings = makeSettings(), page = makePage(), context = CONTEXT): ReportDraft {
+    return {...draftReport(settings, page, context)!, screenshot: 'data:image/png;base64,iVBORw0KGgo=', styles: 'Still light:\n  div.menu'};
+}
+
+function issue(content: Partial<IssueContent> = {}, draft = makeDraft()) {
+    const link = new URL(reportIssueURL(draft, {consent: ALL, ...content}));
     return {link, title: link.searchParams.get('title'), body: link.searchParams.get('body')!};
 }
 
@@ -41,40 +46,21 @@ describe('the reported address is the site only', () => {
     });
 });
 
-describe('the report link', () => {
-    test('opens a new issue on the MyEyes! repository, with no labels', () => {
-        const {link, title} = issue();
-        expect(link.origin + link.pathname).toBe('https://github.com/pointtonull/myeyes/issues/new');
-        expect([...link.searchParams.keys()]).toEqual(['title', 'body']);
-        expect(title).toBe('Broken page: broken.example');
-    });
-
+describe('the draft', () => {
     test('carries what triage needs', () => {
-        const {body} = issue();
-        expect(body).toContain('- Page: https://broken.example/…\n');
-        expect(body).toContain('- Darkened: yes (site set to Auto)');
-        expect(body).toContain('- Look: Dynamic, brightness 100, contrast 100, saturation 100, sepia 0');
-        expect(body).toContain('- AI Enhance fix: no');
-        expect(body).toContain('- Judged already dark: not checked');
-        expect(body).toContain('- On the dark-sites list: no');
-        expect(body).toContain('- Script running on the page: yes');
-        expect(body).toContain('- MyEyes! 1.2.3\n');
-        expect(body).toContain('- TestBrowser/1.0');
-    });
-
-    test('asks to paste the screenshot only when one is on the clipboard', () => {
-        const without = issue().body;
-        expect(without).toContain('(a screenshot helps: paste it here)');
-        expect(without).not.toContain('clipboard');
-        const link = reportIssueURL(makeSettings(), makePage(), CONTEXT, ALL, true)!;
-        const body = new URL(link).searchParams.get('body')!;
-        expect(body).toContain('**Screenshot:** paste it here (⌘V or Ctrl+V). It is on your clipboard');
-        expect(body).toContain('- Page: https://broken.example/…\n');
-    });
-
-    test('the query string never reaches the link', () => {
-        const {link} = issue(makeSettings(), makePage({url: 'https://broken.example/docs?session=topsecret'}));
-        expect(link.href).not.toContain('topsecret');
+        const {address, host, details} = makeDraft();
+        expect(address).toBe('https://broken.example/…');
+        expect(host).toBe('broken.example');
+        expect(details).toEqual([
+            'Darkened: yes (site set to Auto)',
+            'Look: Dynamic, brightness 100, contrast 100, saturation 100, sepia 0',
+            'AI Enhance fix: no',
+            'Judged already dark: not checked',
+            'On the dark-sites list: no',
+            'Script running on the page: yes',
+            'MyEyes! 1.2.3',
+            'TestBrowser/1.0',
+        ]);
     });
 
     test('says how the site is set up', () => {
@@ -82,40 +68,101 @@ describe('the report link', () => {
             disabledFor: ['broken.example'],
             siteFixes: [{url: ['broken.example'], css: 'a {}', target: 'a', source: 'generated', created: 0}],
         });
-        const {body} = issue(settings, makePage({isDarkThemeDetected: true}));
-        expect(body).toContain('- Darkened: no (site set to Disabled)');
-        expect(body).toContain('- AI Enhance fix: yes');
-        expect(body).toContain('- Judged already dark: yes');
+        const {details} = makeDraft(settings, makePage({isDarkThemeDetected: true}));
+        expect(details).toContain('Darkened: no (site set to Disabled)');
+        expect(details).toContain('AI Enhance fix: yes');
+        expect(details).toContain('Judged already dark: yes');
     });
 
     test('marks the extension being off and a dev build', () => {
-        const {body} = issue(makeSettings({enabled: false}), makePage(), {...CONTEXT, debug: true});
-        expect(body).toContain('- Darkened: no (site set to Auto, MyEyes! is off)');
-        expect(body).toContain('- MyEyes! 1.2.3 (dev build)');
+        const {details} = makeDraft(makeSettings({enabled: false}), makePage(), {...CONTEXT, debug: true});
+        expect(details).toContain('Darkened: no (site set to Auto, MyEyes! is off)');
+        expect(details).toContain('MyEyes! 1.2.3 (dev build)');
     });
 
     test('there is none for browser pages or protected sites', () => {
-        expect(reportIssueURL(makeSettings(), makePage({url: 'about:addons'}), CONTEXT, ALL)).toBeNull();
-        expect(reportIssueURL(makeSettings(), makePage({isProtected: true}), CONTEXT, ALL)).toBeNull();
+        expect(draftReport(makeSettings(), makePage({url: 'about:addons'}), CONTEXT)).toBeNull();
+        expect(draftReport(makeSettings(), makePage({isProtected: true}), CONTEXT)).toBeNull();
         expect(canReport(makePage())).toBe(true);
     });
 });
 
+describe('what Send posts', () => {
+    test('everything ticked, the picture as bare base64', () => {
+        const draft = makeDraft();
+        expect(reportPayload(draft, {screenshot: true, styles: true, details: true}, '  menu is white \n')).toEqual({
+            version: 1,
+            site: 'https://broken.example/…',
+            note: 'menu is white',
+            details: draft.details,
+            styles: draft.styles,
+            screenshot: 'iVBORw0KGgo=',
+        });
+    });
+
+    test('nothing unticked goes', () => {
+        const payload = reportPayload(makeDraft(), NOTHING_TICKED, '');
+        expect(payload).toEqual({version: 1, site: 'https://broken.example/…', note: '', details: [], styles: null, screenshot: null});
+    });
+
+    test('a long note is cut', () => {
+        expect(reportPayload(makeDraft(), NOTHING_TICKED, 'x'.repeat(5000)).note).toHaveLength(2000);
+    });
+});
+
+describe('the GitHub link', () => {
+    test('opens a new issue on the MyEyes! repository, with no labels', () => {
+        const {link, title} = issue();
+        expect(link.origin + link.pathname).toBe('https://github.com/pointtonull/myeyes/issues/new');
+        expect([...link.searchParams.keys()]).toEqual(['title', 'body']);
+        expect(title).toBe('Broken page: broken.example');
+    });
+
+    test('carries the draft and the note', () => {
+        const {body} = issue({note: 'menu is white', styles: 'Still light:\n  div.menu'});
+        expect(body).toContain('**What looks wrong?**\n\nmenu is white\n');
+        expect(body).toContain('- Page: https://broken.example/…\n');
+        expect(body).toContain('- Darkened: yes (site set to Auto)');
+        expect(body).toContain('- TestBrowser/1.0');
+        expect(body).toContain('```\nStill light:\n  div.menu\n```');
+    });
+
+    test('asks to paste the screenshot only when one is on the clipboard', () => {
+        const without = issue().body;
+        expect(without).toContain('(a screenshot helps: paste it here)');
+        expect(without).not.toContain('clipboard');
+        expect(issue({copied: true}).body).toContain('**Screenshot:** paste it here (⌘V or Ctrl+V). It is on your clipboard');
+    });
+
+    test('the query string never reaches the link', () => {
+        const draft = makeDraft(makeSettings(), makePage({url: 'https://broken.example/docs?session=topsecret'}));
+        expect(issue({}, draft).link.href).not.toContain('topsecret');
+    });
+
+    test('stays short enough for GitHub: the list goes first, then the end of the note', () => {
+        const long = issue({note: 'menu', styles: 'x'.repeat(9000)});
+        expect(long.link.href.length).toBeLessThanOrEqual(7500);
+        expect(long.body).toContain('menu');
+        expect(long.body).not.toContain('xxx');
+        expect(issue({note: 'é'.repeat(2000)}).link.href.length).toBeLessThanOrEqual(7500);
+    });
+});
+
 describe('only what Firefox\'s data consent allows is sent', () => {
-    const report = (granted: string[]) => issue(makeSettings(), makePage(), CONTEXT, consentFrom(granted));
+    const report = (granted: string[]) => issue({consent: consentFrom(granted), styles: 'div.shop-menu'});
 
     test('nothing granted: an empty form', () => {
         const {title, body} = report([]);
         expect(title).toBe('Broken page');
         expect(body).toContain('- Page: (paste its address here)');
-        expect(body).not.toMatch(/broken\.example|Darkened|MyEyes! 1|TestBrowser/);
+        expect(body).not.toMatch(/broken\.example|Darkened|MyEyes! 1|TestBrowser|shop-menu/);
     });
 
-    test('browsing activity alone: the site, no settings or browser', () => {
+    test('browsing activity alone: the site, no settings, browser or class names', () => {
         const {title, body} = report(['browsingActivity']);
         expect(title).toBe('Broken page: broken.example');
         expect(body).toContain('- Page: https://broken.example/…');
-        expect(body).not.toMatch(/Darkened|TestBrowser/);
+        expect(body).not.toMatch(/Darkened|TestBrowser|shop-menu/);
     });
 
     test('technical data alone: the settings, not the site', () => {
@@ -125,10 +172,22 @@ describe('only what Firefox\'s data consent allows is sent', () => {
         expect(body).not.toContain('broken.example');
     });
 
-    test('the Firefox manifest declares both as optional, and nothing as required', () => {
+    test('class names need the site to be allowed as well', () => {
+        expect(report([PAGE_DATA]).body).not.toContain('shop-menu');
+        expect(report(['browsingActivity', PAGE_DATA]).body).toContain('shop-menu');
+    });
+
+    test('asks for no more than what is ticked', () => {
+        expect(dataToSend(NOTHING_TICKED)).toEqual(['browsingActivity']);
+        expect(dataToSend({...NOTHING_TICKED, details: true})).toEqual(['browsingActivity', 'technicalAndInteraction']);
+        expect(dataToSend({...NOTHING_TICKED, styles: true})).toEqual(['browsingActivity', PAGE_DATA]);
+        expect(dataToSend({screenshot: true, styles: true, details: true})).toEqual([...REPORT_DATA, PAGE_DATA]);
+    });
+
+    test('the Firefox manifest declares all three as optional, and nothing as required', () => {
         const path = join(__dirname, '../../../src/manifest-firefox.json');
         const manifest = JSON.parse(readFileSync(path, 'utf8'));
         expect(manifest.browser_specific_settings.gecko.data_collection_permissions)
-            .toEqual({required: ['none'], optional: REPORT_DATA});
+            .toEqual({required: ['none'], optional: [...REPORT_DATA, PAGE_DATA]});
     });
 });

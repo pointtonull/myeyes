@@ -14,6 +14,7 @@ import {collectRedactionMap} from './redaction-map';
 import {removeSiteFixes, updateSiteFixes} from './site-fixes';
 import {showOSD} from './osd';
 import {createOrUpdateStyle, removeStyle} from './style';
+import {collectStyleList} from './style-list';
 import {createOrUpdateSVGFilter, removeSVGFilter} from './svg-filter';
 import {logWarn, logInfoCollapsed} from './utils/log';
 
@@ -211,9 +212,13 @@ function onMessage(
         return;
     }
 
-    // asked by the popup for the report screenshot; answered at once
+    // asked by the popup for a report; answered at once
     if (message.type === MessageTypeUItoCS.REDACTION_MAP) {
         sendResponse!(collectRedactionMap());
+        return;
+    }
+    if (message.type === MessageTypeUItoCS.STYLE_LIST) {
+        sendResponse!(collectStyleList());
         return;
     }
 

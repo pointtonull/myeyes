@@ -65,5 +65,6 @@ export enum MessageTypeCStoUI {
 
 export enum MessageTypeUItoCS {
     EXPORT_CSS = 'ui-cs-export-css',
-    REDACTION_MAP = 'ui-cs-redaction-map'
+    REDACTION_MAP = 'ui-cs-redaction-map',
+    STYLE_LIST = 'ui-cs-style-list'
 }

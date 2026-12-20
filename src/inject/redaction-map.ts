@@ -11,7 +11,7 @@ const ICON_SIDE = 24;
 const PICTURE_TAGS = new Set(['img', 'video', 'canvas', 'iframe', 'frame', 'object', 'embed', 'image']);
 const WORDLESS_INPUTS = new Set(['checkbox', 'radio', 'range', 'color', 'hidden', 'image']);
 
-function shadowRootOf(el: Element): ShadowRoot | null {
+export function shadowRootOf(el: Element): ShadowRoot | null {
     // Firefox hands content scripts closed roots as a property, Chrome as a call
     const closed = (el as Element & {openOrClosedShadowRoot?: ShadowRoot | null}).openOrClosedShadowRoot;
     if (closed !== undefined) {
@@ -24,7 +24,7 @@ function shadowRootOf(el: Element): ShadowRoot | null {
     return el.shadowRoot;
 }
 
-function parentOf(node: Node): Element | null {
+export function parentOf(node: Node): Element | null {
     return node.parentElement || (node.parentNode as ShadowRoot | null)?.host || null;
 }
 
