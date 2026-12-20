@@ -1,6 +1,6 @@
 {
   "name": "myeyes",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "MyEyes! — accessibility-first dark mode for every website",
   "scripts": {
     "api": "node --max-old-space-size=3072 tasks/cli.js build --api",
