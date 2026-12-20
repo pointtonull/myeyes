@@ -3,7 +3,8 @@
  * Pure, so what leaves the browser is unit-tested. Opening the link already hands its
  * text to GitHub, so only what triage needs goes in (PRIVACY.md lists it), and only
  * what Firefox's data consent allows (adr/0010). Nothing is published until the user
- * presses GitHub's own button.
+ * presses GitHub's own button. A link carries no picture: the redacted screenshot
+ * goes to the clipboard, and the user pastes it (adr/0012).
  */
 import type {TabInfo, UserSettings} from '../definitions';
 
@@ -85,15 +86,31 @@ function detailLines(settings: UserSettings, page: ReportedPage, context: Report
     ];
 }
 
-/** The new-issue link for this page, null when there is nothing to report. */
-export function reportIssueURL(settings: UserSettings, page: ReportedPage, context: ReportContext, consent: ReportConsent): string | null {
+const ASK_FOR_SCREENSHOT = [
+    '**What looks wrong?** (a screenshot helps: paste it here)',
+    '',
+    '',
+];
+
+const PASTE_SCREENSHOT = [
+    '**What looks wrong?**',
+    '',
+    '',
+    '**Screenshot:** paste it here (⌘V or Ctrl+V). It is on your clipboard, with the text made up and the pictures blurred: look at it before you submit.',
+    '',
+    '',
+];
+
+/**
+ * The new-issue link for this page, null when there is nothing to report.
+ * `copied`: the redacted screenshot is on the clipboard.
+ */
+export function reportIssueURL(settings: UserSettings, page: ReportedPage, context: ReportContext, consent: ReportConsent, copied = false): string | null {
     if (!canReport(page)) {
         return null;
     }
     const body = [
-        '**What looks wrong?** (a screenshot helps: paste it here)',
-        '',
-        '',
+        ...(copied ? PASTE_SCREENSHOT : ASK_FOR_SCREENSHOT),
         '---',
         `- Page: ${consent.address ? reportedAddress(page.url) : '(paste its address here)'}`,
         ...(consent.details ? detailLines(settings, page, context) : []),

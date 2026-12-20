@@ -10,6 +10,7 @@ import {collectCSS} from './dynamic-theme/css-collection';
 import {runHoverReveal, stopHoverReveal} from './hover-reveal';
 import {runImageTriage, stopImageTriage} from './image-triage';
 import {handleOffenderRequest} from './offender';
+import {collectRedactionMap} from './redaction-map';
 import {removeSiteFixes, updateSiteFixes} from './site-fixes';
 import {showOSD} from './osd';
 import {createOrUpdateStyle, removeStyle} from './style';
@@ -199,10 +200,20 @@ function sendMessage(message: MessageCStoBG | MessageCStoUI): true | undefined {
     }
 }
 
-function onMessage(message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS) {
+function onMessage(
+    message: MessageBGtoCS | MessageUItoCS | DebugMessageBGtoCS,
+    _sender?: chrome.runtime.MessageSender,
+    sendResponse?: (response: unknown) => void,
+) {
     if (__DEBUG__ && message.type === DebugMessageTypeBGtoCS.RELOAD) {
         logWarn('Cleaning up before update');
         cleanup();
+        return;
+    }
+
+    // asked by the popup for the report screenshot; answered at once
+    if (message.type === MessageTypeUItoCS.REDACTION_MAP) {
+        sendResponse!(collectRedactionMap());
         return;
     }
 

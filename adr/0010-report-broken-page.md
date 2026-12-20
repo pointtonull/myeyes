@@ -30,6 +30,7 @@ and its manifest declared that it collects no data.
 - The listing and the install prompt no longer say only "collects no data": they also name the two optional types, and a
   new install offers a choice for technical data.
 - Reports need a GitHub account and are public.
+- The press also copies a redacted screenshot to paste into the issue (adr/0012).
 - A maintainer gets the site, not the page: ask the reporter, who can also add it before submitting.
 - Before the release that ships this: update the privacy texts pasted into AMO and the Chrome Web Store, and the Chrome
   store's data-use form.

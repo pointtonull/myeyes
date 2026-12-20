@@ -62,6 +62,16 @@ describe('the report link', () => {
         expect(body).toContain('- TestBrowser/1.0');
     });
 
+    test('asks to paste the screenshot only when one is on the clipboard', () => {
+        const without = issue().body;
+        expect(without).toContain('(a screenshot helps: paste it here)');
+        expect(without).not.toContain('clipboard');
+        const link = reportIssueURL(makeSettings(), makePage(), CONTEXT, ALL, true)!;
+        const body = new URL(link).searchParams.get('body')!;
+        expect(body).toContain('**Screenshot:** paste it here (⌘V or Ctrl+V). It is on your clipboard');
+        expect(body).toContain('- Page: https://broken.example/…\n');
+    });
+
     test('the query string never reaches the link', () => {
         const {link} = issue(makeSettings(), makePage({url: 'https://broken.example/docs?session=topsecret'}));
         expect(link.href).not.toContain('topsecret');

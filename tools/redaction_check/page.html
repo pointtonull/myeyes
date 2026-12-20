@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- tools/redaction_check.py: every way of showing words we know of. ?v=a and ?v=b differ in the secrets only. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>redaction check</title>
+<style>
+    * { font-family: monospace !important; }
+    body { margin: 8px; background: #fff; color: #111; font-size: 15px; }
+    h1 { margin: 4px 0; font-size: 34px; }
+    p { margin: 4px 0; }
+    .row { display: flex; gap: 14px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+    .dim { background: #333; color: #555; padding: 4px; }
+    .scroller { width: 260px; height: 60px; overflow: auto; border: 1px solid #999; }
+    .fixed { position: fixed; right: 0; bottom: 0; background: #06c; color: #fff; padding: 6px; }
+    .edge { position: absolute; right: 0; top: 4px; }
+    .left-edge { position: absolute; left: 0; bottom: 0; }
+    .turned { display: inline-block; transform: rotate(8deg); margin: 14px 8px; }
+    .photo { width: 190px; height: 70px; background-size: cover; color: #c00; }
+    .before::before { content: "STYLESHEET " "WORDS"; }
+    .hidden { visibility: hidden; }
+    .clear { opacity: 0; }
+    iframe { width: 220px; height: 60px; border: 1px solid #999; }
+    .big-row span { padding: 0 3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+    const params = new URLSearchParams(location.search);
+    const v = params.get('v');
+    const page = params.get('page');
+    if (page === 'rtl') {
+        document.documentElement.dir = 'rtl';
+    }
+    // the same length and places for spaces in both, so every box is the same
+    const letters = {a: 'WMHKBNRAGEXZ', b: 'ILJTYOQCSDVU'}[v];
+    let at = 0;
+    const word = (n) => Array.from({length: n}, () => letters[at++ % letters.length]).join('');
+    const words = (...sizes) => sizes.map(word).join(' ');
+    const picture = () => {
+        const canvas = Object.assign(document.createElement('canvas'), {width: 200, height: 80});
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fd6';
+        ctx.fillRect(0, 0, 200, 80);
+        ctx.fillStyle = '#048';
+        ctx.fillRect(20, 20, 90, 40);
+        ctx.font = '20px monospace';
+        ctx.fillText('IN A PICTURE', 30, 72);
+        return canvas.toDataURL();
+    };
+    const root = document.getElementById('root');
+    // secret pictures would leak their average colours by design, so the pictures
+    // are the same in both; what they show is checked by eye
+    if (page === 'big') {
+        root.innerHTML = Array.from({length: 3000}, (_, i) =>
+            `<div class="big-row"><span>${i}</span><span>${words(7, 5)}</span><span><b>${word(6)}</b></span><span><a href="#">${word(8)}</a></span><span>${words(4, 4, 4)}</span></div>`).join('');
+    } else {
+        root.innerHTML = `
+            <span class="edge">${word(9)}</span>
+            <h1>${words(6, 9)}</h1>
+            <p>${words(5, 8, 3, 11, 6, 7, 4, 9, 5, 12, 3, 8, 6, 10, 4, 7, 9, 5, 8, 6, 11, 4, 7, 9, 5)}</p>
+            <div class="row">
+                <input value="${words(8, 4)}"> <input placeholder="${words(5, 5)}"> <textarea rows="2">${words(9, 6)}</textarea>
+                <select><option>${words(7, 3)}</option></select> <input type="submit" value="${word(9)}"> <button>${word(7)}</button>
+            </div>
+            <div class="row dim"><span>${words(6, 6, 6)}</span></div>
+            <div class="row">
+                <table border="1"><tr><td>${word(6)}</td><td>${word(9)}</td></tr></table>
+                <ul><li>${words(4, 6)}</li></ul>
+                <div class="scroller">${Array.from({length: 8}, () => `<div>${words(8, 9)}</div>`).join('')}</div>
+                <span class="turned">${words(5, 7)}</span>
+                <svg width="230" height="50"><rect width="230" height="50" fill="#eee"/><text x="8" y="22" font-size="17">${word(12)}</text><text x="8" y="44" font-size="13"><tspan>${word(8)}</tspan></text></svg>
+                <math><mi>${word(5)}</mi><mo>=</mo><mn>4</mn></math>
+            </div>
+            <div class="row">
+                <div id="open"></div> <div id="closed"></div>
+                <div contenteditable="true">${words(6, 4)}</div>
+                <details><summary>${word(8)}</summary></details>
+                <iframe srcdoc="<body style='margin:4px;font:16px monospace'>IN A FRAME"></iframe>
+                <canvas id="drawn" width="180" height="50"></canvas>
+                <img id="photo" width="160" height="64" alt="">
+                <img src="/missing.png?nothing" width="140" height="30" alt="ALT OF A BROKEN IMAGE">
+                <div class="photo">${word(10)}</div>
+                <span class="before">&nbsp;</span>
+            </div>
+            <p class="hidden">${words(9, 9)}</p>
+            <p class="clear">${words(9, 9)}</p>
+            <div class="fixed">${words(5, 5)}</div>
+            <span class="left-edge">${word(8)}</span>
+            <div style="height: 1400px"></div>
+            <p>${words(9, 9)}</p>`;
+        for (const mode of ['open', 'closed']) {
+            document.getElementById(mode).attachShadow({mode}).innerHTML = `<span>${words(4, 7)}</span>`;
+        }
+        const drawn = document.getElementById('drawn').getContext('2d');
+        drawn.font = '22px monospace';
+        drawn.fillStyle = '#070';
+        drawn.fillText('ON A CANVAS', 8, 32);
+        const data = picture();
+        document.getElementById('photo').src = data;
+        document.querySelector('.photo').style.backgroundImage = `url(${data})`;
+    }
+</script>
+</body>
+</html>

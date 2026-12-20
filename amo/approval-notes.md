@@ -4,11 +4,11 @@ MyEyes! is a fork of Dark Reader (MIT). The package is built (TypeScript bundled
 
 HOW TO BUILD THE SUBMITTED PACKAGE
 
-Tested with macOS 26.7 (arm64), Node.js v26.14.0 and npm 11.21.3; nothing else is needed.
+Tested with macOS 26.7 (arm64), Node.js v26.14.0, npm 11.21.3.
 
 1. Unpack the attached source archive (`git archive` of the tag `v<version>`) and `cd` into it.
 2. `npm ci` (installs the exact versions in package-lock.json).
-3. `npm run build:firefox` (about 10 seconds; it ends with "MISSION PASSED").
+3. `npm run build:firefox` (it ends with "MISSION PASSED").
 4. The package is the content of `build/release/firefox/`, zipped. It should match the submitted file.
 
 THIRD-PARTY CODE IN THE PACKAGE
@@ -26,7 +26,7 @@ REMOTE CONTENT (DATA ONLY, NO REMOTE CODE)
 PERMISSIONS
 
 - `<all_urls>` and content scripts in all frames at document_start: the extension recolors every page, and starts early so the page never flashes white.
-- `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance (a small screenshot, analyzed on the device, never stored or sent).
+- `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance, and for the report flag, which paints over text and pictures and copies it to paste. The extension sends no screenshot.
 - `storage`: settings. `alarms`: scheduled checks for the automatic mode. `contextMenus`: an optional right-click item.
 - `theme`: optional, off by default; tints the Firefox window to match the dark page.
 - `data_collection_permissions`: required `none`; optional `browsingActivity`, `technicalAndInteraction` for the popup's report flag, which opens a prefilled GitHub issue (src/utils/report-issue.ts).
