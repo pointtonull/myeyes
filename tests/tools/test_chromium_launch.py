@@ -31,7 +31,7 @@ class BuildArgs(unittest.TestCase):
         for dark in (False, True):
             args = self.args(dark)
             self.assertIn("--proxy-server=http://127.0.0.1:9", args)
-            self.assertIn("--host-resolver-rules=MAP * ^NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", args)
+            self.assertIn("--host-resolver-rules=MAP * ^NOTFOUND,EXCLUDE localhost,EXCLUDE 127.0.0.1", args)
             # either of these would undo the proxy layer
             self.assertFalse([a for a in args if a.startswith(("--proxy-bypass-list", "--no-proxy-server"))])
 

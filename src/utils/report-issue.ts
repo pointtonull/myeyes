@@ -1,8 +1,9 @@
 /**
  * MyEyes!: the prefilled GitHub issue behind the popup's "Report this page" button.
  * Pure, so what leaves the browser is unit-tested. Opening the link already hands its
- * text to GitHub, so only what triage needs goes in (PRIVACY.md lists it). Nothing is
- * published until the user presses GitHub's own button.
+ * text to GitHub, so only what triage needs goes in (PRIVACY.md lists it), and only
+ * what Firefox's data consent allows (adr/0010). Nothing is published until the user
+ * presses GitHub's own button.
  */
 import type {TabInfo, UserSettings} from '../definitions';
 
@@ -19,13 +20,24 @@ export interface ReportContext {
     userAgent: string;
 }
 
-// Only plain lowercase words ("my-edit", "index.html") and locales ("en-US") stay in
-// the path: anything else may be an ID, a token or somebody's name.
-const PLAIN_SEGMENT = /^([a-z]+([-_.][a-z]+)*|[a-z]{2}-[A-Z]{2})$/;
-const MAX_SEGMENT = 24;
-const MAX_PATH = 200;
+/** Firefox's data types for this (manifest `data_collection_permissions.optional`). */
+export const REPORT_DATA = ['browsingActivity', 'technicalAndInteraction'];
 
-/** The page's address as reported (no credentials, query or fragment), null when it is not a web page. */
+/** `address`: which site it is. `details`: the settings, version and browser. */
+export interface ReportConsent {
+    address: boolean;
+    details: boolean;
+}
+
+export function consentFrom(granted: string[] = []): ReportConsent {
+    return {address: granted.includes('browsingActivity'), details: granted.includes('technicalAndInteraction')};
+}
+
+/**
+ * The page's address as reported, null when it is not a web page. The site only:
+ * a path can name a person, a document or a secret, and nothing tells those from
+ * harmless words ("/jane.doe").
+ */
 export function reportedAddress(url: string): string | null {
     let parsed: URL;
     try {
@@ -36,11 +48,7 @@ export function reportedAddress(url: string): string | null {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         return null;
     }
-    const path = parsed.pathname
-        .split('/')
-        .map((part) => !part || (part.length <= MAX_SEGMENT && PLAIN_SEGMENT.test(part)) ? part : '…')
-        .join('/');
-    return parsed.origin + path.slice(0, MAX_PATH);
+    return parsed.origin + (parsed.pathname === '/' ? '/' : '/…');
 }
 
 /** Not for the browser's own pages, nor the sites it keeps extensions out of. */
@@ -55,11 +63,8 @@ function yesNo(value: boolean | null): string {
     return value ? 'yes' : 'no';
 }
 
-/** The new-issue link for this page, null when there is nothing to report. */
-export function reportIssueURL(settings: UserSettings, page: ReportedPage, context: ReportContext): string | null {
-    if (!canReport(page)) {
-        return null;
-    }
+/** How MyEyes! treats the page, what it found there, and what it runs on. */
+function detailLines(settings: UserSettings, page: ReportedPage, context: ReportContext): string[] {
     const {url} = page;
     const mode = siteMode(settings, url);
     const engine = engineName(mode.engine);
@@ -68,12 +73,7 @@ export function reportIssueURL(settings: UserSettings, page: ReportedPage, conte
     const enable = SITE_ENABLE_LABELS[getSiteEnableMode(settings, url)];
     const darkened = settings.enabled && isURLEnabled(url, settings, page);
     const enhanced = (settings.siteFixes || []).some((fix) => isURLInList(url, fix.url));
-    const body = [
-        '**What looks wrong?** (a screenshot helps: paste it here)',
-        '',
-        '',
-        '---',
-        `- Page: ${reportedAddress(url)}`,
+    return [
         `- Darkened: ${yesNo(darkened)} (site set to ${enable}${settings.enabled ? '' : ', MyEyes! is off'})`,
         `- Look: ${look}, brightness ${brightness}, contrast ${contrast}, saturation ${100 - grayscale}, sepia ${sepia}`,
         `- AI Enhance fix: ${yesNo(enhanced)}`,
@@ -82,8 +82,23 @@ export function reportIssueURL(settings: UserSettings, page: ReportedPage, conte
         `- Script running on the page: ${yesNo(page.isInjected)}`,
         `- MyEyes! ${context.version}${context.debug ? ' (dev build)' : ''}`,
         `- ${context.userAgent}`,
+    ];
+}
+
+/** The new-issue link for this page, null when there is nothing to report. */
+export function reportIssueURL(settings: UserSettings, page: ReportedPage, context: ReportContext, consent: ReportConsent): string | null {
+    if (!canReport(page)) {
+        return null;
+    }
+    const body = [
+        '**What looks wrong?** (a screenshot helps: paste it here)',
+        '',
+        '',
+        '---',
+        `- Page: ${consent.address ? reportedAddress(page.url) : '(paste its address here)'}`,
+        ...(consent.details ? detailLines(settings, page, context) : []),
     ].join('\n');
-    const query = new URLSearchParams({title: `Broken page: ${getURLHostOrProtocol(url)}`, body});
+    const title = consent.address ? `Broken page: ${getURLHostOrProtocol(page.url)}` : 'Broken page';
     // no labels: GitHub answers 404 to people who may not set them
-    return `${REPO_URL}/issues/new?${query}`;
+    return `${REPO_URL}/issues/new?${new URLSearchParams({title, body})}`;
 }

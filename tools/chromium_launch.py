@@ -46,7 +46,7 @@ FORBIDDEN_FLAGS = ("--remote-debugging", "--remote-allow-origins", "--enable-aut
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 LOOPBACK_ONLY_FLAGS = (
     "--proxy-server=http://127.0.0.1:9",
-    "--host-resolver-rules=MAP * ^NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
+    "--host-resolver-rules=MAP * ^NOTFOUND,EXCLUDE localhost,EXCLUDE 127.0.0.1",
 )
 
 

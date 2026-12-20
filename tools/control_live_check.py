@@ -151,10 +151,11 @@ KEEP = ["navy-panel", "white-segment", "unchecked-dot", "pale-card", "pale-card-
 ALREADY = ["bootstrap", "material"]
 
 
-def run(build_dir: Path, firefox: str | None, timeout: int) -> dict | None:
+def run(build_dir: Path, firefox: str | None, timeout: int, source: str = PAGE) -> dict | None:
+    """Load `source` in a throwaway Firefox with the build and return what the page posted to /report."""
     report: dict = {}
     got = threading.Event()
-    page = PAGE.replace("__SETTLE__", str(SETTLE_MS)).encode()
+    page = source.replace("__SETTLE__", str(SETTLE_MS)).encode()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):

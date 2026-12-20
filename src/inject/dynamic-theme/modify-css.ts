@@ -17,6 +17,7 @@ import type {ImageDetails} from './image';
 import {getImageDetails, getFilteredImageURL, getSolidColorImageURL, cleanImageProcessingCache, requestBlobURLCheck, isBlobURLCheckResultReady, isConfidentGraphic, tryConvertDataURLToBlobURL} from './image';
 import {modifyBackgroundColor, modifyBorderColor, modifyForegroundColor, modifyGradientColor, modifyShadowColor, clearColorModificationCache} from './modify-colors';
 import {getSheetScope} from './style-scope';
+import {isSurfaceFade, paintFade} from './surface-fade';
 import type {CSSVariableModifier, VariablesStore} from './variables';
 
 
@@ -482,11 +483,25 @@ export function getBgImageModifier(
         const getGradientModifier = (gradient: ParsedGradient) => {
             const {typeGradient, match, hasComma} = gradient;
 
+            // MyEyes!: a fade from currentColor to nothing is the surface showing through, not text
+            if (isSurfaceFade(typeGradient, match, rule.style)) {
+                return (theme: Theme) => {
+                    const stops = theme.mode === 1 ? paintFade(match, modifyGradientColor({r: 255, g: 255, b: 255, a: 1}, theme)) : match;
+                    return `${typeGradient}(${stops})${hasComma ? ', ' : ''}`;
+                };
+            }
+
             const partsRegex = /([^\(\),]+(\([^\(\)]*(\([^\(\)]*\)*[^\(\)]*)?\))?([^\(\), ]|( (?!calc)))*),?/g;
             const colorStopRegex = /^(from|color-stop|to)\(([^\(\)]*?,\s*)?(.*?)\)$/;
 
             const parts = getMatches(partsRegex, match, 1).map((part) => {
                 part = part.trim();
+
+                // MyEyes!: a stop made of the element's colour stays ink. Parsing its color-mix() on the
+                // detached canvas would bake currentColor in as black.
+                if (/currentcolor/i.test(part)) {
+                    return () => part;
+                }
 
                 let rgb = parseColorWithCache(part);
                 if (rgb) {
