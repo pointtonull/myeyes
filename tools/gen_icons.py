@@ -66,7 +66,9 @@ SHADOW = (
 
 
 def outlined(path):
-    """The SVG at `path` with a black outline and a drop shadow behind its strokes."""
+    """The SVG at `path` with a black outline and a drop shadow behind its strokes and filled shapes.
+
+    A shape that must not be filled says fill="none", as SVG's own default fill is black."""
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     root = ET.parse(path).getroot()
     root.set("viewBox", VIEW_BOX)
@@ -74,7 +76,10 @@ def outlined(path):
     under = [copy.deepcopy(element) for element in art]
     for element in under:
         element.set("stroke", "black")
-        element.set("stroke-width", f"{float(element.attrib['stroke-width']) + OUTLINE:g}")
+        element.set("stroke-width", f"{float(element.get('stroke-width', 0)) + OUTLINE:g}")
+        element.set("stroke-linejoin", "round")
+        if element.get("fill") != "none":
+            element.set("fill", "black")
     for element in art:
         root.remove(element)
     group = ET.Element("{http://www.w3.org/2000/svg}g", filter="url(#shadow)")
