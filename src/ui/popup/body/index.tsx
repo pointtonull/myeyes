@@ -11,6 +11,8 @@ import {Page, PageViewer} from '../page-viewer';
 import {Glyph} from '../theme/glyph';
 import ThemePage from '../theme/page';
 
+import {ReportButton} from './report-button';
+
 type PageId = (
     'main'
     | 'theme'
@@ -119,7 +121,7 @@ export default function Body(props: ViewProps) {
                 </header>
             ) : (
                 <header class="m-section m-header">
-                    <span class="m-header__side" />
+                    <ReportButton {...props} />
                     <Logo />
                     <button class="m-header__side m-header__gear" onclick={() => openExtensionPage('options')} aria-label="Settings">
                         <SettingsIcon />

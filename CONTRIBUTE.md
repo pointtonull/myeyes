@@ -148,7 +148,7 @@ npm test
 **Upstream & provenance**
 
 - 🍴 MyEyes! is a fork. Dark Reader's `LICENSE` stays, and [FORK.md](FORK.md) says which commit we forked from. Keep edits to inherited engine files small and explainable.
-- 🌍 **Per-site fixes** (a site that looks wrong): MyEyes! fetches Dark Reader's community fixes at runtime, so a fix sent to [Dark Reader](https://github.com/darkreader/darkreader) helps everyone, us included. Great first contribution.
+- 🌍 **Per-site fixes** (a site that looks wrong): MyEyes! ships a copy of Dark Reader's community fixes and doesn't update it by itself. A fix sent to [Dark Reader](https://github.com/darkreader/darkreader) helps their users first, and ours once we copy it in ([FORK.md](FORK.md)). Great first contribution.
 - ⌨️ On macOS, `Alt` in shortcuts means `Option`.
 
 ---
@@ -161,7 +161,7 @@ src/ui/popup/body/        the popup frame: header, gear, pane background
 src/inject/osd.ts         the on-screen confirmations (drawn); src/utils/osd-message.ts has the wording
 src/background/extension.ts   keyboard commands & settings plumbing
 src/utils/                pure, tested logic: named-themes, site-enable, image-triage, usercss, glare-metric…
-src/config/               bundled per-site fixes (offline fallback; updated from upstream at runtime)
+src/config/               bundled per-site fixes: what runs by default
 tools/                    preview_popup.py, compare_shots.py, triage_live_check.py, auto_live_check.py, sync_locales.py, triage_corpus/, icon & mascot scripts, gen_site.py (site images + fonts)
 tests/unit/               Jest tests
 brand/                    logo, UI kit, the design mockups (brand/reference/*) our UI is aiming at

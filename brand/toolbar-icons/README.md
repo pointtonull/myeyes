@@ -28,3 +28,7 @@ that set found:
   lens). The disabled-bright grey is now neutral so it isn't mistaken for the
   purple disabled-dark.
 - **Rays** are 6 units wide (was 5), to survive 16 px.
+- **Outline and drop shadow** (2026-12-20): a toolbar's colour is the theme's, so
+  the PNGs get a thin black outline and a shadow below. `tools/gen_icons.py` adds
+  them; the SVGs here stay without. The glyph draws at 94% to make room, and the
+  shadow's faint tail is cut at the left and right edges.

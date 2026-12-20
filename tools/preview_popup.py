@@ -162,6 +162,14 @@ function meShowErr(msg, stack) {{
   p.textContent = 'ERROR: ' + msg + '\\n' + (stack || '');
   (document.body || document.documentElement).appendChild(p);
 }}
+// what the popup asked the browser to do (open a tab, ask, close), shown below it
+function meShowCall(call) {{
+  var p = document.createElement('pre');
+  p.style.cssText = 'color:#9a94c8;white-space:pre-wrap;word-break:break-all;width:30rem;font-size:11px;padding:4px 8px';
+  p.textContent = call;
+  document.body.appendChild(p);
+}}
+window.close = function() {{ meShowCall('window.close()'); }};
 var _ce = console.error;
 console.error = function() {{
   try {{ meShowErr('console.error: ' + Array.prototype.map.call(arguments, function(a) {{ return (a && a.stack) || String(a); }}).join(' ')); }} catch (e) {{}}
@@ -279,7 +287,13 @@ window.addEventListener('load', async function() {{
         addListener: function(f) {{ changeListeners.push(f); }},
         removeListener: function(f) {{ changeListeners = changeListeners.filter(function(x) {{ return x !== f; }}); }}
       }},
-      getURL: function(p) {{ return p; }}
+      getURL: function(p) {{ return p; }},
+      getManifest: function() {{ return {{version: '0.0.0'}}; }}
+    }},
+    tabs: {{create: function(o) {{ meShowCall('tabs.create ' + o.url); }}}},
+    permissions: {{  // the person says yes to everything asked
+      request: function(o, cb) {{ DATA.granted = o; meShowCall('permissions.request ' + JSON.stringify(o)); cb(true); }},
+      getAll: function(cb) {{ cb(DATA.granted || {{}}); }}
     }},
     storage: {{local: {{get: function(o, cb) {{ cb && cb({{}}); }}}}}},
     i18n: {{
