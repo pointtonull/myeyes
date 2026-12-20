@@ -8,8 +8,8 @@ export const SITE_URL = 'https://www.pointtonull.dev/myeyes/';
 export const HOMEPAGE_URL = REPO_URL;
 export const ISSUES_URL = `${REPO_URL}/issues/`;
 export const BLOG_URL = `${REPO_URL}/releases/`;
-// Dormant: the inherited news feed is off by default (`fetchNews`) and has no UI toggle.
-// It points at a file that does not exist, so it can never reach another site.
+// Dormant: nothing calls Newsmaker.subscribe(), so the inherited news feed is never fetched,
+// whatever `fetchNews` says (a Dark Reader export has it on). PRIVACY.md lists no such request.
 export const NEWS_URL = `${REPO_URL}/raw/main/docs/news.json`;
 export const DEVTOOLS_DOCS_URL = `${REPO_URL}/blob/main/CONTRIBUTE.md`;
 export const DONATE_URL = REPO_URL;
