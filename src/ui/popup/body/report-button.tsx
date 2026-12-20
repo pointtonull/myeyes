@@ -95,6 +95,11 @@ export function ReportButton(props: ViewProps) {
         context.refresh();
     }
 
+    function answer(consent: ReportConsent) {
+        setAsking(false);
+        open(consent);
+    }
+
     function report() {
         if (!isFirefox) {
             setAsking(true);
@@ -108,22 +113,26 @@ export function ReportButton(props: ViewProps) {
         });
     }
 
-    return [
-        <button
-            class="m-header__side m-header__report"
-            disabled={!enabled}
-            title={title}
-            aria-label={title}
-            onclick={report}
-        >
-            <ReportIcon />
-        </button>,
-        store.asking && enabled ? (
-            <ReportConsentDialog
-                address={reportedAddress(activeTab.url)!}
-                onAnswer={open}
-                onCancel={() => setAsking(false)}
-            />
-        ) : null,
-    ];
+    // one element whether or not the dialog is there: as two siblings of the
+    // header, Malevic moves the button past the gear when the dialog goes away
+    return (
+        <span class="report-flag">
+            <button
+                class="m-header__side m-header__report"
+                disabled={!enabled}
+                title={title}
+                aria-label={title}
+                onclick={report}
+            >
+                <ReportIcon />
+            </button>
+            {store.asking && enabled ? (
+                <ReportConsentDialog
+                    address={reportedAddress(activeTab.url)!}
+                    onAnswer={answer}
+                    onCancel={() => setAsking(false)}
+                />
+            ) : null}
+        </span>
+    );
 }

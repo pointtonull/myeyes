@@ -183,6 +183,8 @@ window.addEventListener('unhandledrejection', function(e) {{
 }});
 var CLICKS = {clicks};
 function meClickTarget(sel) {{
+  // whatever has the keyboard: ":focus" may match nothing in a background tab
+  if (sel === 'focused') {{ return document.activeElement; }}
   if (sel.indexOf('text=') === 0) {{
     var text = sel.slice(5);
     return Array.prototype.find.call(document.querySelectorAll('button'), function(b) {{

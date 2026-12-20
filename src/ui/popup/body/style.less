@@ -200,6 +200,11 @@
         right: 0;
     }
 
+    // the flag's place in the header: only the button takes space
+    .report-flag {
+        display: contents;
+    }
+
     // Chrome's consent step before a report (report-button.tsx), on the overlay
     .report-consent {
         background: #1d1a4a;
@@ -227,7 +232,7 @@
 
         code {
             color: #fff;
-            word-break: break-all;
+            overflow-wrap: anywhere; // whole on its own line when it fits one
         }
 
         &__buttons {
