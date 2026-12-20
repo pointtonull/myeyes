@@ -1,7 +1,7 @@
 # 0013. The report button opens a report page that can mail the author
 
-Status: accepted (2026-12-20). Not released. The receiver is not deployed yet, so `REPORT_ENDPOINT` is empty and the
-page offers GitHub only.
+Status: accepted (2026-12-20). Not released. The receiver was deployed the same day and `REPORT_ENDPOINT` holds its
+address.
 
 ## Context
 
@@ -47,9 +47,8 @@ attached.
   `moz-extension://<uuid>`, which is random for each profile. The script cannot read either.
 - In Chrome the GitHub link always carries the site's address: there is no box for it.
 - Pages in a filter mode get no style list: their computed colors are not the ones seen.
-- **Before the release that ships this**: deploy the receiver and set `REPORT_ENDPOINT` (the privacy texts describe
-  Send), update the AMO and Chrome Web Store texts, and tick *Website content* and *Web history* in Chrome's data-use
-  form.
+- **With the release that ships this**: update the AMO and Chrome Web Store texts, and tick *Website content* and
+  *Web history* in Chrome's data-use form.
 
 ## Revisit when
 
@@ -65,4 +64,7 @@ attached.
   redacted picture and the style list of a test page; a `requestAnimationFrame` probe saw no light frame (6179 frames);
   Send posted `text/plain` with no `Referer` or `Cookie`, once; with `websiteContent` off, Firefox asked and nothing was
   posted until Allow. A refusal is tested in Jest only.
-- **Not tried**: the script on Google's servers, and Chrome.
+- Deployed receiver, 2026-12-20 (Apps Script project *MyEyes! reports*, version 1, asking only to send mail and read the
+  address): a POST with a bad site answered `{"ok":false,"error":"bad site"}` and a good one `{"ok":true}`; then Send on
+  the report page (Firefox 162, debug build) showed *Sent*, and the mail arrived with `screenshot.png`.
+- **Not tried**: Chrome.

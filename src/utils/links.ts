@@ -5,8 +5,8 @@ export const REPO_URL = 'https://github.com/pointtonull/myeyes';
 export const SITE_URL = 'https://www.pointtonull.dev/myeyes/';
 
 // Where the report page's Send posts to: the /exec address of the deployed Apps Script
-// (tools/report-receiver). Empty until it is deployed: the page then offers GitHub only.
-export const REPORT_ENDPOINT: string = '';
+// (tools/report-receiver). Empty it and the page offers GitHub only.
+export const REPORT_ENDPOINT: string = 'https://script.google.com/macros/s/AKfycbxW3kROhw8aCp4MSVhXSeGpJUpk3qI1O7w6MvxE204LqVxNabEmujXYYB_pXM7tbGKeMQ/exec';
 
 // Every other user-facing link lands in the repository.
 export const HOMEPAGE_URL = REPO_URL;
