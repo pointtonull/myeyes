@@ -10,7 +10,7 @@ When you press **AI Enhance**, the extension takes a small screenshot of the vis
 
 ## The only network requests the extension makes
 
-1. **Per-site fixes.** The extension downloads the community-maintained per-site fix files of the open-source Dark Reader project from `raw.githubusercontent.com/darkreader/darkreader`. These requests contain no page addresses or personal data. As with any download, GitHub can see your IP address.
+1. **Per-site fixes, only if you turn on *Synchronize sites fixes*** (Settings → Advanced, off by default). Unless you do, the extension uses only the copy that ships with it. With the option on, the extension downloads community-maintained configuration files of the open-source Dark Reader project, per-site fixes among them, from `raw.githubusercontent.com/darkreader/darkreader`, when you turn it on and each time the extension starts. These requests contain no page addresses or personal data. As with any download, GitHub can see your IP address.
 2. **AI Enhance, only when you ask for it** (the popup button or `Alt+Shift+E`). The extension downloads the public style index from `userstyles.world`, then the community style files that match the current site. A style may import plain CSS from a short fixed list of hosts (`catppuccin.com`, `raw.githubusercontent.com`, `cdn.jsdelivr.net`, `userstyles.world`). The page address itself is never sent, but the style numbers requested can hint at which site you used it on.
 3. **The page's own files.** To recolor a page, the extension may download that page's own stylesheets and images again (for example ones served from another domain than the page). These requests go to the same servers the page already loads from, and nothing is sent anywhere else.
 
