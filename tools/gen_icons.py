@@ -52,8 +52,8 @@ OUTLINE = 4.5  # added to each stroke of the black copy underneath; half shows o
 # so the tile shrinks and sits high, to leave room below for the shadow.
 APP_TILE, APP_AT = 224, (16, 10)
 APP_OUTLINE, APP_DROP, APP_BLUR = 8, 11, 5.6
-# One box for all four states, so the glasses keep their size and place when the state
-# changes. It holds the outline above the rays and the shadow below the lenses (94% size).
+# One box for all four states, so the glyph keeps its size and place when the state
+# changes. It holds the outline around the glyph and the shadow below it (94% size).
 VIEW_BOX = "-2 -3 68 68"
 SHADOW = (
     '<filter xmlns="http://www.w3.org/2000/svg" id="shadow" filterUnits="userSpaceOnUse"'
@@ -66,7 +66,9 @@ SHADOW = (
 
 
 def outlined(path):
-    """The SVG at `path` with a black outline and a drop shadow behind its strokes."""
+    """The SVG at `path` with a black outline and a drop shadow behind its strokes and filled shapes.
+
+    A shape that must not be filled says fill="none", as SVG's own default fill is black."""
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     root = ET.parse(path).getroot()
     root.set("viewBox", VIEW_BOX)
@@ -74,7 +76,10 @@ def outlined(path):
     under = [copy.deepcopy(element) for element in art]
     for element in under:
         element.set("stroke", "black")
-        element.set("stroke-width", f"{float(element.attrib['stroke-width']) + OUTLINE:g}")
+        element.set("stroke-width", f"{float(element.get('stroke-width', 0)) + OUTLINE:g}")
+        element.set("stroke-linejoin", "round")
+        if element.get("fill") != "none":
+            element.set("fill", "black")
     for element in art:
         root.remove(element)
     group = ET.Element("{http://www.w3.org/2000/svg}g", filter="url(#shadow)")

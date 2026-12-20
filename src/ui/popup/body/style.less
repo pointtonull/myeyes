@@ -199,6 +199,62 @@
         position: absolute;
         right: 0;
     }
+
+    // the flag's place in the header: only the button takes space
+    .report-flag {
+        display: contents;
+    }
+
+    // Chrome's consent step before a report (report-button.tsx), on the overlay
+    .report-consent {
+        background: #1d1a4a;
+        border: 1px solid #7152fb;
+        border-radius: 0.75rem;
+        isolation: isolate; // the buttons' glow paints behind them, over the panel
+        margin: 0 @popup-content-padding;
+        outline: none;
+        padding: @indent-large;
+
+        &__title {
+            color: #fbfaff;
+            font-size: @size-text-large;
+            margin: 0 0 @indent-small;
+        }
+
+        p,
+        ul {
+            margin: 0 0 @indent-small;
+        }
+
+        ul {
+            padding-left: 1.1rem;
+        }
+
+        code {
+            color: #fff;
+            overflow-wrap: anywhere; // whole on its own line when it fits one
+        }
+
+        &__buttons {
+            display: flex;
+            flex-direction: column;
+            gap: @indent-small;
+        }
+
+        button {
+            .me-gb();
+            .me-gb-hover();
+            border-radius: 1rem;
+            color: #ddd6ff;
+            cursor: pointer;
+            font: inherit;
+            padding: 0.35rem 0.75rem;
+        }
+
+        button.report-consent__allow {
+            .me-gb-primary();
+        }
+    }
 }
 
 .mobile {

@@ -23,6 +23,9 @@ HTTP so the popup renders as a plain page, and let FoxMCP shoot it full-res.
 Needs: a debug build (build/debug/firefox), the running FoxMCP Firefox, Pillow
 (run with ~/.virtualenvs/p3/bin/python), and ~/bin/foxmcp.screenshot.
 
+A Chrome build works too (--build build/debug/chrome-mv3). "focused" stands for
+whatever has the keyboard: --click "key:focused|Escape".
+
 No focus stealing: the page is shot from a BACKGROUND tab, so your Firefox tab
 and window are left alone (checked: the active tab never changes during a run).
 Firefox clamps a background tab's timers to >= 1 s, so the page's own mock and
@@ -154,7 +157,9 @@ def mock_data(scenario="plain"):
 
 
 MOCK_SCRIPT = """
-<style>html{{background:#15152f}}body{{margin:0 !important}}</style>
+<style>html{{background:#15152f}}
+/* the transform keeps fixed overlays inside the popup's box, as its own window does */
+body{{margin:0 !important;transform:translateZ(0)}}</style>
 <script>
 function meShowErr(msg, stack) {{
   var p = document.createElement('pre');
@@ -181,6 +186,8 @@ window.addEventListener('unhandledrejection', function(e) {{
 }});
 var CLICKS = {clicks};
 function meClickTarget(sel) {{
+  // whatever has the keyboard: ":focus" may match nothing in a background tab
+  if (sel === 'focused') {{ return document.activeElement; }}
   if (sel.indexOf('text=') === 0) {{
     var text = sel.slice(5);
     return Array.prototype.find.call(document.querySelectorAll('button'), function(b) {{
@@ -282,7 +289,14 @@ window.addEventListener('load', async function() {{
   var mock = {{
     runtime: {{
       connect: function(o) {{ return port(o && o.name); }},
-      sendMessage: function(msg) {{ applyMessage(msg); }},
+      sendMessage: function(msg, cb) {{
+        // a Chrome build asks for its data this way, a Firefox one through a port
+        if (cb && msg.type === 'ui-bg-get-data') {{
+          meDefer(function() {{ cb({{data: DATA}}); }});
+          return;
+        }}
+        applyMessage(msg);
+      }},
       onMessage: {{
         addListener: function(f) {{ changeListeners.push(f); }},
         removeListener: function(f) {{ changeListeners = changeListeners.filter(function(x) {{ return x !== f; }}); }}
