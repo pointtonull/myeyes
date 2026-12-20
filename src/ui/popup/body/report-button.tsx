@@ -66,8 +66,9 @@ function ReportConsentDialog(props: ConsentProps) {
 }
 
 /**
- * The flag opposite the gear: a GitHub issue about the current page, already filled
- * in (utils/report-issue), after the user's consent; the user sends it there.
+ * The flag button at the bottom of the main pane: a GitHub issue about the current
+ * page, already filled in (utils/report-issue), after the user's consent; the user
+ * sends it there.
  */
 export function ReportButton(props: ViewProps) {
     const context = getContext();
@@ -113,18 +114,18 @@ export function ReportButton(props: ViewProps) {
         });
     }
 
-    // one element whether or not the dialog is there: as two siblings of the
-    // header, Malevic moves the button past the gear when the dialog goes away
+    // one element whether or not the dialog is there: as two siblings, Malevic
+    // reorders the button's neighbours when the dialog goes away
     return (
         <span class="report-flag">
             <button
-                class="m-header__side m-header__report"
+                class="me-report"
                 disabled={!enabled}
                 title={title}
-                aria-label={title}
                 onclick={report}
             >
                 <ReportIcon />
+                This page is broken! Help! 😖
             </button>
             {store.asking && enabled ? (
                 <ReportConsentDialog

@@ -39,10 +39,9 @@
         width: 1.85rem;
     }
 
-    // gear (and the report flag opposite it): a round GlowButton, softly lit
-    // from the top-left like the mockup
+    // gear and Back: a round GlowButton, softly lit from the top-left like the
+    // mockup
     .m-header__gear,
-    .m-header__report,
     .m-header__back {
         .me-gb();
         .me-gb-hover();
@@ -200,9 +199,52 @@
         right: 0;
     }
 
-    // the flag's place in the header: only the button takes space
+    // wraps the report button and Chrome's dialog: only the button takes space
     .report-flag {
         display: contents;
+    }
+
+    // "This page is broken!" at the bottom of the main pane: the one pink
+    // control, so it stands out without being bright
+    .m-report {
+        isolation: isolate; // the glow paints behind the button
+    }
+
+    .me-report {
+        .me-gb();
+        .me-gb-hover();
+        --gb-surface-top: rgba(128, 36, 118, 0.6);
+        --gb-surface-bottom: rgba(96, 28, 100, 0.6);
+        --gb-light: rgba(255, 200, 245, 0.16);
+        --gb-inner: rgba(239, 85, 237, 0.4);
+        --gb-ring-a: #ffb3fd;
+        --gb-ring-b: #c247c6;
+        --gb-ring-c: #e267e4;
+        --gb-ring-width: 1.5px;
+        --gb-glow: #ef55ed;
+        --gb-glow-opacity: 0.35;
+        align-items: center;
+        border-radius: 1.1rem;
+        color: #ffe3fe;
+        cursor: pointer;
+        display: flex;
+        font-size: @size-text-large;
+        font-weight: 700;
+        gap: 0.45rem;
+        justify-content: center;
+        min-height: 2.35rem;
+        padding: 0.4rem 0.6rem;
+        width: 100%;
+
+        svg {
+            flex: none;
+            height: 1.05rem;
+            width: 1.05rem;
+        }
+
+        &:disabled {
+            cursor: default;
+        }
     }
 
     // Chrome's consent step before a report (report-button.tsx), on the overlay
@@ -344,14 +386,15 @@
         padding-top: 0.5rem;
     }
 
-    // MyEyes! pane height: just the main page's content, close to the
-    // mockup's 4:5 (DR's 27.5rem left a dead band at the bottom)
-    // body = header (1.85) + gap (1) + pages
-    .m-body-short { height: 25.65rem; }
+    // MyEyes! pane height: just the main page's content and the report button
+    // (DR's 27.5rem left a dead band at the bottom)
+    // body = header (1.85) + gap (1) + pages (23.2) + gap (0.75) + report (2.35)
+    .m-body-short { height: 29.15rem; }
     .m-section.pages-section {
-        height: 22.8rem;
+        height: 23.2rem;
         margin-top: 1rem;
     }
+    .m-section.m-report { margin-top: 0.75rem; }
 
     // Advanced Tweaks: taller (a popup may be 600px high), the page scrolls
     // inside and the header with its Back arrow stays put

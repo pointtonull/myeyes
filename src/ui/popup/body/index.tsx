@@ -121,7 +121,8 @@ export default function Body(props: ViewProps) {
                 </header>
             ) : (
                 <header class="m-section m-header">
-                    <ReportButton {...props} />
+                    {/* as wide as the gear, so the logo stays centred */}
+                    <span class="m-header__side" />
                     <Logo />
                     <button class="m-header__side m-header__gear" onclick={() => openExtensionPage('options')} aria-label="Settings">
                         <SettingsIcon />
@@ -145,6 +146,11 @@ export default function Body(props: ViewProps) {
                     </Page>
                 </PageViewer>
             </section>
+            {isAdvanced ? null : (
+                <section class="m-section m-report">
+                    <ReportButton {...props} />
+                </section>
+            )}
             <Overlay />
         </body>
     );
