@@ -4,6 +4,10 @@ export const REPO_URL = 'https://github.com/pointtonull/myeyes';
 // tasks/bundle-api.js (the API banner), which cannot import this file.
 export const SITE_URL = 'https://www.pointtonull.dev/myeyes/';
 
+// Where the report page's Send posts to: the /exec address of the deployed Apps Script
+// (tools/report-receiver). Empty until it is deployed: the page then offers GitHub only.
+export const REPORT_ENDPOINT: string = '';
+
 // Every other user-facing link lands in the repository.
 export const HOMEPAGE_URL = REPO_URL;
 export const ISSUES_URL = `${REPO_URL}/issues/`;

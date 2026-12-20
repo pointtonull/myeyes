@@ -1,0 +1,121 @@
+@import "../theme";
+@import "../shared";
+@import "../popup/main-page/glow";
+
+body {
+    margin: 0;
+    padding: 1.5rem 1rem;
+}
+
+.report {
+    font-size: 0.875rem;
+    isolation: isolate; // the buttons' glow paints behind them
+    line-height: 1.5;
+    margin: 0 auto;
+    max-width: 44rem;
+
+    h1 {
+        color: #fbfaff;
+        font-size: 1.4rem;
+        margin: 0 0 @indent-small;
+    }
+
+    code {
+        color: #fff;
+        overflow-wrap: anywhere;
+    }
+
+    textarea {
+        background: @color-input-back;
+        border: 1px solid @color-border;
+        border-radius: 0.5rem;
+        box-sizing: border-box;
+        color: @color-input-fore-active;
+        font: inherit;
+        padding: @indent-small;
+        resize: vertical;
+        width: 100%;
+
+        &:focus {
+            border-color: #b9a2ff;
+            outline: none;
+        }
+    }
+
+    &__label {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 0.25rem;
+    }
+
+    &__part {
+        border-top: 1px solid @color-control-back;
+        padding: @indent-small 0;
+    }
+
+    &__toggle {
+        align-items: center;
+        cursor: pointer;
+        display: flex;
+        font-weight: 700;
+        gap: @indent-small;
+
+        input {
+            accent-color: @color-control-active;
+        }
+    }
+
+    &__hint {
+        color: @color-input-fore-placeholder;
+        margin: 0.25rem 0;
+    }
+
+    &__shot {
+        border: 1px solid @color-border;
+        border-radius: 0.5rem;
+        box-sizing: border-box;
+        max-width: 100%;
+    }
+
+    &__list {
+        margin: 0.25rem 0 0;
+    }
+
+    pre&__list {
+        overflow-x: auto;
+        white-space: pre-wrap;
+    }
+
+    &__buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: @indent-small;
+        margin-top: @indent-large;
+
+        button {
+            .me-gb();
+            .me-gb-hover();
+            border-radius: 1.1rem;
+            color: #ddd6ff;
+            cursor: pointer;
+            font: inherit;
+            font-weight: 700;
+            min-height: 2.35rem;
+            padding: 0.4rem 1.2rem;
+        }
+
+        button.report__send {
+            .me-gb-primary();
+        }
+
+        button:disabled {
+            cursor: default;
+        }
+    }
+
+    &__status {
+        color: #fff;
+        font-weight: 700;
+        min-height: 1.5em;
+    }
+}

@@ -1,20 +1,21 @@
 /**
- * MyEyes!: the report's screenshot, redacted (utils/redaction) and put on the
- * clipboard for the user to paste into the GitHub form: a new-issue link cannot
- * carry a picture, and there is no server to hold one (adr/0012).
+ * MyEyes!: what a report takes from the page: the redacted screenshot
+ * (utils/redaction, adr/0012) and the style list (inject/style-list, adr/0013).
+ * Both are made while the popup is open, with the reported tab still showing, and
+ * stay on the device until the report page sends them.
  */
 import {MessageTypeUItoCS} from '../../../utils/message';
 import {mergeMaps, redact} from '../../../utils/redaction';
 import type {RedactionMap} from '../../../utils/redaction';
 
-/** The form must open even if the page or the capture never answers. */
+/** The report page must open even if the page or the capture never answers. */
 const TIMEOUT_MS = 5000;
 
-function askMap(tabId: number): Promise<RedactionMap> {
+function askPage<T>(tabId: number, type: MessageTypeUItoCS): Promise<T> {
     return new Promise((resolve, reject) => {
-        chrome.tabs.sendMessage(tabId, {type: MessageTypeUItoCS.REDACTION_MAP}, {frameId: 0}, (map: RedactionMap | null) => {
+        chrome.tabs.sendMessage(tabId, {type}, {frameId: 0}, (answer: T | null) => {
             const error = chrome.runtime.lastError;
-            error || !map ? reject(new Error(error?.message || 'the page cannot be redacted')) : resolve(map);
+            error || answer == null ? reject(new Error(error?.message || 'the page did not answer')) : resolve(answer);
         });
     });
 }
@@ -40,45 +41,34 @@ function assertShowing(tabId: number): Promise<void> {
     });
 }
 
-/** Never a picture without the page's boxes: what cannot be redacted is not copied. */
-export async function redactedScreenshot(tabId: number): Promise<Blob> {
-    const before = await askMap(tabId);
+/** Never a picture without the page's boxes: what cannot be redacted is not kept. */
+async function redactedScreenshot(tabId: number): Promise<string> {
+    const before = await askPage<RedactionMap>(tabId, MessageTypeUItoCS.REDACTION_MAP);
     await assertShowing(tabId);
     const shot = new Image();
     shot.src = await capture();
     await assertShowing(tabId);
-    const after = await askMap(tabId);
+    const after = await askPage<RedactionMap>(tabId, MessageTypeUItoCS.REDACTION_MAP);
     await shot.decode();
     const canvas = Object.assign(document.createElement('canvas'), {width: shot.width, height: shot.height});
     const ctx = canvas.getContext('2d')!;
     ctx.drawImage(shot, 0, 0);
     redact(ctx, document.createElement('canvas').getContext('2d')!, mergeMaps(before, after));
-    return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('no image')), 'image/png'));
+    return canvas.toDataURL('image/png');
 }
 
-/**
- * Call it from the click itself: the browser takes a clipboard write only then,
- * so the picture is handed over as a promise. Resolves to whether it was copied.
- */
-export function copyRedactedScreenshot(tabId: number, allowed: Promise<boolean>): Promise<boolean> {
-    const image = allowed.then((yes) => {
-        if (!yes) {
-            throw new Error('not allowed');
-        }
-        return Promise.race([
-            redactedScreenshot(tabId),
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), TIMEOUT_MS)),
-        ]);
-    });
-    // handled by the write below, when there is one
-    image.catch(() => {});
-    let written: Promise<boolean>;
-    try {
-        written = navigator.clipboard.write([new ClipboardItem({'image/png': image})]).then(() => true, () => false);
-    } catch (err) {
-        written = Promise.resolve(false);
-    }
-    // the form opens even if the clipboard never answers
-    const givenUp = allowed.then((yes) => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), yes ? TIMEOUT_MS + 1000 : 0)));
-    return Promise.race([written, givenUp]);
+/** null for whatever fails or takes too long. */
+function orNothing(promise: Promise<string>): Promise<string | null> {
+    return Promise.race([
+        promise.catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS)),
+    ]);
+}
+
+export async function takeFromPage(tabId: number): Promise<{screenshot: string | null; styles: string | null}> {
+    // one after the other: reading the styles switches the theme off for an
+    // instant, which must not run into the capture
+    const screenshot = await orNothing(redactedScreenshot(tabId));
+    const styles = await orNothing(askPage<string>(tabId, MessageTypeUItoCS.STYLE_LIST));
+    return {screenshot, styles};
 }
