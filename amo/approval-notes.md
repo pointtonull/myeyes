@@ -20,7 +20,7 @@ THIRD-PARTY CODE IN THE PACKAGE
 
 REMOTE CONTENT (DATA ONLY, NO REMOTE CODE)
 
-- Dark Reader's per-site fix files (plain text, parsed as data) from raw.githubusercontent.com/darkreader/darkreader (src/background/config-manager.ts), with a bundled copy in `config/` as the offline fallback.
+- Dark Reader's per-site fix files (plain text, parsed as data), bundled in `config/`. Only with "Synchronize sites fixes" on (off by default) does src/background/config-manager.ts fetch them from raw.githubusercontent.com/darkreader/darkreader.
 - Only when the user presses AI Enhance: the public style index and CSS files from userstyles.world (src/background/glare-fixer.ts). The CSS is sanitized by src/utils/usercss.ts (remote `url()`, `@import`, `-moz-binding`, `behavior` and `expression()` are dropped); LESS imports are limited to a short host allowlist (src/utils/less-imports.ts).
 - To recolor a page, the background page may download that page's own stylesheets and images again (src/background/utils/network.ts).
 - No analytics, no telemetry, no remote JavaScript. The privacy policy is PRIVACY.md.

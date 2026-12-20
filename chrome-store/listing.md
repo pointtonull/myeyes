@@ -24,7 +24,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
     DARK BY DEFAULT
     - Proactive dark mode on every site, with a dynamic-theme engine that recolors the page itself, or Filter+, a simpler filter-based engine.
     - Auto darkens a page unless it is already dark, so sites with their own dark theme are left alone.
-    - Community per-site fixes keep popular sites looking right. They are downloaded and cached, with an offline copy bundled in the extension.
+    - Community per-site fixes keep popular sites looking right. A copy comes with the extension; loading Dark Reader's latest from GitHub is off unless you turn on "Synchronize sites fixes" in the settings.
     - Tames bright images: logos, line art and charts are inverted, photos are dimmed, and a dimmed image shows unmodified while the pointer is over it.
 
     ONE PANE, PER SITE
@@ -39,7 +39,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
     - Every shortcut answers with a small on-screen confirmation that stays dark even on pages that invert their colors, never takes focus, and honors "reduce motion".
 
     PRIVATE
-    No accounts, no analytics, no telemetry, and nothing about the pages you visit is sent to the author. The extension only downloads public files: Dark Reader's per-site fixes from GitHub and, when you press AI Enhance, community styles from userstyles.world. Privacy policy: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md
+    No accounts, no analytics, no telemetry, and nothing about the pages you visit is sent to the author. To recolor a page, the extension may download that page's own styles and images again. The other files it downloads are public ones you ask for: community styles from userstyles.world when you press AI Enhance, and Dark Reader's per-site fixes from GitHub if you turn on "Synchronize sites fixes". Privacy policy: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md
 
     OPEN SOURCE
     MyEyes! is free software under the MIT license, built on Dark Reader (https://github.com/darkreader/darkreader, MIT, (c) Dark Reader Ltd.). It is an independent project, not affiliated with or endorsed by Dark Reader. Source code, bug reports and contributions: https://github.com/pointtonull/myeyes
@@ -73,7 +73,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 - `contextMenus` (optional, off until the user turns it on in the settings): an optional right-click menu "MyEyes!" with three entries: turn on or off everywhere, toggle the current site, switch engine.
 - `activeTab`: AI Enhance's screenshot (`tabs.captureVisibleTab`, `src/background/glare-fixer.ts`). Chrome requires `<all_urls>` or `activeTab` for that call and the docs do not say that `*://*/*` is enough, so the manifest asks for `activeTab`: Chrome grants it for the one tab the user is on only when they click the toolbar button or press the extension's shortcut, and the screenshot is only taken on such a press. It adds no install warning. The picture is small, analyzed on the device to find the brightest area, neither stored nor sent. NOT tested in Chrome (adr/0009).
 
-**Remote code**: No. The extension downloads data only (Dark Reader's per-site fix files, and community CSS when the user presses AI Enhance). No remote JavaScript is run. The CSS is sanitized first (remote `url()`, `@import`, `behavior` and `expression()` are dropped, and `@import`s are limited to a short list of hosts).
+**Remote code**: No. The extension downloads data only: community CSS when the user presses AI Enhance, and Dark Reader's per-site fix files only if the user turns on "Synchronize sites fixes" (off by default; a copy is in the package). No remote JavaScript is run. The CSS is sanitized first (remote `url()`, `@import`, `behavior` and `expression()` are dropped, and `@import`s are limited to a short list of hosts).
 
 **Data usage**: the extension collects no user data. In the dashboard's list, tick nothing. Certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending.
 
