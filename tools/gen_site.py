@@ -24,6 +24,10 @@ derived here. Never point the page at ../brand/. Outputs, in docs/assets/:
   social-preview.jpg      1200x630 link-preview card (og:image, GitHub's "Social
                           preview"): the whole before -> after scene. It is only
                           ever seen as a thumbnail elsewhere.
+  example-SITE-*.webp     real sites with MyEyes!, shot by tools/before_after.py into
+                          brand/screenshots/: the darkened page, and the split
+                          picture whose left half is bright white, which the page
+                          shows only when asked (a closed <details>).
   fonts/                  Open Sans (the extension's UI typeface, Apache-2.0)
                           subset to Latin, as woff2, plus its LICENSE.txt. Self
                           hosted on purpose: the page promises "collects
@@ -44,6 +48,9 @@ REPO = os.path.join(HERE, "..")
 BRAND = os.path.join(REPO, "brand")
 KIT = os.path.join(BRAND, "ui-kit", "brand")
 ART = os.path.join(BRAND, "reference", "before-after.png")
+EXAMPLES = {f"{site}-{kind}": os.path.join(BRAND, "screenshots", f"{site}-{kind}.{extension}")
+            for site, extension in (("nicklevesque", "png"), ("brookeshaden", "jpg"))
+            for kind in ("after", "before-after")}
 FONTS = os.path.join(REPO, "src", "ui", "assets", "fonts")
 OUT = os.path.join(REPO, "docs", "assets")
 
@@ -99,6 +106,11 @@ def build_social():
     card.save(os.path.join(OUT, "social-preview.jpg"), quality=88, optimize=True, progressive=True)
 
 
+def build_examples():
+    for name, source in EXAMPLES.items():
+        Image.open(source).convert("RGB").save(os.path.join(OUT, f"example-{name}.webp"), quality=86, method=6)
+
+
 def build_mark():
     for name in ("logo-mark.svg", "logo-mark-64.png"):
         shutil.copyfile(os.path.join(KIT, name), os.path.join(OUT, name.replace("logo-", "")))
@@ -127,6 +139,7 @@ def check_glare():
         "hero crop": paint_out(im, ARROW_BOX).crop(HERO_BOX),
         "social card (whole scene)": im.crop(SOCIAL_BOX),
         "stressed half (not on the page)": im.crop((0, 105, 720, 911)),
+        **{name: Image.open(source).convert("RGB") for name, source in EXAMPLES.items()},
     }
     for name, crop in paths.items():
         lum = lstar(np.asarray(crop).astype(float))
@@ -145,8 +158,9 @@ def main():
     build_mark()
     size = build_hero()
     build_social()
+    build_examples()
     build_fonts()
-    print(f"wrote {os.path.relpath(OUT)}: hero {size[0]}x{size[1]}, social-preview 1200x630, mark, fonts")
+    print(f"wrote {os.path.relpath(OUT)}: hero {size[0]}x{size[1]}, social-preview 1200x630, examples, mark, fonts")
 
 
 if __name__ == "__main__":
