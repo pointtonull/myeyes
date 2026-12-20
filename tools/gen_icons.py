@@ -52,8 +52,8 @@ OUTLINE = 4.5  # added to each stroke of the black copy underneath; half shows o
 # so the tile shrinks and sits high, to leave room below for the shadow.
 APP_TILE, APP_AT = 224, (16, 10)
 APP_OUTLINE, APP_DROP, APP_BLUR = 8, 11, 5.6
-# One box for all four states, so the glasses keep their size and place when the state
-# changes. It holds the outline above the rays and the shadow below the lenses (94% size).
+# One box for all four states, so the glyph keeps its size and place when the state
+# changes. It holds the outline around the glyph and the shadow below it (94% size).
 VIEW_BOX = "-2 -3 68 68"
 SHADOW = (
     '<filter xmlns="http://www.w3.org/2000/svg" id="shadow" filterUnits="userSpaceOnUse"'
