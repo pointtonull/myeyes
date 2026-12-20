@@ -47,13 +47,20 @@ tint of the text again and not black.
   or two-sided gradient used to come out near-black by accident and is now a tint of the light text colour,
   like the bare `currentColor` stops next to it.
 - Not covered: Tailwind's `from-current` (its stops are variables), radial and conic gradients.
-- `color-mix()` outside gradients still goes to the canvas parser (its own task).
+- Amended 2026-12-20: a `color-mix()` of `currentColor` outside gradients (background, border, variable) is
+  kept as written too, and the canvas parser answers "unknown" for any colour made of `currentColor`. The
+  same parser now clears its 1x1 canvas, so a see-through colour keeps its own alpha (it was composited over
+  the one parsed before: 0.4 read as 0.76, and fully opaque after a solid colour), and answers "unknown"
+  for a value the canvas cannot read instead of the previous colour. `tools/color_mix_live_check.py`: 6 of 8
+  fail before, all pass after. The cost: on an element whose `color` is a surface colour, a `currentColor`
+  background outside a fade is now light, as the bare keyword already was; it was near-black by accident.
 
 ## Revisit when
 
 - A fade shows a seam on a card or a sidebar whose background is not the page's.
 - A fading line or a gradient-filled word disappears on a site.
 - A `from-current`, radial or diagonal `currentColor` fade comes out light.
+- A panel or overlay painted with `currentColor` or a `color-mix()` of it comes out light.
 
 ## Evidence
 
