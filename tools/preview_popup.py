@@ -23,6 +23,9 @@ HTTP so the popup renders as a plain page, and let FoxMCP shoot it full-res.
 Needs: a debug build (build/debug/firefox), the running FoxMCP Firefox, Pillow
 (run with ~/.virtualenvs/p3/bin/python), and ~/bin/foxmcp.screenshot.
 
+A Chrome build works too (--build build/debug/chrome-mv3). "focused" stands for
+whatever has the keyboard: --click "key:focused|Escape".
+
 No focus stealing: the page is shot from a BACKGROUND tab, so your Firefox tab
 and window are left alone (checked: the active tab never changes during a run).
 Firefox clamps a background tab's timers to >= 1 s, so the page's own mock and
