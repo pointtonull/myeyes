@@ -154,7 +154,9 @@ def mock_data(scenario="plain"):
 
 
 MOCK_SCRIPT = """
-<style>html{{background:#15152f}}body{{margin:0 !important}}</style>
+<style>html{{background:#15152f}}
+/* the transform keeps fixed overlays inside the popup's box, as its own window does */
+body{{margin:0 !important;transform:translateZ(0)}}</style>
 <script>
 function meShowErr(msg, stack) {{
   var p = document.createElement('pre');
@@ -282,7 +284,14 @@ window.addEventListener('load', async function() {{
   var mock = {{
     runtime: {{
       connect: function(o) {{ return port(o && o.name); }},
-      sendMessage: function(msg) {{ applyMessage(msg); }},
+      sendMessage: function(msg, cb) {{
+        // a Chrome build asks for its data this way, a Firefox one through a port
+        if (cb && msg.type === 'ui-bg-get-data') {{
+          meDefer(function() {{ cb({{data: DATA}}); }});
+          return;
+        }}
+        applyMessage(msg);
+      }},
       onMessage: {{
         addListener: function(f) {{ changeListeners.push(f); }},
         removeListener: function(f) {{ changeListeners = changeListeners.filter(function(x) {{ return x !== f; }}); }}
