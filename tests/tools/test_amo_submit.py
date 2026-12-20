@@ -2,6 +2,8 @@
 
     python3 -m unittest discover -s tests/tools
 """
+import contextlib
+import io
 import json
 import os
 import sys
@@ -98,6 +100,26 @@ class ApprovalNotesLimit(unittest.TestCase):
 
     def test_characters_count_not_bytes(self):
         self.assertEqual(len(amo.checked_approval_notes("é" * 3000)), 3000)  # 6000 bytes in UTF-8
+
+
+class DescriptionOnly(unittest.TestCase):
+    def test_patches_the_description_and_nothing_else(self):
+        calls = []
+
+        class FakeAmo:
+            def call(self, method, path, **kwargs):
+                calls.append((method, path, kwargs.get("json")))
+                return {"description": {"en-US": "old", "de": "alt"}}
+
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            amo.cmd_description(FakeAmo(), LISTING, dry_run=False)
+        self.assertEqual([method for method, _, _ in calls], ["GET", "PATCH"])
+        _, path, body = calls[-1]
+        self.assertEqual(path, f"addons/addon/{LISTING['guid']}/")
+        self.assertEqual(list(body), ["description"])
+        self.assertIsNone(body["description"]["de"])
+        self.assertIn("MyEyes!", body["description"]["en-US"])
+        self.assertIn('"old"', out.getvalue())  # what it replaces stays on screen
 
 
 if __name__ == "__main__":
