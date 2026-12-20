@@ -12,16 +12,18 @@ import {
     NOTE_MAX_LENGTH, REPORT_DRAFT_KEY, consentFrom, dataToSend, reportIssueURL, reportPayload,
 } from '../../utils/report-issue';
 import type {ReportChoice, ReportConsent, ReportDraft} from '../../utils/report-issue';
-import {sendReport} from '../../utils/send-report';
+import {submitReport} from '../../utils/send-report';
+import type {Outcome} from '../../utils/send-report';
 
-type Status = 'editing' | 'sending' | 'sent' | 'refused' | 'failed';
+type Status = 'editing' | 'asking' | 'sending' | Outcome;
 
 const STATUS_TEXT: Record<Status, string> = {
     editing: '',
+    asking: 'Waiting for your answer to Firefox’s question…',
     sending: 'Sending…',
     sent: 'Sent. Thank you! 💜 You can close this tab.',
     refused: 'Not sent: Firefox did not allow it. Untick what you would rather keep and press again.',
-    failed: 'Not sent: the receiver did not answer. Try again, or open a GitHub issue instead.',
+    failed: 'Not sent: the receiver did not take it. Try again, or open a GitHub issue instead.',
 };
 
 let draft: ReportDraft | null = null;
@@ -90,21 +92,21 @@ function setStatus(next: Status) {
     render();
 }
 
+/** A second press while one is under way would send it twice. */
+function isUnderWay(): boolean {
+    return status === 'asking' || status === 'sending' || status === 'sent';
+}
+
 function send() {
-    if (status === 'sending' || status === 'sent') {
+    if (isUnderWay()) {
         return;
     }
     const chosen = choice();
     const words = note();
-    ask(dataToSend(chosen)).then((allowed) => {
-        if (!allowed) {
-            setStatus('refused');
-            return;
-        }
-        setStatus('sending');
-        sendReport(REPORT_ENDPOINT, reportPayload(draft!, chosen, words))
-            .then(() => setStatus('sent'), () => setStatus('failed'));
-    });
+    const allowed = ask(dataToSend(chosen));
+    setStatus('asking');
+    submitReport(allowed, REPORT_ENDPOINT, reportPayload(draft!, chosen, words), () => setStatus('sending'))
+        .then(setStatus);
 }
 
 /** The public route. The form opens whatever Firefox is told, without what it may not carry. */
@@ -206,7 +208,7 @@ function Page() {
 
             <div class="report__buttons">
                 {byMail ? (
-                    <button class="report__send" disabled={status === 'sending' || status === 'sent'} onclick={send}>
+                    <button class="report__send" disabled={isUnderWay()} onclick={send}>
                         Send to the author
                     </button>
                 ) : null}

@@ -42,7 +42,7 @@ function assertShowing(tabId: number): Promise<void> {
 }
 
 /** Never a picture without the page's boxes: what cannot be redacted is not kept. */
-async function redactedScreenshot(tabId: number): Promise<string> {
+export async function redactedScreenshot(tabId: number): Promise<string> {
     const before = await askPage<RedactionMap>(tabId, MessageTypeUItoCS.REDACTION_MAP);
     await assertShowing(tabId);
     const shot = new Image();

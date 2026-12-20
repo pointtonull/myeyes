@@ -33,7 +33,7 @@ MyEyes! keep posting to the old one.
 ## Turn it off
 
 **Deploy** > **Manage deployments** > **Archive**. The report page then says the
-receiver did not answer and offers GitHub.
+receiver did not take it and offers GitHub.
 
 ## What to know
 

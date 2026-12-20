@@ -42,12 +42,6 @@ function differing(a, b, tolerance) {
     return {count, at: Array.from(at).slice(0, 12)};
 }
 
-const dataURL = (blob) => new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.readAsDataURL(blob);
-});
-
 console.log('redaction check: background up');
 
 // the first page is usually open before the add-on is installed
@@ -74,7 +68,7 @@ chrome.runtime.onMessage.addListener(async (message, sender) => {
         const raw = await capture();
         seed();
         const start = performance.now();
-        const redacted = await dataURL(await redactedScreenshot(sender.tab.id));
+        const redacted = await redactedScreenshot(sender.tab.id);
         report.shotMs = Math.round(performance.now() - start);
         const now = {raw: await pixels(raw), redacted: await pixels(redacted)};
         report.size = `${now.raw.width}x${now.raw.height}`;

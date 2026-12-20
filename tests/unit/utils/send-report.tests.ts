@@ -1,5 +1,5 @@
 import type {ReportPayload} from '../../../src/utils/report-issue';
-import {sendReport} from '../../../src/utils/send-report';
+import {sendReport, submitReport} from '../../../src/utils/send-report';
 
 const PAYLOAD: ReportPayload = {version: 1, site: 'https://broken.example/', note: '', details: [], styles: null, screenshot: null};
 
@@ -27,5 +27,32 @@ describe('sending a report', () => {
         await expect(sendReport('https://receiver.example/exec', PAYLOAD)).rejects.toThrow('HTTP 500');
         answering('<html>sign in</html>');
         await expect(sendReport('https://receiver.example/exec', PAYLOAD)).rejects.toThrow();
+    });
+});
+
+describe('the consent gate', () => {
+    test('a no posts nothing', async () => {
+        const fetch = answering({ok: true});
+        const onSending = jest.fn();
+        expect(await submitReport(Promise.resolve(false), 'https://receiver.example/exec', PAYLOAD, onSending)).toBe('refused');
+        expect(fetch).not.toHaveBeenCalled();
+        expect(onSending).not.toHaveBeenCalled();
+    });
+
+    test('nothing is posted before the answer', async () => {
+        const fetch = answering({ok: true});
+        let answer!: (yes: boolean) => void;
+        const allowed = new Promise<boolean>((resolve) => answer = resolve);
+        const outcome = submitReport(allowed, 'https://receiver.example/exec', PAYLOAD, () => {});
+        await Promise.resolve();
+        expect(fetch).not.toHaveBeenCalled();
+        answer(true);
+        expect(await outcome).toBe('sent');
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('says when the receiver did not take it', async () => {
+        answering({ok: false});
+        expect(await submitReport(Promise.resolve(true), 'https://receiver.example/exec', PAYLOAD, () => {})).toBe('failed');
     });
 });

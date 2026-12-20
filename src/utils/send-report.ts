@@ -5,6 +5,19 @@ import type {ReportPayload} from './report-issue';
 
 const TIMEOUT_MS = 30000;
 
+export type Outcome = 'sent' | 'refused' | 'failed';
+
+/** Without a yes (Firefox's answer to the data it was asked about) nothing is posted. */
+export async function submitReport(
+    allowed: Promise<boolean>, endpoint: string, payload: ReportPayload, onSending: () => void,
+): Promise<Outcome> {
+    if (!await allowed) {
+        return 'refused';
+    }
+    onSending();
+    return sendReport(endpoint, payload).then(() => 'sent' as const, () => 'failed' as const);
+}
+
 /** Resolves only when the receiver says it has the report. */
 export async function sendReport(endpoint: string, payload: ReportPayload): Promise<void> {
     const controller = new AbortController();

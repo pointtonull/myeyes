@@ -1,6 +1,8 @@
 # 0012. The report button copies a screenshot with the text made up and the pictures blurred
 
-Status: accepted (2026-12-20). Not released. Works in Firefox 162; not tried in Chrome.
+Status: accepted (2026-12-20). Not released. Works in Firefox 162; not tried in Chrome. Amended the same day by
+adr/0013: the report page can send the picture to the author, so `websiteContent` is now declared, and the clipboard
+copy belongs to its GitHub button only.
 
 ## Context
 

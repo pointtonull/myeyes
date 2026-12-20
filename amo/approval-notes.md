@@ -26,12 +26,11 @@ REMOTE CONTENT (DATA ONLY, NO REMOTE CODE)
 PERMISSIONS
 
 - `<all_urls>` and content scripts in all frames at document_start: the extension recolors every page, and starts early so the page never flashes white.
-- `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance, and for the report flag, which paints over text and pictures and copies it to paste. The extension sends no screenshot.
+- `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance and for a report (text painted over, pictures blurred).
 - `storage`: settings. `alarms`: scheduled checks for the automatic mode. `contextMenus`: an optional right-click item.
 - `theme`: optional, off by default; tints the Firefox window to match the dark page.
-- `data_collection_permissions`: required `none`; optional `browsingActivity`, `technicalAndInteraction` for the popup's report flag, which opens a prefilled GitHub issue (src/utils/report-issue.ts).
+- `data_collection_permissions`: required `none`; optional `browsingActivity`, `technicalAndInteraction`, `websiteContent`, only for reports: the popup's report button opens ui/report, which shows everything; a press there mails it through the author's Google Apps Script (tools/report-receiver) or opens a prefilled GitHub issue.
 
 OTHER REMARKS
 
-- Unlisted 0.1.0 to 0.1.2 exist on this account; listed versions start at 0.1.3, without `update_url`.
 - The popup's dimmed "Clean Up" button ("coming soon") is a stub.

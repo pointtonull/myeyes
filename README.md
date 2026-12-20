@@ -32,7 +32,7 @@
 - **Dynamic · Filter+ · Custom · Theme** cards show where the site's look comes from, with **Brightness, Contrast, Saturation and Sepia** sliders under them.
 - **Named, reusable themes.** Move a slider and the site quietly forks its theme (a pink dot marks unsaved changes). *Save*, *Save as…* or *Revert* from the Theme menu, pin any saved theme to any site, or make one the **Default for new sites**.
 - **Tweaks aren't lost by accident.** Switching cards or themes parks a site's own settings, and the Custom card brings them back. **Reset** (two clicks) drops them for good.
-- **Report a broken page** with the *This page is broken! Help! 😖* button at the bottom of the popup: it opens a GitHub issue already filled in with the site and its settings, and copies a screenshot with made-up text and blurred pictures for you to paste in. Firefox asks first whether that may be sent. [What goes in it](PRIVACY.md).
+- **Report a broken page** with the *This page is broken! Help! 😖* button at the bottom of the popup: a page shows you the whole report, with a screenshot whose text is made up and pictures blurred and a list of what still looks wrong. Send it to the author, or open a public GitHub issue instead. Nothing leaves your browser before you press. [What goes in it](PRIVACY.md).
 
 **Keyboard-first**
 
