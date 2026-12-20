@@ -60,6 +60,7 @@ def translated(text, locale, existing=None):
 
 
 LIST_ITEM = re.compile(r"\s*([-*]|\d+\.)\s")
+AUTOLINK = re.compile(r"<(https?://[^\s<>]+)>")
 
 
 def for_amo(text):
@@ -67,10 +68,12 @@ def for_amo(text):
 
     AMO converts descriptions and privacy policies with Python-Markdown and then keeps a few tags
     (strong, code, a, ul, ol, li, ...). So a heading becomes a bold paragraph, and a list that
-    follows a paragraph line directly gets the blank line Python-Markdown wants.
+    follows a paragraph line directly gets the blank line Python-Markdown wants. It also escapes
+    the `<` of an `<https://…>` autolink first, so both brackets show as text: the bare URL is
+    left for AMO to link.
     """
     lines = []
-    for line in text.strip().splitlines():
+    for line in AUTOLINK.sub(r"\1", text).strip().splitlines():
         heading = re.match(r"#{1,6}\s+(.*)", line)
         if heading:
             lines += ["", f"**{heading.group(1)}**", ""]
