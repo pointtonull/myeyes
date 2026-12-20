@@ -133,7 +133,7 @@ export function stripComments(text: string): string {
 }
 
 /** Split on `sep` at nesting depth 0, outside strings, comments, () and []. */
-function splitTopLevel(text: string, sep: string): string[] {
+export function splitTopLevel(text: string, sep: string): string[] {
     const parts: string[] = [];
     let depth = 0;
     let start = 0;

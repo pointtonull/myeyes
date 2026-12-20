@@ -4,6 +4,7 @@ import {HelpIcon} from './help-icon';
 import {KeyIcon} from './key-icon';
 import {KeyboardIcon} from './keyboard-icon';
 import {ListIcon} from './list-icon';
+import {ReportIcon} from './report-icon';
 import {SettingsIcon} from './settings-icon';
 import {SunMoonIcon} from './sun-moon-icon';
 import {SystemIcon} from './system-icon';
@@ -16,6 +17,7 @@ export {
     KeyIcon,
     KeyboardIcon,
     ListIcon,
+    ReportIcon,
     SettingsIcon,
     SunMoonIcon,
     SystemIcon,

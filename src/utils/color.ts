@@ -675,13 +675,27 @@ let canvas: HTMLCanvasElement;
 let context: CanvasRenderingContext2D;
 
 function domParseColor($color: string) {
+    // MyEyes!: `currentColor` belongs to the element the rule lands on, a detached canvas reads it as black
+    if ($color.includes('currentcolor')) {
+        return null;
+    }
     if (!context) {
         canvas = document.createElement('canvas');
         canvas.width = 1;
         canvas.height = 1;
         context = canvas.getContext('2d', {willReadFrequently: true})!;
     }
+    // MyEyes!: a value the canvas cannot read leaves fillStyle as it was, so two different starts tell it apart
+    context.fillStyle = '#000';
     context.fillStyle = $color;
+    const style = context.fillStyle;
+    context.fillStyle = '#fff';
+    context.fillStyle = $color;
+    if (context.fillStyle !== style) {
+        return null;
+    }
+    // MyEyes!: or a see-through colour is painted over the one parsed before it
+    context.clearRect(0, 0, 1, 1);
     context.fillRect(0, 0, 1, 1);
     const d = context.getImageData(0, 0, 1, 1).data;
     const color = `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${(d[3] / 255).toFixed(2)})`;

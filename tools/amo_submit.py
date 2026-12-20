@@ -12,6 +12,7 @@
     amo_submit.py icon [--dry-run]             upload only the icon named in amo/listing.json (`listing`
                                                would also recreate the screenshots)
     amo_submit.py privacy [--dry-run]          apply only PRIVACY.md (same reason)
+    amo_submit.py description [--dry-run]      apply only amo/description.md, printing the text it replaces
     amo_submit.py submit PACKAGE.zip --source SOURCE.zip --release-notes "..."
                           [--validate-only]    upload, wait for AMO's validation, create the listed
                                                version with the source and the reviewer notes
@@ -184,6 +185,19 @@ def cmd_privacy(amo, listing, dry_run):
     print("privacy policy applied")
 
 
+def cmd_description(amo, listing, dry_run):
+    """Upload only amo/description.md: `listing` would also recreate the screenshots and upload this tree's PRIVACY.md."""
+    path, loc = f"addons/addon/{listing['guid']}/", listing["locale"]
+    text = for_amo((ROOT / "amo" / "description.md").read_text())
+    if dry_run:
+        print(text)
+        return
+    live = amo.call("GET", path)["description"]
+    print("replacing:", json.dumps(live, ensure_ascii=False))  # the way back, should it be needed
+    amo.call("PATCH", path, json={"description": translated(text, loc, live)})
+    print("description applied")
+
+
 def cmd_listing(amo, listing, dry_run):
     guid, loc = listing["guid"], listing["locale"]
     addon = amo.call("GET", f"addons/addon/{guid}/")
@@ -250,6 +264,8 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("privacy")
     p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("description")
+    p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("submit")
     p.add_argument("package")
     p.add_argument("--source", required=True)
@@ -266,6 +282,8 @@ def main():
         cmd_icon(amo, listing, args.dry_run)
     elif args.command == "privacy":
         cmd_privacy(amo, listing, args.dry_run)
+    elif args.command == "description":
+        cmd_description(amo, listing, args.dry_run)
     elif args.command == "listing":
         cmd_listing(amo, listing, args.dry_run)
     else:

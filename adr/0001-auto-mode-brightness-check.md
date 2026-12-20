@@ -158,11 +158,21 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   the `chatgpt.com` hint and the `capcut.com` dark-list entry, so this check decides for both.
   CapCut's video editor was not looked at: if a dark editor reads as light (video and canvas
   count as white) it is darkened a second time, the cheaper mistake.
+- *Synchronize sites fixes* (off by default) replaced both files with Dark Reader's, which
+  still carried the two entries. Since 2026-12-20 `dark-sites.config` and
+  `detector-hints.config` are never fetched: they always come from the bundle, so a later
+  removal holds too, with no second list of removals to keep. The other four files still
+  sync. The cost: an entry upstream adds to either file reaches users only when we copy it
+  into `src/config/` and release; until then that site is treated like any other.
+  `tests/unit/config/config-sync.tests.ts` runs a sync whose upstream side still has both
+  entries (seen failing on the loader before the change).
 
 ## Revisit when
 
 - Another hint or dark-list entry turns out stale: have the probe check listed sites too,
   instead of removing entries one at a time.
+- Upstream's newer dark-list entries or hints are missed with sync on: fetch the two files
+  again and drop our removed entries from what arrives.
 - A page bright on screen under another extension's filter should be fixed by Auto itself:
   cancel the root's filter as AI Enhance does (`unfilterFix`), with the same check that the
   whole frame does not get brighter. Not done: it changes a page the user themed on purpose.
