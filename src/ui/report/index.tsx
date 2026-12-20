@@ -138,6 +138,13 @@ function onKeyDown(e: KeyboardEvent) {
     }
 }
 
+/** The style list's section titles ("Still light:") are its lines that are not indented. */
+function styleLines(list: string) {
+    return list.split('\n').map((line) => line.startsWith(' ')
+        ? `${line}\n`
+        : <strong class="report__heading">{line}</strong>);
+}
+
 interface PartProps {
     name: string;
     label: string;
@@ -196,7 +203,7 @@ function Page() {
 
             {draft.styles ? (
                 <Part name="styles" label="What may be wrong, as MyEyes! sees it">
-                    <pre class="report__list">{draft.styles}</pre>
+                    <pre class="report__list">{styleLines(draft.styles)}</pre>
                 </Part>
             ) : null}
 
