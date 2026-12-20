@@ -11,8 +11,6 @@ Tested with macOS 26.7 (arm64), Node.js v26.14.0 and npm 11.21.3; nothing else i
 3. `npm run build:firefox` (about 10 seconds; it ends with "MISSION PASSED").
 4. The package is the content of `build/release/firefox/`, zipped. It should match the submitted file.
 
-The same steps are in CONTRIBUTE.md.
-
 THIRD-PARTY CODE IN THE PACKAGE
 
 - `vendor/less/less.min.js` is less.js 4.9.1 with 5 exact-once edits that remove its eval-like code (3 `new Function`, 2 `innerHTML =`). It is generated, not hand-edited: `npm run vendor:less` rebuilds it from `node_modules/less`, and src/vendor/less/README.md lists the edits and hashes. It loads into the background page only when AI Enhance compiles a LESS community style; inline JavaScript and `@plugin` are off.
@@ -31,9 +29,9 @@ PERMISSIONS
 - `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance (a small screenshot, analyzed on the device, never stored or sent).
 - `storage`: settings. `alarms`: scheduled checks for the automatic mode. `contextMenus`: an optional right-click item.
 - `theme`: optional, off by default; tints the Firefox window to match the dark page.
-- `data_collection_permissions`: required `none`.
+- `data_collection_permissions`: required `none`; optional `browsingActivity`, `technicalAndInteraction` for the popup's report flag, which opens a prefilled GitHub issue (src/utils/report-issue.ts).
 
 OTHER REMARKS
 
-- The ID `myeyes@pointtonull.github.io` has unlisted versions 0.1.0 to 0.1.2 signed on this account; listed versions start at 0.1.3 and have no `update_url`.
+- Unlisted 0.1.0 to 0.1.2 exist on this account; listed versions start at 0.1.3, without `update_url`.
 - The popup's dimmed "Clean Up" button ("coming soon") is a stub.

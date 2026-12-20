@@ -39,7 +39,9 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
     - Every shortcut answers with a small on-screen confirmation that stays dark even on pages that invert their colors, never takes focus, and honors "reduce motion".
 
     PRIVATE
-    No accounts, no analytics, no telemetry, and nothing about the pages you visit is sent to the author. To recolor a page, the extension may download that page's own styles and images again. The other files it downloads are public ones you ask for: community styles from userstyles.world when you press AI Enhance, and Dark Reader's per-site fixes from GitHub if you turn on "Synchronize sites fixes". Privacy policy: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md
+    No accounts, no analytics, no telemetry, and nothing about the pages you visit is sent to the author unless you report one. To recolor a page, the extension may download that page's own styles and images again. The other files it downloads are public ones you ask for: community styles from userstyles.world when you press AI Enhance, and Dark Reader's per-site fixes from GitHub if you turn on "Synchronize sites fixes".
+
+    The flag in the popup reports a broken page: it opens a public GitHub issue already filled in with the site (never the page's path), your settings for it, what MyEyes! found there, and your MyEyes! and browser versions. GitHub receives that text when the issue page opens, and nothing is published until you submit it. Privacy policy: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md
 
     OPEN SOURCE
     MyEyes! is free software under the MIT license, built on Dark Reader (https://github.com/darkreader/darkreader, MIT, (c) Dark Reader Ltd.). It is an independent project, not affiliated with or endorsed by Dark Reader. Source code, bug reports and contributions: https://github.com/pointtonull/myeyes
@@ -65,7 +67,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 
 **Permission justifications** (the manifest's `permissions`, `optional_permissions` and `host_permissions`; the release manifest lists `activeTab`, `alarms`, `fontSettings`, `scripting`, `storage`):
 
-- `host_permissions` `*://*/*` (and content scripts in all frames at `document_start`): the extension recolors every page the user opens, and it must start before the page paints so that a bright page never flashes. It reads a page's styles and colors to darken them and downloads that page's own stylesheets and images again when it needs to recolor ones served from another domain. It sends nothing about the page anywhere.
+- `host_permissions` `*://*/*` (and content scripts in all frames at `document_start`): the extension recolors every page the user opens, and it must start before the page paints so that a bright page never flashes. It reads a page's styles and colors to darken them and downloads that page's own stylesheets and images again when it needs to recolor ones served from another domain. It sends nothing about the page anywhere, except when the user presses the report flag (see Data usage).
 - `scripting`: injects the dark theme, and its removal, into the open tabs (including tabs that were already open when the extension was installed or updated).
 - `storage`: saves the user's settings, themes and per-site choices.
 - `alarms`: a one-minute alarm that wakes the background service worker (Chrome stops an idle one) so the extension's state and shortcuts keep working, the switch-on-schedule setting (`auto-time-alarm`), and the expiry of the short-lived cache of downloaded stylesheets and images (`network`).
@@ -75,7 +77,13 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 
 **Remote code**: No. The extension downloads data only: community CSS when the user presses AI Enhance, and Dark Reader's per-site fix files only if the user turns on "Synchronize sites fixes" (off by default; a copy is in the package). No remote JavaScript is run. The CSS is sanitized first (remote `url()`, `@import`, `behavior` and `expression()` are dropped, and `@import`s are limited to a short list of hosts).
 
-**Data usage**: the extension collects no user data. In the dashboard's list, tick nothing. Certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending.
+**Data usage** (the report flag, adr/0010, decides it):
+
+- A package without the flag (the one submitted 2026-12-19, from `65c5ceec8`) collects no user data: tick nothing.
+- With the first package that has the flag, tick **Web history**: pressing it puts the site's address (origin only) into a GitHub issue link that the browser opens, so GitHub receives it. The policy's FAQ counts domains as web browsing activity. No other box applies: no page text or images go in, only the user's settings for the site, what the extension detected there, its version and the user agent.
+- Before that package goes up: add the Limited Use statement the user-data FAQ asks for, on the homepage or one click from it (`PRIVACY.md`, which https://www.pointtonull.dev/myeyes/ links), e.g. "MyEyes!'s use of information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements." It is a statement in the publisher's name, and Chrome's in-UI consent (TODO.md) comes first.
+
+In both cases certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending. The dashboard can't be edited while an item is in review.
 
 **Privacy policy URL**: https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md (the file now also covers Chrome's sync and Chrome's own update checks; the store reads the version on `main`, and PR #25 put it there on 2026-12-19, merge commit `65c5ceec8`).
 
