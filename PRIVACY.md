@@ -20,6 +20,10 @@ Separately, Chrome itself (not the extension) periodically asks the Chrome Web S
 
 Nothing else leaves your browser.
 
+## Chrome Web Store Limited Use
+
+The use of information by MyEyes! complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
 ## Questions
 
 Open an issue at <https://github.com/pointtonull/myeyes/issues>.
