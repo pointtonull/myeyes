@@ -81,7 +81,7 @@ the AMO ones (`amo/screenshots/`, 1280x800, no alpha), which the store accepts a
 
 - A package without the flag (the one submitted 2026-12-19, from `65c5ceec8`) collects no user data: tick nothing.
 - With the first package that has the flag, tick **Web history**: pressing it puts the site's address (origin only) into a GitHub issue link that the browser opens, so GitHub receives it. The policy's FAQ counts domains as web browsing activity. No other box applies: no page text or images go in, only the user's settings for the site, what the extension detected there, its version and the user agent.
-- Before that package goes up: add the Limited Use statement the user-data FAQ asks for, on the homepage or one click from it (`PRIVACY.md`, which https://www.pointtonull.dev/myeyes/ links), e.g. "MyEyes!'s use of information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements." It is a statement in the publisher's name. Chrome's consent step in the popup (adr/0010) is in the code, not yet tried in Chrome itself.
+- Before that package goes up: check that the Limited Use statement the user-data FAQ asks for is in `PRIVACY.md` on `main` (section "Chrome Web Store Limited Use", PR #30), one click from the homepage https://www.pointtonull.dev/myeyes/. Build the package only from a tree with Chrome's consent step in the popup (adr/0010): on 2026-12-20 `main` did not have it, and it was not yet tried in Chrome itself.
 
 In both cases certify that the data is not sold, not used for anything unrelated to the single purpose, and not used for creditworthiness or lending. The dashboard can't be edited while an item is in review.
 

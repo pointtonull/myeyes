@@ -34,6 +34,11 @@ class ForAmo(unittest.TestCase):
     def test_text_that_is_already_fine_is_unchanged(self):
         self.assertEqual(amo.for_amo("one\n\n- a\n- b\n"), "one\n\n- a\n- b")
 
+    def test_autolinks_lose_the_brackets_amo_would_show(self):
+        self.assertEqual(amo.for_amo("Open an issue at <https://github.com/x/y/issues>."),
+                         "Open an issue at https://github.com/x/y/issues.")
+        self.assertEqual(amo.for_amo("[a](https://x) and 1 < 2 > 0"), "[a](https://x) and 1 < 2 > 0")
+
 
 class Payloads(unittest.TestCase):
     def test_addon_payload_carries_the_listing_fields(self):
