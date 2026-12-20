@@ -13,8 +13,10 @@ import {logWarn} from './utils/log';
 import {readText} from './utils/network';
 
 const CONFIG_URLs = {
+    // MyEyes!: the dark list and the detector hints have no remote copy. Their entries go
+    // around Auto's brightness check, and upstream's would bring back the stale ones we
+    // removed (adr/0001)
     darkSites: {
-        remote: `${CONFIG_URL_BASE}/dark-sites.config`,
         local: '../config/dark-sites.config',
     },
     dynamicThemeFixes: {
@@ -34,7 +36,6 @@ const CONFIG_URLs = {
         local: '../config/color-schemes.drconf',
     },
     detectorHints: {
-        remote: `${CONFIG_URL_BASE}/detector-hints.config`,
         local: '../config/detector-hints.config',
     },
 };
@@ -116,23 +117,21 @@ export default class ConfigManager {
         ConfigManager.handleColorSchemes();
     }
 
-    private static async loadDarkSites({local}: LocalConfig) {
+    private static async loadDarkSites() {
         const sites = await ConfigManager.loadConfig({
             name: 'Dark Sites',
-            local,
+            local: true,
             localURL: CONFIG_URLs.darkSites.local,
-            remoteURL: CONFIG_URLs.darkSites.remote,
         });
         ConfigManager.raw.darkSites = sites;
         ConfigManager.handleDarkSites();
     }
 
-    private static async loadDetectorHints({local}: LocalConfig) {
+    private static async loadDetectorHints() {
         const $config = await ConfigManager.loadConfig({
             name: 'Detector Hints',
-            local,
+            local: true,
             localURL: CONFIG_URLs.detectorHints.local,
-            remoteURL: CONFIG_URLs.detectorHints.remote,
         });
         ConfigManager.raw.detectorHints = $config;
         ConfigManager.handleDetectorHints();
@@ -181,8 +180,8 @@ export default class ConfigManager {
 
         await Promise.all([
             ConfigManager.loadColorSchemes(config),
-            ConfigManager.loadDarkSites(config),
-            ConfigManager.loadDetectorHints(config),
+            ConfigManager.loadDarkSites(),
+            ConfigManager.loadDetectorHints(),
             ConfigManager.loadDynamicThemeFixes(config),
             ConfigManager.loadInversionFixes(config),
             ConfigManager.loadStaticThemes(config),

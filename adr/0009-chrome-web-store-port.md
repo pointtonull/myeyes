@@ -45,6 +45,7 @@ What is known:
   (debug build, Carlos's yes, 2026-12-19) and a Firefox re-run found the cause: headless Chromium's viewport was 1366x544
   against Firefox's 1366x683, and those two pages sit at the detector's threshold (0.082 and 0.086 against 0.08); Firefox at
   1366x544 fails them the same way. It is the test window, not a Chrome defect, and the theme stays on, the cautious side.
+  A fourth run at 1366x683 (2026-12-20) gave the expected verdict for both.
   Six `revisit*` cases (ADR-0007) could not be judged because headless Chromium never saw
   `prefers-color-scheme: dark`. The `wake` case passed twice but the worker was never stopped, so the recovery of a stopped
   service worker is untested. Popup and settings, keyboard commands, AI Enhance and Google Chrome 159 itself are untested.
@@ -79,9 +80,8 @@ What is known:
 
 ## Revisit when
 
-- Carlos allows another headless run (his three allowances are spent): run `slow` and `lazy` to confirm that the window
-  height the launcher now asks for (875) gives the pages 1366x683 like Firefox (822 gave 630 on 2026-12-20), and find a
-  way to see a really stopped worker (the log shows `Welcome to MyEyes!` twice); the 54 s of idleness did not stop it.
+- Carlos allows another headless run (all his allowances are spent): find a way to see a really stopped worker (the log
+  shows `Welcome to MyEyes!` twice); the 54 s of idleness did not stop it.
 - A Chrome user reports the page flashing white or a theme that does not come back: a service-worker wake-up bug is the
   first suspect.
 - The Web Store rejects the CSP, the host permission or the single-purpose text.
@@ -89,7 +89,7 @@ What is known:
 
 ## Evidence
 
-- `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the three runs.
+- `docs/chrome-port-assessment.md`, "Unverified": the build, the static checks and the four runs.
 - `tools/auto_live_check.py --chromium`, `tools/chromium_launch.py` and `tests/tools/test_chromium_launch.py` (the tool
   tests pass).
 - `chrome-store/listing.md`: the listing text and the permission justifications, each checked against `src/`.

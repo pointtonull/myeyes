@@ -23,7 +23,7 @@
 **Dark by default**
 
 - 🌙 Proactive dark mode for every website, using Dark Reader's dynamic engine, or **Filter+** (a simpler, filter-based engine) when you prefer it.
-- 🔄 Community per-site fixes, bundled with the extension, so popular sites keep looking right. They don't update by themselves. *Synchronize sites fixes* (popup gear → *Settings* → *Advanced*, off by default) loads Dark Reader's latest files from GitHub each time MyEyes! starts, but they replace the bundled copy, so MyEyes!'s own adjustments are lost while it is on.
+- 🔄 Community per-site fixes, bundled with the extension, so popular sites keep looking right. They don't update by themselves. *Synchronize sites fixes* (popup gear → *Settings* → *Advanced*, off by default) loads Dark Reader's latest fix files from GitHub each time MyEyes! starts. The list of already-dark sites and the detector hints always stay MyEyes!'s own copy.
 - 🖼️ **Tames bright images** (on by default): only things that are surely not photos are inverted (logos, line art, charts and diagrams: flat colour, pixel for pixel), and black logos on transparent backgrounds stay visible. Every photo, product shots on white backgrounds included, is dimmed and never inverted (a negative photo is worse). A dimmed image shows unmodified while the pointer is over it or Tab has focused it. Under Filter+ the engine's own image filter handles photos. There's no switch for it in the UI yet.
 
 **One pane, per site**
@@ -73,8 +73,8 @@ Add `--dark-scheme` to `install` and Firefox also tells every page you prefer da
 
 ## Roadmap
 
-- **Community userstyles** (UserStyles.world / USO-archive) as a second per-site source next to Dark Reader's fixes. A UserCSS reader that sanitizes untrusted community CSS is in the tree; fetching, caching and per-site resolution are next.
-- **AI-enhanced page adaptation using local, on-device models** (declutter, improve readability; nothing leaves your machine). *AI Enhance* and *Clean Up* are placeholders in the popup until this lands. A render metric that scores glare against retained page structure is in the tree to judge the results: models advise, pixels decide.
+- **Community userstyles** (UserStyles.world / USO-archive) as a second per-site source next to Dark Reader's fixes. Today UserStyles.world styles are used only when you press *AI Enhance*, which looks for the brightest thing left on the page and tries to fix it, with a community rule if one fits. They aren't a standing per-site source yet, and USO-archive isn't read.
+- **AI-enhanced page adaptation using local, on-device models** (declutter, improve readability; nothing leaves your machine). *AI Enhance* works without a model for now, and *Clean Up* is a placeholder in the popup until this lands. A render metric that scores glare against retained page structure is in the tree to judge the results: models advise, pixels decide.
 
 ## Contribute 💜
 

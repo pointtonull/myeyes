@@ -30,8 +30,8 @@ BINARY = APP / "Contents/MacOS/Chromium"
 PROFILE_PREFIX = "chromium-profile"
 # what the check's pages must see, as in headless Firefox: `slow` and `lazy` sit at the detector's threshold
 VIEWPORT = (1366, 683)
-# what headless Chromium 138 takes off the window's height with these flags: 822 asked, 630 seen (2026-12-20).
-# It was 139 before LOOPBACK_ONLY_FLAGS; the other 53 are probably the warning bar Chromium shows for
+# what headless Chromium 138 takes off the window's height with these flags: 822 asked gave 630, 875 gave 683
+# (both 2026-12-20). It was 139 before LOOPBACK_ONLY_FLAGS; the other 53 are probably the warning bar Chromium shows for
 # `--host-resolver-rules` (bad_flags_prompt.cc). Change the flags and this may change: the check says so
 HEADLESS_UI_HEIGHT = 192
 TERM_GRACE = 5.0  # seconds a Chromium gets on SIGTERM before SIGKILL

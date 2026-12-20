@@ -11,6 +11,8 @@ Sources:
                                      tools/icon_options.py (option c, chosen
                                      2026-12-14 over the glasses-on-tile)
   brand/toolbar-icons/*.svg          the four toolbar states (see its README)
+                                     The thin black outline and drop shadow are
+                                     added here, so the SVGs stay as drawn.
 
 Outputs:
   base     the app icon, downscaled        -> me_16/48/128.png (app/menus, AMO)
@@ -20,9 +22,11 @@ Outputs:
            src/background/icon-manager.ts) and size 16/24/32/48 (the browser
            picks the nearest to the screen's pixel ratio).
 """
+import copy
+import io
 import os
 import subprocess
-import tempfile
+import xml.etree.ElementTree as ET
 
 from PIL import Image
 
@@ -40,15 +44,47 @@ TOOLBAR_STATES = {
 }
 TOOLBAR_SIZES = (16, 24, 32, 48)
 
+# The toolbar icons' outline and shadow, in the SVGs' 64 units. A toolbar's colour is the
+# theme's, so the icon cannot count on it for contrast.
+OUTLINE = 4.5  # added to each stroke of the black copy underneath; half shows on each side
+# One box for all four states, so the glasses keep their size and place when the state
+# changes. It holds the outline above the rays and the shadow below the lenses (94% size).
+VIEW_BOX = "-2 -3 68 68"
+SHADOW = (
+    '<filter xmlns="http://www.w3.org/2000/svg" id="shadow" filterUnits="userSpaceOnUse"'
+    ' x="-16" y="-16" width="96" height="96" color-interpolation-filters="sRGB">'
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="1.5"/><feOffset dy="3"/>'
+    '<feComponentTransfer result="blur"><feFuncA type="linear" slope="2"/></feComponentTransfer>'
+    '<feFlood flood-color="black" flood-opacity="0.85"/><feComposite in2="blur" operator="in"/>'
+    '<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+)
+
+
+def outlined(path):
+    """The SVG at `path` with a black outline and a drop shadow behind its strokes."""
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    root = ET.parse(path).getroot()
+    root.set("viewBox", VIEW_BOX)
+    art = [element for element in root if not element.tag.endswith("}defs")]
+    under = [copy.deepcopy(element) for element in art]
+    for element in under:
+        element.set("stroke", "black")
+        element.set("stroke-width", f"{float(element.get('stroke-width')) + OUTLINE:g}")
+    for element in art:
+        root.remove(element)
+    group = ET.Element("{http://www.w3.org/2000/svg}g", filter="url(#shadow)")
+    group.extend(under + art)  # every outline below every colour, so none crosses a lens
+    root.extend([ET.fromstring(SHADOW), group])
+    return ET.tostring(root)
+
 
 def rasterize(svg, size):
-    """Render an SVG file to an RGBA PIL image, size x size, transparent bg."""
-    fd, tmp = tempfile.mkstemp(suffix=".png")
-    os.close(fd)
-    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), svg, "-o", tmp], check=True)
-    img = Image.open(tmp).convert("RGBA")
-    os.remove(tmp)
-    return img
+    """Render SVG bytes to an RGBA PIL image, size x size, transparent bg."""
+    png = subprocess.run(
+        ["rsvg-convert", "-w", str(size), "-h", str(size)],
+        input=svg, capture_output=True, check=True,
+    ).stdout
+    return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
 def app_tile(size):
@@ -63,9 +99,10 @@ def main():
         app_tile(size).save(os.path.join(OUT, name))
         print("wrote", name)
     for state, svg in TOOLBAR_STATES.items():
+        drawn = outlined(os.path.join(TOOLBAR, svg))
         for size in TOOLBAR_SIZES:
             name = f"me_{state}_{size}.png"
-            rasterize(os.path.join(TOOLBAR, svg), size).save(os.path.join(OUT, name))
+            rasterize(drawn, size).save(os.path.join(OUT, name))
             print("wrote", name)
 
 

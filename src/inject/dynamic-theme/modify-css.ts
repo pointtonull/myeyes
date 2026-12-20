@@ -343,6 +343,11 @@ function getColorModifier(prop: string, value: string, rule: CSSStyleRule): stri
     ) {
         return value;
     }
+    // MyEyes!: a `color-mix()` of currentColor stays as written, like the bare keyword above: a tint of the
+    // themed text colour. It is declared again rather than skipped, to keep its place in the cascade.
+    if (/currentcolor/i.test(value)) {
+        return value;
+    }
     let rgb: RGBA | null = null;
     if (prop === 'color' && value === 'initial') {
         rgb = {r: 0, g: 0, b: 0, a: 1};

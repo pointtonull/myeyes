@@ -13,7 +13,8 @@ Forked from **Dark Reader** (MIT, © Dark Reader Ltd.) — `LICENSE` preserved v
 - `src/inject/dynamic-theme/` — the engine
 - `src/generators/`, `src/inject/dynamic-theme/fixes.ts` — fix format + parser
 - `src/background/config-manager.ts` — fix loader (local+remote per config;
-  remote only when `syncSitesFixes` is on: cache-busting fetch, bundled fallback)
+  remote only when `syncSitesFixes` is on: cache-busting fetch, bundled fallback;
+  the dark list and the detector hints are local only)
 - `src/config/*.config` — bundled fix snapshots (what runs by default)
 
 ## What's net-new / changed in MyEyes!
@@ -38,9 +39,11 @@ into `src/config/` and release, re-applying our edits
 (`git log 7e7a63e45.. -- src/config` lists them).
 
 A user who turns on *Synchronize sites fixes* (Settings → Advanced) gets
-upstream's files **instead of** ours, fetched at each background start, so our
-edits are lost too: today that brings back upstream's `capcut.com` and
-`chatgpt.com` entries, which #24 removed.
+upstream's page, inversion and static-theme fixes and colour schemes **instead
+of** ours, fetched at each background start. `dark-sites.config` and
+`detector-hints.config` are never fetched: upstream still lists `capcut.com` and
+`chatgpt.com`, which #24 removed (adr/0001). So our edits to those two hold with
+sync on; an edit to any other file in `src/config/` would not.
 
 Full git rebases are rarely needed. Periodically cherry-pick engine improvements
 from `upstream`. Keep the opinionated features (named themes, userstyles mode,
