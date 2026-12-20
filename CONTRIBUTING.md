@@ -2,7 +2,7 @@
 
 <p align="center">Start with <a href="CONTRIBUTE.md">CONTRIBUTE.md</a>: it is MyEyes!'s own guide to contributing.</p>
 
-This page is inherited from Dark Reader and still describes the parts of the engine that MyEyes! shares with it: how a website can opt out, and how to write per-site fixes. MyEyes! reads Dark Reader's community fixes at runtime, so a fix proposed to [Dark Reader](https://github.com/darkreader/darkreader) reaches MyEyes! users too, and the links below that point at `darkreader/darkreader` are meant that way.
+This page is inherited from Dark Reader and still describes the parts of the engine that MyEyes! shares with it: how a website can opt out, and how to write per-site fixes. MyEyes! ships a copy of Dark Reader's community fixes and doesn't update it by itself. A fix sent to [Dark Reader](https://github.com/darkreader/darkreader) helps their users first, and ours once we copy it in ([FORK.md](FORK.md)). That is why the links below point at `darkreader/darkreader`.
 
 ## Translation
 
