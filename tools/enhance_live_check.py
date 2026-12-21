@@ -280,7 +280,7 @@ def check_popup(case: str, popup: dict | None) -> bool:
         print(f"[{case}]   popup button '{popup['label']}', line under it: {popup['note']}")
         header, _, encoded = popup["shot"].partition(",")
         if header.startswith("data:image/png"):
-            shot = REPO / "shots" / f"enhance_popup_{case}.png"
+            shot = Path(tempfile.gettempdir()) / "myeyes-enhance-popup" / f"{case}.png"
             shot.parent.mkdir(exist_ok=True)
             shot.write_bytes(base64.b64decode(encoded))
             print(f"[{case}]   screenshot {shot}")

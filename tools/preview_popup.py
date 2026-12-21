@@ -170,13 +170,15 @@ Object.defineProperty(navigator, 'userAgentData', {get: function() {}});
 
 # --mobile: the phone screen is an iframe, so media queries and vw follow its width
 MOBILE_PAGE = """<!DOCTYPE html>
-<html><head><meta charset="utf-8" /></head>
+<html><head><meta charset="utf-8" /><meta name="darkreader-lock" /></head>
 <body style="margin:0;background:#15152f">
 <iframe src="{name}" style="border:0;display:block;height:900px;width:{width}px"></iframe>
 </body></html>
 """
 
+# (darkreader-lock: an installed MyEyes! must not re-theme the popup we are shooting)
 MOCK_SCRIPT = """
+<meta name="darkreader-lock" />
 <style>html:not(.mobile){{background:#15152f}}
 html:not(.mobile) body{{margin:0 !important}}
 /* the transform keeps fixed overlays inside the popup's box, as its own window does */

@@ -284,28 +284,12 @@
     }
 }
 
-@media screen and (min-width: 21.25rem) {
-    .mobile {
-        font-size: 20px;
-    }
-}
-
-@media screen and (min-width: 25.5rem) {
-    .mobile {
-        font-size: 24px;
-    }
-}
-
-@media screen and (min-resolution: 29.75rem) {
-    .mobile {
-        font-size: 28px;
-    }
-}
-
-@media screen and (min-width: 34rem) {
-    .mobile {
-        font-size: 32px;
-    }
+// Firefox for Android shows the popup as a page as wide as the screen. The pane
+// (content + padding) is all in rem, so scale the root font for it to fill that
+// width exactly, up to 32px on tablets and in landscape.
+@popup-width-rem: unit(@popup-content-width + 2 * @popup-content-padding);
+.mobile {
+    font-size: ~"min(100vw / @{popup-width-rem}, 32px)";
 }
 
 .firefox {

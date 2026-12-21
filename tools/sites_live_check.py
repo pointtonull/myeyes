@@ -12,8 +12,9 @@ Sites (adr/0014): Amazon, eBay, Google Docs, Google Sheets, Hacker News, BBC New
 
 One throwaway headless Firefox (web-ext's temp profile, never your own) with a copy of the debug build,
 dark colour scheme and reduced motion as on Carlos's Mac. A probe added to the copy's background page
-opens each site in turn, shoots the viewport and asks the extension for its report's style list
-(adr/0013). Verdict per site:
+opens each site in turn, hides its cookie banner, and at the top and one screen further down shoots the
+viewport and asks the extension for its report's style list (adr/0013). Verdict per site, on the brighter
+of the two shots:
 
     ok          at most BRIGHT_LIMIT of the screen is bright
     FAIL        more than that, themed or not
@@ -53,7 +54,7 @@ MYEYES_HOSTS = "www.pointtonull.dev,addons.mozilla.org"
 # name: (address, a selector only the real content has)
 SITES = {
     "amazon": ("https://www.amazon.co.uk/s?k=kettle", '[data-component-type="s-search-result"]'),
-    "ebay": ("https://www.ebay.co.uk/sch/i.html?_nkw=kettle", ".s-card, .s-item"),
+    "ebay": ("https://www.ebay.co.uk/sch/i.html?_nkw=kettle", ".srp-results li"),
     # Google's own public API sample documents
     "google-docs": ("https://docs.google.com/document/d/195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE/edit",
                     ".kix-appview-editor"),
@@ -67,7 +68,7 @@ SITES = {
 
 VIEWPORT = [1366, 683]  # Firefox on his laptop, as in auto_live_check
 LOAD_S = 30  # for the page to load, and again for its content to show
-SETTLE_S = 6  # after that: late content, the theme's passes over it, the image triage
+SETTLE_S = 6  # after that, and after scrolling: late content, the theme's passes over it, the image triage
 # sRGB grey at relative luminance 0.4, above which utils/style-list calls a surface still light
 BRIGHT_GREY = 170
 # more of the screen than this above BRIGHT_GREY is a page that hurts to look at
@@ -91,6 +92,14 @@ PROBE = """
             browser.tabs.onUpdated.addListener(listener);
         });
     }
+    // a consent banner would hide a third of the page: anything pinned, banner-sized and about cookies
+    const HIDE_BANNERS = `for (const el of document.querySelectorAll('body *')) {
+        const {position} = getComputedStyle(el);
+        if ((position === 'fixed' || position === 'sticky') && el.offsetHeight > 100
+            && el.offsetHeight < innerHeight * 0.75 && /cookie/i.test(el.textContent)) {
+            el.style.setProperty('display', 'none', 'important');
+        }
+    }`;
     // MyEyes! opens a help tab on a first run, and a hidden tab never runs the theme
     async function alone(tabId) {
         await browser.tabs.update(tabId, {active: true});
@@ -127,10 +136,19 @@ PROBE = """
                 themed: ${has('style.darkreader')},
                 viewport: [innerWidth, innerHeight],
             })`);
-            const styles = await browser.tabs.sendMessage(tab.id, {type: 'ui-cs-style-list'}, {frameId: 0})
-                .catch(() => null);
-            const png = await browser.tabs.captureTab(tab.id, {format: 'png'});
-            await post({name, seen, styles, png});
+            const shots = [];
+            for (const view of ['top', 'below']) {
+                if (view === 'below') {
+                    await run(tab.id, `scrollBy({top: innerHeight, behavior: 'instant'})`);
+                    await sleep(SETTLE_MS);
+                }
+                await run(tab.id, HIDE_BANNERS);
+                await sleep(500);
+                const styles = await browser.tabs.sendMessage(tab.id, {type: 'ui-cs-style-list'}, {frameId: 0})
+                    .catch(() => null);
+                shots.push({view, styles, png: await browser.tabs.captureTab(tab.id, {format: 'png'})});
+            }
+            await post({name, seen, shots});
         } catch (error) {
             await post({name, error: String(error)});
         }
@@ -210,16 +228,20 @@ def report_site(report: dict, out: Path) -> str:
     if "error" in report:
         print(f"{'NOT JUDGED':11} {name:14} {report['error']}", flush=True)
         return "NOT JUDGED"
-    png = base64.b64decode(report["png"].split(",", 1)[1])
-    path = out / f"{name}.png"
-    path.write_bytes(png)
-    bright = bright_share(png)
-    verdict, why = judge(report["seen"], bright)
+    shares = {}
+    for shot in report["shots"]:
+        png = base64.b64decode(shot["png"].split(",", 1)[1])
+        (out / f"{name}-{shot['view']}.png").write_bytes(png)
+        shares[shot["view"]] = bright_share(png)
+    verdict, why = judge(report["seen"], max(shares.values()))
     if report["seen"]["viewport"] != VIEWPORT:
         why += f", viewport {report['seen']['viewport']} not {VIEWPORT}"
-    print(f"{verdict:11} {name:14} bright {bright:4.0%}  {why}", flush=True)
-    if report["styles"] and verdict != "NOT JUDGED":
-        print("\n".join(f"{'':14}{line}" for line in report["styles"].splitlines()), flush=True)
+    bright = " ".join(f"{view} {share:3.0%}" for view, share in shares.items())
+    print(f"{verdict:11} {name:14} bright: {bright}  {why}", flush=True)
+    for shot in report["shots"]:
+        if shot["styles"] and verdict != "NOT JUDGED":
+            print(f"{'':14}{shot['view']}:")
+            print("\n".join(f"{'':16}{line}" for line in shot["styles"].splitlines()), flush=True)
     return verdict
 
 
@@ -237,7 +259,8 @@ def main() -> None:
     names = args.site or list(SITES)
     args.out.mkdir(parents=True, exist_ok=True)
     for name in names:  # an earlier run's picture must not pass for this one's
-        (args.out / f"{name}.png").unlink(missing_ok=True)
+        for view in ("top", "below"):
+            (args.out / f"{name}-{view}.png").unlink(missing_ok=True)
     built = json.loads((args.build_dir / "manifest.json").read_text())
     expected = f"{built['name']} {built['version']}"
 
@@ -265,7 +288,7 @@ def main() -> None:
                 failure = f"the browser runs {addons}, not only the build under test ({expected})"
             else:
                 for _ in names:
-                    verdicts.append(report_site(reports.get(timeout=2 * LOAD_S + SETTLE_S + 30), args.out))
+                    verdicts.append(report_site(reports.get(timeout=2 * LOAD_S + 2 * SETTLE_S + 30), args.out))
         except queue.Empty:
             failure = "the probe stopped reporting"
         finally:
