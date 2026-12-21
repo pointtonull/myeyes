@@ -426,8 +426,9 @@ def crop_popup(png_path, bg=(0x15, 0x15, 0x2f), pad=6):
 def main():
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--out", default="./shots", help="output directory (default: ./shots)")
-    parser.add_argument("--wait", type=float, default=4.5,
-                        help="render wait before capture (shorter waits sometimes catch text unpainted)")
+    parser.add_argument("--wait", type=float,
+                        help="render wait before capture, default 4.5 (shorter waits sometimes catch text "
+                             "unpainted); 10 with --mobile, whose framed page renders later")
     parser.add_argument("--scenario", choices=SCENARIOS, default="plain",
                         help="mock settings: no themes / named themes / unsaved changes")
     parser.add_argument("--click", action="append", default=[],
@@ -475,7 +476,8 @@ def main():
                 time.sleep(3600)
         time.sleep(0.3)
         result = subprocess.run(
-            [shooter, url, "--out", out, "--wait", str(args.wait)] + (["--active"] if args.active else []),
+            [shooter, url, "--out", out, "--wait", str(args.wait or (10 if args.mobile else 4.5))]
+            + (["--active"] if args.active else []),
             check=True, capture_output=True, text=True,
         )
         produced = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ""
@@ -486,8 +488,10 @@ def main():
         if cropped:
             print(cropped)
         if args.mobile:
-            if not measured or not measured[-1]["mobile"]:
-                raise SystemExit("--mobile: the popup did not report as a mobile page")
+            if not measured:
+                raise SystemExit("--mobile: the page reported no measurement; try a longer --wait")
+            if not measured[-1]["mobile"]:
+                raise SystemExit("--mobile: the popup did not take its mobile layout")
             if measured[-1]["cut"] or measured[-1]["scrollWidth"] > measured[-1]["width"]:
                 raise SystemExit(f"--mobile: wider than the {args.mobile} px screen")
     finally:

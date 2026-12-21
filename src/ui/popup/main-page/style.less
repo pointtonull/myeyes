@@ -363,6 +363,30 @@
 // both filled purple (popup-mockup.png v3)
 .me-ai__btn--enhance,
 .me-ai__btn--clean { .me-gb-primary(); }
+// how AI Enhance ended: a green or red ring and mark, the reason underneath
+.me-ai__btn--fixed {
+    --gb-ring-a: #7fe0a6;
+    --gb-ring-b: #7fe0a6;
+    --gb-ring-c: #7fe0a6;
+    --gb-glow: #3fae72;
+
+    .me-ai__mark { color: #a9f0c6; }
+}
+.me-ai__btn--failed {
+    --gb-ring-a: #f08a86;
+    --gb-ring-b: #f08a86;
+    --gb-ring-c: #f08a86;
+    --gb-glow: #b9504e;
+
+    .me-ai__mark { color: #ffc4c0; }
+}
+.me-ai__result {
+    color: #cfc8f5;
+    grid-column: 1 / -1;
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
 
 .me-footer {
     padding-top: 0.85rem;

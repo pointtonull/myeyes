@@ -10,6 +10,7 @@ screenshot), then prints what was painted before and after.
 
     python3 tools/enhance_live_check.py                  # every case, exit 1 on any surprise
     python3 tools/enhance_live_check.py --case stylus-light
+    python3 tools/enhance_live_check.py --popup          # through the popup's button and marker
 
 Cases (all with the Stylus-style rule above, injected at document start like Stylus does):
   stylus-light  white page: Auto themes it, the inversion turns the dark theme white
@@ -28,6 +29,7 @@ current with src/), the devDependency web-ext and Firefox itself. Python standar
 Reaches userstyles.world when AI Enhance looks for community fixes (that is part of the pipeline).
 """
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -100,6 +102,9 @@ CASES = {
     ),
 }
 
+# --popup: what the AI Enhance button reads (mark, then label) when each case is over
+MARKS = {"stylus-light": "✓Fixed", "stylus-dark": "✓Fixed", "recolour": "No glare", "stylus-band": "✗Not fixed"}
+
 # the harness script of the throwaway copy: runs in the background page, before the extension's own
 HOOK = """
 (() => {
@@ -126,11 +131,35 @@ HOOK = """
         for (let i = 0; i < data.length; i += 4) sum += 0.2126 * linear(data[i]) + 0.7152 * linear(data[i + 1]) + 0.0722 * linear(data[i + 2]);
         return {Y: sum / (data.length / 4)};
     }
+    async function until(what, find) {
+        for (const end = Date.now() + 60000; Date.now() < end;) {
+            const found = find();
+            if (found) return found;
+            await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        throw new Error('popup: no ' + what);
+    }
+    // --popup: press the real button in the popup page (in a background tab, so the page under test stays
+    // the active one) and report what it says once the answer is back over the popup's own connection
+    async function pressPopupButton() {
+        const url = chrome.runtime.getURL('/ui/popup/index.html');
+        const tab = await browser.tabs.create({url, active: false});
+        const view = await until('AI Enhance button', () => chrome.extension.getViews().find((v) => v.location.href === url && v.document.querySelector('.me-ai__btn--enhance')));
+        const button = () => view.document.querySelector('.me-ai__btn--enhance');
+        button().click();
+        const busy = button().textContent;
+        const result = await until('result line', () => view.document.querySelector('.me-ai__result'));
+        const box = view.document.querySelector('.me-ai').getBoundingClientRect();
+        const rect = {x: box.x + view.scrollX - 8, y: box.y + view.scrollY - 8, width: box.width + 16, height: box.height + 16};
+        const shot = await browser.tabs.captureTab(tab.id, {rect, scale: 2}).catch((err) => String(err));
+        await post('/popup', {busy, label: button().textContent, note: result.textContent, shot});
+        await browser.tabs.remove(tab.id);
+    }
     window.__harness = (enhance) => setInterval(async () => {
         const step = await fetch(BASE + '/trigger').then((r) => r.text()).catch(() => '');
         if (step === 'measure') post('/painted', await painted());
         else if (step === 'enhance') {
-            try { await enhance(); } catch (err) { post('/log', {level: 'error', text: String(err)}); }
+            try { await (__POPUP__ ? pressPopupButton() : enhance()); } catch (err) { post('/log', {level: 'error', text: String(err)}); }
             post('/enhanced', {});
         }
     }, 400);
@@ -140,7 +169,7 @@ HOOK = """
 ANCHOR = "enhanceSite: _a.enhanceActiveTab,"
 
 
-def patched_copy(build_dir: Path, port: int) -> Path:
+def patched_copy(build_dir: Path, port: int, popup: bool = False) -> Path:
     """A copy of the build whose background page can be driven and measured by this script."""
     out = Path(tempfile.mkdtemp(prefix="enhance-live-check-build-")) / "firefox"
     shutil.copytree(build_dir, out)
@@ -149,7 +178,7 @@ def patched_copy(build_dir: Path, port: int) -> Path:
     if ANCHOR not in code:
         raise SystemExit(f"cannot patch {bundle}: `{ANCHOR}` is gone (the build changed); update ANCHOR")
     bundle.write_text(code.replace(ANCHOR, "enhanceSite: (window.__harness(_a.enhanceActiveTab), _a.enhanceActiveTab),", 1))
-    (out / "background/harness.js").write_text(HOOK.replace("__PORT__", str(port)))
+    (out / "background/harness.js").write_text(HOOK.replace("__PORT__", str(port)).replace("__POPUP__", json.dumps(popup)))
     html = out / "background/index.html"
     text = html.read_text()
     if "<script" not in text:
@@ -158,7 +187,7 @@ def patched_copy(build_dir: Path, port: int) -> Path:
     return out
 
 
-def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> dict:
+def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int, popup: bool = False) -> dict:
     spec = CASES[case]
     page = (PAGE % {"case": case, "css": BASE_CSS, "cols": COLS, "settle": SETTLE_MS, "head": "", **spec}).encode()
     state = {"phase": "wait", "steps": ["measure", "enhance", "measure"], "ready": False}
@@ -208,6 +237,8 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
                 elif self.path == "/enhanced":
                     state["steps"].pop(0)
                     state["phase"] = "wait"
+                elif self.path == "/popup":
+                    report["popup"] = data
                 elif self.path == "/after":
                     report["after"] = data
                     done.set()
@@ -216,7 +247,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int) -> d
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    build = patched_copy(build_dir, port)
+    build = patched_copy(build_dir, port, popup)
     cmd = [str(REPO / "node_modules/.bin/web-ext"), "run", "--source-dir", str(build), "--start-url", f"http://127.0.0.1:{port}/",
            "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery"]
     if firefox:
@@ -241,6 +272,24 @@ def fmt(y: dict | None) -> str:
     return "n/a" if not y else y.get("error") or f"{y['Y']:.3f}"
 
 
+def check_popup(case: str, popup: dict | None) -> bool:
+    """--popup: the button said it was working, then ended with this case's marker and a reason."""
+    want = MARKS[case]
+    ok = bool(popup) and popup["busy"].endswith("Enhancing…") and popup["label"] == want and bool(popup["note"])
+    if popup:
+        print(f"[{case}]   popup button '{popup['label']}', line under it: {popup['note']}")
+        header, _, encoded = popup["shot"].partition(",")
+        if header.startswith("data:image/png"):
+            shot = REPO / "shots" / f"enhance_popup_{case}.png"
+            shot.parent.mkdir(exist_ok=True)
+            shot.write_bytes(base64.b64decode(encoded))
+            print(f"[{case}]   screenshot {shot}")
+        else:
+            print(f"[{case}]   no screenshot: {popup['shot'][:200]}")
+    print(f"[{case}] {'ok' if ok else 'WRONG'}: expected the popup button to end as '{want}'")
+    return ok
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", choices=sorted(CASES), action="append", help="case to run (repeatable; default: all)")
@@ -248,6 +297,7 @@ def main() -> int:
     ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None)
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--verbose", action="store_true", help="print every background log line")
+    ap.add_argument("--popup", action="store_true", help="press AI Enhance in the popup and check the marker it ends with")
     args = ap.parse_args()
     if not (args.build_dir / "manifest.json").exists() or not (REPO / "node_modules/.bin/web-ext").exists():
         print(f"need a debug build in {args.build_dir} and web-ext: npm install && node tasks/cli.js build --debug --firefox-mv2", file=sys.stderr)
@@ -255,7 +305,7 @@ def main() -> int:
 
     failures = 0
     for case in args.case or list(CASES):
-        report = run_case(case, args.build_dir, args.firefox, args.timeout)
+        report = run_case(case, args.build_dir, args.firefox, args.timeout, args.popup)
         before, after = report.get("before", {}), report.get("after", {})
         painted = report["painted"] + [None, None]
         y_before, y_after = painted[0], painted[1]
@@ -276,6 +326,8 @@ def main() -> int:
             claim = "expected a page painted dark ( < 0.2 ) after AI Enhance"
         failures += not ok
         print(f"[{case}] {'ok' if ok else 'WRONG'}: {claim}")
+        if args.popup:
+            failures += not check_popup(case, report.get("popup"))
     return 1 if failures else 0
 
 

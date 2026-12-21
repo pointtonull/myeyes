@@ -1,4 +1,4 @@
-import type {ExtensionData, ExtensionActions, Theme, UserSettings, DevToolsData, MessageUItoBG, MessageBGtoUI, DevFixType} from '../../definitions';
+import type {ExtensionData, ExtensionActions, Theme, UserSettings, DevToolsData, MessageUItoBG, MessageBGtoUI, DevFixType, EnhanceResult} from '../../definitions';
 import {MessageTypeBGtoUI, MessageTypeUItoBG} from '../../utils/message';
 import {isFirefox} from '../../utils/platform';
 
@@ -105,9 +105,12 @@ export default class Connector implements ExtensionActions {
         chrome.runtime.sendMessage<MessageUItoBG>({type: MessageTypeUItoBG.TOGGLE_ACTIVE_TAB, data: {}});
     }
 
-    // MyEyes!: AI Enhance (background/glare-fixer)
-    enhanceSite(): void {
-        chrome.runtime.sendMessage<MessageUItoBG>({type: MessageTypeUItoBG.ENHANCE_SITE, data: {}});
+    // MyEyes!: AI Enhance (background/glare-fixer); resolves with how it ended
+    async enhanceSite(): Promise<EnhanceResult> {
+        if (isFirefox) {
+            return await this.firefoxSendRequestWithResponse<EnhanceResult>(MessageTypeUItoBG.ENHANCE_SITE);
+        }
+        return await this.sendRequest<EnhanceResult>(MessageTypeUItoBG.ENHANCE_SITE);
     }
 
     markNewsAsRead(ids: string[]): void {
