@@ -26,6 +26,8 @@ attached.
   screenshot and the style list; this changes adr/0012, which left it out because the add-on then sent no page content.
 - Chrome's consent panel in the popup (adr/0010) is gone: the report page is the disclosure and the press is the
   agreement. Parts are left out with their boxes.
+- The two buttons, the status and the hint are a bar pinned to the bottom of the window: no scrolling to send, and the
+  page still reads note, what would go, press. Not at the top, where one could send without having seen the picture.
 - The POST is `text/plain` (no preflight, which Apps Script cannot answer), with no cookies and no referrer, and counts
   as sent only on `{"ok":true}`.
 

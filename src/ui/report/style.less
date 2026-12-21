@@ -2,9 +2,13 @@
 @import "../shared";
 @import "../popup/main-page/glow";
 
+html {
+    scroll-padding-bottom: 8rem; // what takes the focus is not left under the pinned bar
+}
+
 body {
     margin: 0;
-    padding: 1.5rem 1rem;
+    padding: 1.5rem 1rem 0; // the pinned bar ends the page
 }
 
 .report {
@@ -100,11 +104,21 @@ body {
         }
     }
 
+    // pinned to the window's bottom: the buttons need no scrolling however long the report is
+    &__bar {
+        background: @color-back;
+        border-top: 1px solid @color-control-back;
+        bottom: 0;
+        padding: @indent-small 0;
+        position: sticky;
+        z-index: 1;
+    }
+
     &__buttons {
+        align-items: center;
         display: flex;
         flex-wrap: wrap;
         gap: @indent-small;
-        margin-top: @indent-large;
 
         button {
             .me-gb();
@@ -130,6 +144,5 @@ body {
     &__status {
         color: #fff;
         font-weight: 700;
-        min-height: 1.5em;
     }
 }

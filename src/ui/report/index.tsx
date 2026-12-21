@@ -213,21 +213,23 @@ function Page() {
                 </ul>
             </Part>
 
-            <div class="report__buttons">
-                {byMail ? (
-                    <button class="report__send" disabled={isUnderWay()} onclick={send}>
-                        Send to the author
+            <footer class="report__bar">
+                <div class="report__buttons">
+                    {byMail ? (
+                        <button class="report__send" disabled={isUnderWay()} onclick={send}>
+                            Send to the author
+                        </button>
+                    ) : null}
+                    <button class={byMail ? 'report__issue' : 'report__send'} onclick={openIssue}>
+                        Open a public GitHub issue{byMail ? ' instead' : ''}
                     </button>
-                ) : null}
-                <button class={byMail ? 'report__issue' : 'report__send'} onclick={openIssue}>
-                    Open a public GitHub issue{byMail ? ' instead' : ''}
-                </button>
-            </div>
-            <p class="report__hint">
-                {byMail ? 'Send goes through Google, to the author’s mail. ' : ''}
-                GitHub gets the text as its page opens; you paste the screenshot and press its button. ⌘↵ or Ctrl+Enter does the first button.
-            </p>
-            <p class="report__status" role="status" aria-live="polite">{STATUS_TEXT[status]}</p>
+                    <span class="report__status" role="status" aria-live="polite">{STATUS_TEXT[status]}</span>
+                </div>
+                <p class="report__hint">
+                    {byMail ? 'Send goes through Google, to the author’s mail. ' : ''}
+                    GitHub gets the text as its page opens; you paste the screenshot and press its button. ⌘↵ or Ctrl+Enter does the first button.
+                </p>
+            </footer>
         </main>
     );
 }
