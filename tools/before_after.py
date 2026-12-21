@@ -20,6 +20,25 @@ The examples in brand/screenshots/ (without their -before pictures) were made wi
     tools/before_after.py https://brookeshaden.com/ --out brand/screenshots --name brookeshaden --jpeg \\
         --scroll 1118 --hide .sqs-popup-overlay --hide .sqs-slide --hide .grecaptcha-badge
 
+The everyday sites, each as `tools/before_after.py URL --out brand/screenshots --name NAME --jpeg`
+plus these --hide, which leave out pop-ups, cookie banners, strangers' faces and the location the
+site guessed for you (look at every new picture for those before publishing it):
+
+    hacker-news    'https://news.ycombinator.com/front?day=2015-07-14'
+    arxiv          https://arxiv.org/abs/1706.03762
+    bbc-news       https://www.bbc.co.uk/news/science-environment-33524589
+                   '[class*=ConsentBanner]'
+    goodreads      https://www.goodreads.com/book/show/1885.Pride_and_Prejudice
+                   .SocialSignalsSection .Overlay
+    amazon         'https://www.amazon.com/s?k=reading+glasses'
+                   .glow-toaster '#nav-global-location-slot'
+    ebay           'https://www.ebay.com/sch/i.html?_nkw=desk+lamp'
+                   .gdpr-banner--slideup .srp-mask .s-feedback 'li:has(> button.shipping-entry)'
+    google-docs    https://docs.google.com/document/d/195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE/edit
+                   '#docs-banners'
+    google-sheets  https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit
+                   '#docs-banners'
+
 Needs the devDependency web-ext (`npm install`, or --web-ext PATH), Firefox and the network.
 """
 import argparse
