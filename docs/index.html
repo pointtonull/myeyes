@@ -95,6 +95,12 @@
 
     .note { margin: .25rem 0 0; font-size: .9rem; color: var(--muted); }
 
+    .example { margin: 2.5rem 0 0; }
+    .example img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 1rem; }
+    .example figcaption { margin-top: .75rem; }
+    .example summary { margin-top: .5rem; color: var(--text); cursor: pointer; }
+    .example details img { margin-top: .75rem; }
+
     .cards { display: grid; gap: 1.25rem; margin-top: 2.5rem; }
     .card { padding: 1.25rem 1.5rem 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
     .card > :last-child { margin-bottom: 0; }
@@ -119,20 +125,40 @@
         <img class="hero-art" src="assets/hero.webp" width="786" height="588" alt="The MyEyes! mascot, a friendly purple blob wearing glasses, smiling at its laptop.">
     </header>
 
-    <main class="cards">
-        <section class="card">
-            <h2>Your data</h2>
-            <p>MyEyes! collects nothing: no accounts, no analytics, no telemetry. Read the <a href="https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md">privacy policy</a>.</p>
-        </section>
+    <main>
+        <figure class="example">
+            <img src="assets/example-nicklevesque-after.webp" width="1280" height="800" alt="A designer's portfolio, white by default, darkened by MyEyes!: a light headline on near-black, the matches keeping their colours.">
+            <figcaption>A real site with MyEyes! on: <a href="https://www.nicklevesque.com/">nicklevesque.com</a>, Nick Levesque's portfolio.</figcaption>
+            <details>
+                <summary>Compare with the original (half of the picture is bright white)</summary>
+                <img src="assets/example-nicklevesque-before-after.webp" width="1280" height="800" loading="lazy" alt="The same page split in two: the left half as the site ships, black on white, the right half darkened by MyEyes!.">
+            </details>
+        </figure>
 
-        <section class="card">
-            <h2>More</h2>
-            <ul>
-                <li><a href="https://github.com/pointtonull/myeyes#readme">Help and documentation</a></li>
-                <li><a href="https://github.com/pointtonull/myeyes">Source code</a></li>
-                <li><a href="https://github.com/pointtonull/myeyes/issues">Report a problem</a></li>
-            </ul>
-        </section>
+        <figure class="example">
+            <img src="assets/example-brookeshaden-after.webp" width="1280" height="800" loading="lazy" alt="A gallery of fine art photographs on a page darkened by MyEyes!: near-black around the pictures, which keep their colours.">
+            <figcaption>And another: <a href="https://brookeshaden.com/">brookeshaden.com</a>, Brooke Shaden's gallery.</figcaption>
+            <details>
+                <summary>Compare with the original (half of the picture is bright white)</summary>
+                <img src="assets/example-brookeshaden-before-after.webp" width="1280" height="800" loading="lazy" alt="The same gallery split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
+            </details>
+        </figure>
+
+        <div class="cards">
+            <section class="card">
+                <h2>Your data</h2>
+                <p>MyEyes! collects nothing: no accounts, no analytics, no telemetry. Read the <a href="https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md">privacy policy</a>.</p>
+            </section>
+
+            <section class="card">
+                <h2>More</h2>
+                <ul>
+                    <li><a href="https://github.com/pointtonull/myeyes#readme">Help and documentation</a></li>
+                    <li><a href="https://github.com/pointtonull/myeyes">Source code</a></li>
+                    <li><a href="https://github.com/pointtonull/myeyes/issues">Report a problem</a></li>
+                </ul>
+            </section>
+        </div>
     </main>
 
     <footer>MyEyes! is a fork of <a href="https://github.com/darkreader/darkreader">Dark Reader</a> (MIT license). It is not affiliated with Dark Reader Ltd.</footer>

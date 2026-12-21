@@ -57,6 +57,18 @@
   <img width="420" alt="Hacker News darkened by MyEyes!" src="brand/screenshots/hacker-news-dark.png">
 </p>
 
+<p align="center">
+  <img width="720" alt="nicklevesque.com before and after MyEyes!: the left half as the site ships, black on white, the right half darkened, the matches keeping their colours" src="brand/screenshots/nicklevesque-before-after.png">
+  <br/>
+  <sub>A real site, before and after: <a href="https://www.nicklevesque.com/">nicklevesque.com</a>, Nick Levesque's portfolio.</sub>
+</p>
+
+<p align="center">
+  <img width="720" alt="brookeshaden.com before and after MyEyes!: a gallery of fine art photographs, on white on the left and near-black on the right, the pictures keeping their colours" src="brand/screenshots/brookeshaden-before-after.jpg">
+  <br/>
+  <sub>And another: <a href="https://brookeshaden.com/">brookeshaden.com</a>, Brooke Shaden's gallery.</sub>
+</p>
+
 ## Always on (Firefox on Linux)
 
 If you can't be without MyEyes!, let a Firefox policy install it instead of you. It then lives in every profile (new ones too), survives Firefox upgrades, can't be disabled or removed by accident, runs in private windows, and Firefox updates it from [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/) like any other add-on:

@@ -17,6 +17,14 @@
             "caption": "A bright page hurts. MyEyes! makes it dark before you see it."
         },
         {
+            "file": "brand/screenshots/nicklevesque-before-after.png",
+            "caption": "A real site, before and after: nicklevesque.com, Nick Levesque's portfolio."
+        },
+        {
+            "file": "brand/screenshots/brookeshaden-before-after.jpg",
+            "caption": "Before and after on brookeshaden.com, Brooke Shaden's gallery: the art keeps its colours."
+        },
+        {
             "file": "amo/screenshots/2-dark-by-default.png",
             "caption": "Hacker News darkened by MyEyes!, with the one-pane popup: Disabled, Auto or Enabled per site."
         },

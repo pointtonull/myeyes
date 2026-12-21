@@ -1,7 +1,8 @@
 # 0010. A flag in the popup reports the broken page as a prefilled GitHub issue
 
-Status: accepted (2026-12-20). Carlos chose to keep the address site only. Not released. Amended the same day by
-adr/0013: the press opens the add-on's report page, GitHub is its second route, and Chrome's consent panel is gone.
+Status: accepted (2026-12-20). Carlos chose to keep the address site only. Released in 0.1.7. Amended the same day by
+adr/0013 (not released): the press opens the add-on's report page, GitHub is its second route, and Chrome's consent
+panel is gone.
 
 ## Context
 

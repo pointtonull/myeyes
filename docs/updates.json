@@ -31,6 +31,11 @@
                     "version": "0.1.6",
                     "update_link": "https://addons.mozilla.org/firefox/downloads/file/5429526/myeyes_dark_mode-0.1.6.xpi",
                     "update_hash": "sha256:be6151dbf25fa8bab2cea01ab130718808077d530aea7546a17d98c7b8b5f28c"
+                },
+                {
+                    "version": "0.1.7",
+                    "update_link": "https://addons.mozilla.org/firefox/downloads/file/5438545/myeyes_dark_mode-0.1.7.xpi",
+                    "update_hash": "sha256:7a21a1a60bf8d81d09a09d98b536c95f3db1761d921a89690acb32dcb3769dd9"
                 }
             ]
         }
