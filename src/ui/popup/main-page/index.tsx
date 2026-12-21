@@ -157,8 +157,9 @@ const ENHANCE_MARKS: {[status in EnhanceResult['status']]: {mark: string; label:
 function AiActions(props: ViewProps) {
     // AI Enhance: find the brightest thing left on this page and fix it
     // (background/glare-fixer). Progress shows on the page's OSD, which the
-    // popup hides on a phone, so the button also says how it ended, with the
-    // reason underneath, until the next press or until the popup closes.
+    // popup hides on a phone, so the button also says how it ended, until the
+    // next press or until the popup closes. The reason floats below it (it must
+    // add no height: the pane's height is fixed) until pressed away.
     // Clean Up is still a stub (aria-disabled, dimmed).
     const context = getContext();
     const store: {busy?: boolean; result?: EnhanceResult | null} = context.store;
@@ -177,6 +178,10 @@ function AiActions(props: ViewProps) {
                 store.result = result;
                 context.refresh();
             });
+    }
+    function closeNote() {
+        store.result = {...store.result!, note: ''};
+        context.refresh();
     }
     const end = store.result ? ENHANCE_MARKS[store.result.status] : null;
     return (
@@ -198,7 +203,13 @@ function AiActions(props: ViewProps) {
             <button class="me-ai__btn me-ai__btn--clean" aria-disabled="true" title="Clean Up: coming soon (on-device)">
                 <span class="me-ai__icon"><KitIcon name="clean-up" /></span>Clean Up
             </button>
-            {store.result ? <p class="me-ai__result" role="status">{store.result.note}</p> : null}
+            <div class="me-ai__note" role="status">
+                {store.result?.note ? (
+                    <button type="button" class="me-ai__result" title="Close this note" onclick={closeNote}>
+                        {store.result.note} <span aria-hidden="true">✕</span>
+                    </button>
+                ) : null}
+            </div>
         </div>
     );
 }

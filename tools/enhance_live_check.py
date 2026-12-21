@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from auto_live_check import FIREFOX_MAC, REPO, white_png  # noqa: E402
-from live_check_teardown import teardown  # noqa: E402
+from live_check_teardown import NO_RELEASE_PREF, RELEASE_FOUND, teardown  # noqa: E402
 
 # what Stylus' "Dark Google Calendar" does to every page it is on (see the docstring)
 STYLUS_INVERT = (
@@ -263,7 +263,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int, popu
     port = server.server_address[1]
     build = patched_copy(build_dir, port, popup)
     cmd = [str(REPO / "node_modules/.bin/web-ext"), "run", "--source-dir", str(build), "--start-url", f"http://127.0.0.1:{port}/",
-           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery"]
+           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery", NO_RELEASE_PREF]
     if firefox:
         cmd += ["--firefox", firefox]
     log_path = Path(tempfile.mkdtemp(prefix="enhance-live-check-")) / "web-ext.log"
@@ -273,9 +273,12 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int, popu
         try:
             ok = done.wait(timeout)
         finally:
-            teardown(proc, port)  # web-ext, any Firefox that escaped it, its profile
+            released = teardown(proc, port)  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
             shutil.rmtree(build.parent, ignore_errors=True)
+    if released:
+        print(f"[{case}] {RELEASE_FOUND}", file=sys.stderr)
+        report["incomplete"] = True
     if not ok:
         print(f"[{case}] no complete report within {timeout} s (steps left {state['steps']}): see {log_path}", file=sys.stderr)
         report["incomplete"] = True

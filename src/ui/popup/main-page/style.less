@@ -332,6 +332,7 @@
     display: grid;
     gap: 0.6rem;
     grid-template-columns: 1fr 1fr;
+    position: relative;
 }
 // AI Enhance works (background/glare-fixer): clickable, with hover / press
 // feedback. Clean Up is still a stub (aria-disabled): dimmed, so the two can't
@@ -380,12 +381,28 @@
 
     .me-ai__mark { color: #ffc4c0; }
 }
+// the reason: a card over the "Default" row, out of the flow so the fixed-height
+// pane does not grow into the report button
+.me-ai__note {
+    left: 0;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    z-index: 5;
+}
 .me-ai__result {
-    color: #cfc8f5;
-    grid-column: ~"1 / -1"; // escaped: Less would divide it
-    margin: 0;
+    background: #26234d;
+    border: 1px solid #6549a7;
+    border-radius: 0.8rem;
+    color: #f6f2ff;
+    cursor: pointer;
+    font: inherit;
     overflow-wrap: anywhere;
+    padding: 0.5rem 0.7rem;
     text-align: center;
+    width: 100%;
+
+    &:focus-visible { outline: 2px solid #f1e4ff; outline-offset: 2px; }
 }
 
 .me-footer {
