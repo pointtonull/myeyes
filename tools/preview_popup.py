@@ -9,6 +9,9 @@ HTTP so the popup renders as a plain page, and let FoxMCP shoot it full-res.
 
     python3 tools/preview_popup.py            # -> shots/popup_preview*.png
     python3 tools/preview_popup.py --out DIR --wait 3
+    # Firefox for Android: the popup as a WIDTH px phone page; fails if a control
+    # sticks out (emulated, not a real phone; a busy Mac may need a longer --wait)
+    python3 tools/preview_popup.py --mobile 360
     # named-themes states: mock data scenario + clicks before the capture
     python3 tools/preview_popup.py --scenario modified --click .me-card--theme --name theme_menu
     python3 tools/preview_popup.py --scenario named --click .me-default__value --name default_menu
@@ -282,16 +285,18 @@ async function meMeasure() {{
   await meWaitFor(function() {{ return document.querySelector('.m-header'); }});
   await meSettle(500);
   var root = document.documentElement;
-  var cut = [];
+  var cut = [], shown = 0;  // shown: so an empty popup cannot pass
   document.querySelectorAll('button, a, input').forEach(function(el) {{
     var box = el.getBoundingClientRect();
-    if (box.width && (box.left < -0.5 || box.right > window.innerWidth + 0.5)) {{
+    if (!box.width) {{ return; }}
+    shown += 1;
+    if (box.left < -0.5 || box.right > window.innerWidth + 0.5) {{
       cut.push((el.className || el.tagName) + ' ends at ' + Math.round(box.right));
     }}
   }});
   fetch('/measure?' + encodeURIComponent(JSON.stringify({{
     mobile: root.classList.contains('mobile'), width: window.innerWidth, scrollWidth: root.scrollWidth,
-    fontSize: getComputedStyle(root).fontSize, cut: cut
+    fontSize: getComputedStyle(root).fontSize, shown: shown, cut: cut
   }})));
 }}
 (function() {{
@@ -492,8 +497,8 @@ def main():
         if args.mobile:
             if not measured:
                 raise SystemExit("--mobile: the page reported no measurement; try a longer --wait")
-            if not measured[-1]["mobile"]:
-                raise SystemExit("--mobile: the popup did not take its mobile layout")
+            if not measured[-1]["mobile"] or not measured[-1]["shown"]:
+                raise SystemExit("--mobile: the popup did not render its mobile layout")
             if measured[-1]["cut"] or measured[-1]["scrollWidth"] > measured[-1]["width"]:
                 raise SystemExit(f"--mobile: wider than the {args.mobile} px screen")
     finally:

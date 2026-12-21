@@ -103,8 +103,8 @@ CASES = {
 }
 
 # --popup: what the AI Enhance button reads (mark, then label) when each case is over
-# (stylus-light is already dark when pressed; recolour still has a bright picture)
-MARKS = {"stylus-light": "No glare", "stylus-dark": "✓Fixed", "recolour": "✓Fixed", "stylus-band": "✗Not fixed"}
+# (stylus-light and recolour are already dark when pressed)
+MARKS = {"stylus-light": "No glare", "stylus-dark": "✓Fixed", "recolour": "No glare", "stylus-band": "✗Not fixed"}
 
 # the harness script of the throwaway copy: runs in the background page, before the extension's own
 HOOK = """
@@ -150,14 +150,27 @@ HOOK = """
         button().click();
         const busy = button().textContent;
         const result = await until('result line', () => view.document.querySelector('.me-ai__result'));
+        // a quick answer can beat the popup's web font, which leaves the screenshot's labels blank
+        await view.document.fonts.ready;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
         const box = view.document.querySelector('.me-ai').getBoundingClientRect();
         const rect = {x: box.x + view.scrollX - 8, y: box.y + view.scrollY - 8, width: box.width + 16, height: box.height + 16};
         const shot = await browser.tabs.captureTab(tab.id, {rect, scale: 2}).catch((err) => String(err));
         await post('/popup', {busy, label: button().textContent, note: result.textContent, shot});
         await browser.tabs.remove(tab.id);
     }
+    // AI Enhance and painted() take the active tab, and MyEyes' first-run tab can open on top of the page
+    async function front() {
+        const tabs = await browser.tabs.query({});
+        const page = tabs.find((t) => t.url.startsWith(BASE));
+        if (!page || page.active) return;
+        console.info('the page under test was behind:', tabs.filter((t) => t.active).map((t) => t.url).join(' '));
+        await browser.tabs.update(page.id, {active: true});
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     window.__harness = (enhance) => setInterval(async () => {
         const step = await fetch(BASE + '/trigger').then((r) => r.text()).catch(() => '');
+        if (step) await front();
         if (step === 'measure') post('/painted', await painted());
         else if (step === 'enhance') {
             try { await (__POPUP__ ? pressPopupButton() : enhance()); } catch (err) { post('/log', {level: 'error', text: String(err)}); }
