@@ -49,7 +49,9 @@ BRAND = os.path.join(REPO, "brand")
 KIT = os.path.join(BRAND, "ui-kit", "brand")
 ART = os.path.join(BRAND, "reference", "before-after.png")
 EXAMPLES = {f"{site}-{kind}": os.path.join(BRAND, "screenshots", f"{site}-{kind}.{extension}")
-            for site, extension in (("nicklevesque", "png"), ("brookeshaden", "jpg"))
+            for site, extension in (("nicklevesque", "png"), ("brookeshaden", "jpg"), ("hacker-news", "jpg"),
+                                    ("arxiv", "jpg"), ("bbc-news", "jpg"), ("goodreads", "jpg"), ("amazon", "jpg"),
+                                    ("ebay", "jpg"), ("google-docs", "jpg"), ("google-sheets", "jpg"))
             for kind in ("after", "before-after")}
 FONTS = os.path.join(REPO, "src", "ui", "assets", "fonts")
 OUT = os.path.join(REPO, "docs", "assets")

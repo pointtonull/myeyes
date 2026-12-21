@@ -101,6 +101,10 @@
     .example summary { margin-top: .5rem; color: var(--text); cursor: pointer; }
     .example details img { margin-top: .75rem; }
 
+    .everyday { margin-top: 2.5rem; }
+    .shots { display: grid; gap: 1.5rem; margin-top: 1rem; }
+    .shots .example { margin: 0; min-width: 0; }
+
     .cards { display: grid; gap: 1.25rem; margin-top: 2.5rem; }
     .card { padding: 1.25rem 1.5rem 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
     .card > :last-child { margin-bottom: 0; }
@@ -109,7 +113,7 @@
 
     @media (min-width: 46rem) {
         .hero { grid-template-columns: 1.1fr .9fr; }
-        .cards { grid-template-columns: 1fr 1fr; }
+        .cards, .shots { grid-template-columns: 1fr 1fr; }
     }
 </style>
 </head>
@@ -143,6 +147,85 @@
                 <img src="assets/example-brookeshaden-before-after.webp" width="1280" height="800" loading="lazy" alt="The same gallery split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
             </details>
         </figure>
+
+        <section class="everyday">
+            <h2>Sites that arrive white</h2>
+            <p>Amazon, eBay, Google Docs, Google Sheets, Hacker News, BBC News, Goodreads and arXiv, each with MyEyes! on.</p>
+            <div class="shots">
+                <figure class="example">
+                    <img src="assets/example-amazon-after.webp" width="1280" height="800" loading="lazy" alt="Amazon search results for reading glasses on a page darkened by MyEyes!, the product photos dimmed, not inverted.">
+                    <figcaption><a href="https://www.amazon.com/">Amazon</a></figcaption>
+                    <details>
+                        <summary>Compare Amazon with the original (half bright white)</summary>
+                        <img src="assets/example-amazon-before-after.webp" width="1280" height="800" loading="lazy" alt="The Amazon results split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-ebay-after.webp" width="1280" height="800" loading="lazy" alt="eBay search results for a desk lamp on a page darkened by MyEyes!.">
+                    <figcaption><a href="https://www.ebay.com/">eBay</a></figcaption>
+                    <details>
+                        <summary>Compare eBay with the original (half bright white)</summary>
+                        <img src="assets/example-ebay-before-after.webp" width="1280" height="800" loading="lazy" alt="The eBay results split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-google-docs-after.webp" width="1280" height="800" loading="lazy" alt="A Google Docs document darkened by MyEyes!: white text on a black page, inside a dark editor.">
+                    <figcaption><a href="https://docs.google.com/document/">Google Docs</a></figcaption>
+                    <details>
+                        <summary>Compare Google Docs with the original (half bright white)</summary>
+                        <img src="assets/example-google-docs-before-after.webp" width="1280" height="800" loading="lazy" alt="The document split in two: the left half as Google ships it, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-google-sheets-after.webp" width="1280" height="800" loading="lazy" alt="A Google Sheets spreadsheet darkened by MyEyes!: white text in a black grid.">
+                    <figcaption><a href="https://docs.google.com/spreadsheets/">Google Sheets</a></figcaption>
+                    <details>
+                        <summary>Compare Google Sheets with the original (half bright white)</summary>
+                        <img src="assets/example-google-sheets-before-after.webp" width="1280" height="800" loading="lazy" alt="The spreadsheet split in two: the left half as Google ships it, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-hacker-news-after.webp" width="1280" height="800" loading="lazy" alt="A Hacker News list of stories darkened by MyEyes!, its orange bar toned down.">
+                    <figcaption><a href="https://news.ycombinator.com/">Hacker News</a></figcaption>
+                    <details>
+                        <summary>Compare Hacker News with the original (half bright white)</summary>
+                        <img src="assets/example-hacker-news-before-after.webp" width="1280" height="800" loading="lazy" alt="The list split in two: the left half as the site ships, on off-white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-bbc-news-after.webp" width="1280" height="800" loading="lazy" alt="A BBC News article about the New Horizons probe passing Pluto, darkened by MyEyes!, the photograph of Pluto keeping its colours.">
+                    <figcaption><a href="https://www.bbc.co.uk/news">BBC News</a></figcaption>
+                    <details>
+                        <summary>Compare BBC News with the original (half bright white)</summary>
+                        <img src="assets/example-bbc-news-before-after.webp" width="1280" height="800" loading="lazy" alt="The article split in two:the left half as the site ships, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-goodreads-after.webp" width="1280" height="800" loading="lazy" alt="The Goodreads page of Pride and Prejudice darkened by MyEyes!, the book cover keeping its colours.">
+                    <figcaption><a href="https://www.goodreads.com/">Goodreads</a></figcaption>
+                    <details>
+                        <summary>Compare Goodreads with the original (half bright white)</summary>
+                        <img src="assets/example-goodreads-before-after.webp" width="1280" height="800" loading="lazy" alt="The book page split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+
+                <figure class="example">
+                    <img src="assets/example-arxiv-after.webp" width="1280" height="800" loading="lazy" alt="The arXiv page of the paper Attention Is All You Need darkened by MyEyes!.">
+                    <figcaption><a href="https://arxiv.org/">arXiv</a></figcaption>
+                    <details>
+                        <summary>Compare arXiv with the original (half bright white)</summary>
+                        <img src="assets/example-arxiv-before-after.webp" width="1280" height="800" loading="lazy" alt="The paper page split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
+                    </details>
+                </figure>
+            </div>
+            <p class="note">MyEyes! is not affiliated with any of these sites.</p>
+        </section>
 
         <div class="cards">
             <section class="card">
