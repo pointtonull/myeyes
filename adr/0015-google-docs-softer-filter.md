@@ -38,4 +38,5 @@ all but vanish. The Sheets logo's white cross came out black.
 ## Evidence
 
 Headless Firefox, logged out (view only), before and after, on Google's sample document and spreadsheet and two public
-sheets with fills and a chart: every page stayed at 2% bright pixels or less.
+sheets with fills and a chart: every page stayed at 2% bright pixels or less. The Docs and Sheets logos show white
+on colour again.
