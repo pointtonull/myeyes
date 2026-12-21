@@ -274,8 +274,7 @@ export default class GlareFixer {
                 .map(([fx, fy]) => [(worst.x + fx * worst.width) / W, (worst.y + fy * worst.height) / H]);
             const found = await GlareFixer.ask<Array<Offender & {index: number}>>(tabId, 'find', {points: pts});
             if (!found?.length) {
-                say('AI Enhance', 'Could not read this page');
-                return;
+                return end('failed', 'AI Enhance', 'Could not read this page');
             }
             const votes = new Map<number, number>();
             found.forEach((o) => votes.set(o.index, (votes.get(o.index) || 0) + 1));
