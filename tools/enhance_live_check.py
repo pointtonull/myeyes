@@ -103,7 +103,8 @@ CASES = {
 }
 
 # --popup: what the AI Enhance button reads (mark, then label) when each case is over
-MARKS = {"stylus-light": "✓Fixed", "stylus-dark": "✓Fixed", "recolour": "No glare", "stylus-band": "✗Not fixed"}
+# (stylus-light is already dark when pressed; recolour still has a bright picture)
+MARKS = {"stylus-light": "No glare", "stylus-dark": "✓Fixed", "recolour": "✓Fixed", "stylus-band": "✗Not fixed"}
 
 # the harness script of the throwaway copy: runs in the background page, before the extension's own
 HOOK = """
