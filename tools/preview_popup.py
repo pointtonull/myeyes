@@ -49,11 +49,13 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, "..", "build", "debug", "firefox")
 POPUP_HTML = os.path.join(BUILD, "ui", "popup", "index.html")
 PREVIEW_NAME = "preview.html"
+MOBILE_NAME = "preview_mobile.html"
 
 # --- mock ExtensionData, mirroring src/defaults.ts DEFAULT_SETTINGS -----------
 THEME = {
@@ -156,10 +158,29 @@ def mock_data(scenario="plain"):
     return data
 
 
+# --mobile: Firefox for Android's user agent (utils/platform's isMobile looks for "mobile")
+MOBILE_SCRIPT = """
+<script>
+Object.defineProperty(navigator, 'userAgent', {get: function() {
+  return 'Mozilla/5.0 (Android 14; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0';
+}});
+Object.defineProperty(navigator, 'userAgentData', {get: function() {}});
+</script>
+"""
+
+# --mobile: the phone screen is an iframe, so media queries and vw follow its width
+MOBILE_PAGE = """<!DOCTYPE html>
+<html><head><meta charset="utf-8" /></head>
+<body style="margin:0;background:#15152f">
+<iframe src="{name}" style="border:0;display:block;height:900px;width:{width}px"></iframe>
+</body></html>
+"""
+
 MOCK_SCRIPT = """
-<style>html{{background:#15152f}}
+<style>html:not(.mobile){{background:#15152f}}
+html:not(.mobile) body{{margin:0 !important}}
 /* the transform keeps fixed overlays inside the popup's box, as its own window does */
-body{{margin:0 !important;transform:translateZ(0)}}</style>
+body{{transform:translateZ(0)}}</style>
 <script>
 function meShowErr(msg, stack) {{
   var p = document.createElement('pre');
@@ -252,7 +273,25 @@ window.addEventListener('load', async function() {{
     await meStep(CLICKS[i]);
     await meSettle(120);  // let the click's re-render (and the mock's reply) land
   }}
+  if (window.frameElement) {{ await meMeasure(); }}
 }});
+// --mobile: tell the harness which controls stick out of the phone's width
+async function meMeasure() {{
+  await meWaitFor(function() {{ return document.querySelector('.m-header'); }});
+  await meSettle(500);
+  var root = document.documentElement;
+  var cut = [];
+  document.querySelectorAll('button, a, input').forEach(function(el) {{
+    var box = el.getBoundingClientRect();
+    if (box.width && (box.left < -0.5 || box.right > window.innerWidth + 0.5)) {{
+      cut.push((el.className || el.tagName) + ' ends at ' + Math.round(box.right));
+    }}
+  }});
+  fetch('/measure?' + encodeURIComponent(JSON.stringify({{
+    mobile: root.classList.contains('mobile'), width: window.innerWidth, scrollWidth: root.scrollWidth,
+    fontSize: getComputedStyle(root).fontSize, cut: cut
+  }})));
+}}
 (function() {{
   var DATA = {data};
   var MSG = {{}};
@@ -327,20 +366,40 @@ def free_port():
         return s.getsockname()[1]
 
 
-def write_preview(data=None, clicks=()):
+def write_preview(data=None, clicks=(), mobile=None):
+    """Write the preview page(s) into the build; returns their paths, the one to open last."""
     with open(POPUP_HTML, encoding="utf-8") as handle:
         html = handle.read()
     inject = MOCK_SCRIPT.format(data=json.dumps(data or MOCK_DATA), clicks=json.dumps(list(clicks)))
+    if mobile:
+        inject = MOBILE_SCRIPT + inject
     html = html.replace('<script src="index.js" defer></script>',
                         inject + '\n        <script src="index.js" defer></script>')
-    path = os.path.join(BUILD, "ui", "popup", PREVIEW_NAME)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(html)
-    return path
+    pages = {PREVIEW_NAME: html}
+    if mobile:
+        pages[MOBILE_NAME] = MOBILE_PAGE.format(name=PREVIEW_NAME, width=mobile)
+    paths = []
+    for name, content in pages.items():
+        paths.append(os.path.join(BUILD, "ui", "popup", name))
+        with open(paths[-1], "w", encoding="utf-8") as handle:
+            handle.write(content)
+    return paths
 
 
-def serve(directory, port):
-    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=directory, **k)
+def serve(directory, port, measured):
+    """Serve the build; what a --mobile page reports to /measure is appended to `measured`."""
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            path, _, query = self.path.partition("?")
+            if path != "/measure":
+                super().do_GET()
+                return
+            measured.append(json.loads(urllib.parse.unquote(query)))
+            print(f"measured: {json.dumps(measured[-1])}", flush=True)
+            self.send_response(204)
+            self.end_headers()
+
+    handler = lambda *a, **k: Handler(*a, directory=directory, **k)
     httpd = socketserver.TCPServer(("127.0.0.1", port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
@@ -382,6 +441,9 @@ def main():
     parser.add_argument("--serve", action="store_true",
                         help="don't capture: serve the preview and print its URL so any browser can "
                              "(the default when ~/bin/foxmcp.screenshot is missing); Ctrl-C stops it")
+    parser.add_argument("--mobile", type=int, metavar="WIDTH",
+                        help="render as Firefox for Android on a screen WIDTH CSS px wide (360, 412) and "
+                             "fail if a control sticks out of it")
     args = parser.parse_args()
 
     global BUILD, POPUP_HTML
@@ -393,11 +455,12 @@ def main():
 
     out = os.path.abspath(os.path.expanduser(args.out))
     os.makedirs(out, exist_ok=True)
-    preview = write_preview(mock_data(args.scenario), args.click)
+    previews = write_preview(mock_data(args.scenario), args.click, args.mobile)
     port = free_port()
-    httpd = serve(os.path.abspath(BUILD), port)
+    measured = []
+    httpd = serve(os.path.abspath(BUILD), port, measured)
     try:
-        url = f"http://127.0.0.1:{port}/ui/popup/{PREVIEW_NAME}"
+        url = f"http://127.0.0.1:{port}/ui/popup/{os.path.basename(previews[-1])}"
         shot = os.path.join(out, f"{args.name}.png")
         shooter = os.path.expanduser("~/bin/foxmcp.screenshot")
         if args.serve or not os.path.exists(shooter):
@@ -422,10 +485,16 @@ def main():
         print(shot)
         if cropped:
             print(cropped)
+        if args.mobile:
+            if not measured or not measured[-1]["mobile"]:
+                raise SystemExit("--mobile: the popup did not report as a mobile page")
+            if measured[-1]["cut"] or measured[-1]["scrollWidth"] > measured[-1]["width"]:
+                raise SystemExit(f"--mobile: wider than the {args.mobile} px screen")
     finally:
         httpd.shutdown()
-        if os.path.exists(preview):
-            os.remove(preview)
+        for preview in previews:
+            if os.path.exists(preview):
+                os.remove(preview)
 
 
 if __name__ == "__main__":

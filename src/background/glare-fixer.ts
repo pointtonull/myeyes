@@ -1,4 +1,4 @@
-import type {UserSettings} from '../definitions';
+import type {EnhanceResult, UserSettings} from '../definitions';
 import {ThemeEngine} from '../generators/theme-engines';
 import {measureGlare, toLuma} from '../utils/glare-metric';
 import type {Box, RGBAImage} from '../utils/glare-metric';
@@ -326,18 +326,17 @@ export default class GlareFixer {
             if (!improved) {
                 deps.changeSettings(removeSiteFix(deps.settings(), host, what));
                 applied = '';
-                say(`Couldn't fix ${what}`, 'Tried, but it stayed bright, so nothing was kept');
-                return;
+                return end('failed', `Couldn't fix ${what}`, 'Tried, but it stayed bright, so nothing was kept');
             }
             applied = '';
             const by = inverted ? 'by cancelling the filter that inverts the page' : chosen.source === 'generated' ? 'with a new rule' : `using "${chosen.label}"`;
-            say(`Fixed ${what}`, `${Math.round(regionY * 100)}% → ${Math.round(afterY * 100)}% brightness, ${by}`);
+            return end('fixed', `Fixed ${what}`, `${Math.round(regionY * 100)}% → ${Math.round(afterY * 100)}% brightness, ${by}`);
         } catch (err) {
             logWarn(`AI Enhance failed: ${String(err)}`);
             if (applied) {
                 deps.changeSettings(removeSiteFix(deps.settings(), host, applied)); // unverified: don't keep it
             }
-            say('AI Enhance', 'Something went wrong; nothing was changed');
+            return end('failed', 'AI Enhance', 'Something went wrong; nothing was changed');
         } finally {
             GlareFixer.running = false;
         }

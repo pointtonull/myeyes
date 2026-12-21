@@ -315,10 +315,10 @@ export class Extension {
     }
 
     /** MyEyes!: AI Enhance — find the brightest thing left on the active tab and fix it (background/glare-fixer). */
-    private static async enhanceActiveTab() {
+    private static async enhanceActiveTab(): Promise<EnhanceResult> {
         const tab = await getActiveTab();
         if (!tab?.id) {
-            return;
+            return {status: 'failed', note: 'No page to enhance'};
         }
         const info = await Extension.getActiveTabInfo();
         const osd = (tabId: number, message: OSDMessage) => {
@@ -327,12 +327,15 @@ export class Extension {
             }
         };
         if (!info.url) {
-            return;
+            return {status: 'failed', note: 'No page to enhance'};
         }
         const host = getURLHostOrProtocol(info.url);
+        const refuse = (tabId: number, note: string): EnhanceResult => {
+            osd(tabId, {title: 'AI Enhance', host, note, icon: 'disabled'});
+            return {status: 'failed', note};
+        };
         if (!UserStorage.settings.enabled) {
-            osd(tab.id, {title: 'AI Enhance', host, note: 'MyEyes is off: turn it on first', icon: 'disabled'});
-            return;
+            return refuse(tab.id, 'MyEyes is off: turn it on first');
         }
         // MyEyes must be on for the site: a Disabled site goes back to Auto (darkened if light;
         // if already dark, left as it is). Never forced to Enabled: an already-dark page keeps
@@ -348,10 +351,9 @@ export class Extension {
         const alreadyDark = !darkened && Boolean(page.isDarkThemeDetected || page.isInDarkList);
         if (!darkened && !alreadyDark) {
             // protected page, PDFs switched off, file access…
-            osd(tab.id, {title: 'AI Enhance', host, note: 'MyEyes can\'t darken this page', icon: 'disabled'});
-            return;
+            return refuse(tab.id, 'MyEyes can\'t darken this page');
         }
-        await GlareFixer.enhance(tab, info.url, {
+        return await GlareFixer.enhance(tab, info.url, {
             settings: () => UserStorage.settings,
             changeSettings: (patch) => Extension.changeSettings(patch, true),
             osd,
