@@ -22,10 +22,6 @@
         }
     }
 
-    .pages-section {
-        height: 24.4375rem;
-    }
-
     .m-header {
         align-items: center;
         display: flex;
@@ -265,12 +261,6 @@
     @import "../theme/preset-picker/style.less";
 }
 
-.preview {
-    .m-body-short {
-        height: @popup-content-height - 2.5rem;
-    }
-}
-
 .mobile.firefox {
     * {
         font-family: Inter, Open Sans, Segoe UI, Helvetica Neue, Ubuntu, sans-serif;
@@ -314,19 +304,28 @@
         padding-top: 0.5rem;
     }
 
-    // MyEyes! pane height: just the main page's content and the report button
-    // (DR's 27.5rem left a dead band at the bottom)
+    // the popup box: header + pages + report, nothing more
     // body = header (1.85) + gap (1) + pages (23.2) + gap (0.75) + report (2.35)
     .m-body-short { height: 29.15rem; }
+    // Advanced Tweaks: taller (a popup may be 600px high)
+    .m-body-tall { height: 34rem; }
+}
+
+// MyEyes! pane contents: just the main page and the report button (DR's
+// 27.5rem left a dead band at the bottom). The popup box above is fixed; the
+// phone page has no box (body height: auto), so it grows to these heights, and
+// every height of the content must be set here or the report button lands on
+// the Default row (the pane is a flex item, it shrinks under a fixed body).
+.mobile,
+.preview {
     .m-section.pages-section {
         height: 23.2rem;
         margin-top: 1rem;
     }
     .m-section.m-report { margin-top: 0.75rem; }
 
-    // Advanced Tweaks: taller (a popup may be 600px high), the page scrolls
-    // inside and the header with its Back arrow stays put
-    .m-body-tall { height: 34rem; }
+    // Advanced Tweaks: the page scrolls inside and the header with its Back
+    // arrow stays put
     .m-body-tall .m-section.pages-section { height: 31.15rem; }
 }
 

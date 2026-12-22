@@ -73,8 +73,11 @@ Why these choices:
   load/unload of a temporary add-on with the same id still works: **tested 2026-12-13** (Evidence).
 - The system plist is keyed by bundle id, so it should also reach any other Firefox copy with
   `org.mozilla.firefox` on this Mac (throwaway test copies with fresh profiles, e.g. the
-  `/private/tmp/myeyes-flash` one): they may force-install MyEyes! at first start. Not verified; a
-  measurement of a page without the add-on would be affected.
+  `/private/tmp/myeyes-flash` one): they force-install MyEyes! at first start. Verified 2026-12-21
+  with `web-ext run`: the release was installed in every throwaway profile (8 of 8), and its
+  `fallback.js` ran on the first page load, before the build under test was added. A live check
+  therefore blocks the download hosts and fails if the release shows up anyway
+  (`tools/live_check_teardown.py`).
 - Chrome/Chromium on macOS are not covered (`ExtensionInstallForcelist` needs a CRX update
   server; this release is a Firefox-signed `.xpi`).
 

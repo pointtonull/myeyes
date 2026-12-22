@@ -2,7 +2,7 @@ import {m} from 'malevic';
 import {getContext} from 'malevic/dom';
 
 import type {ViewProps} from '../../../definitions';
-import {canResetSite, resetSite} from '../../../utils/named-themes';
+import {canResetSite, hasBuiltInSiteTheme, resetSite} from '../../../utils/named-themes';
 import {getURLHostOrProtocol} from '../../../utils/url';
 
 import {KitIcon} from './kit-icon';
@@ -18,8 +18,8 @@ interface ResetStore {
 /**
  * Square button at the end of the sliders row (popup-mockup.png): a clean
  * slate for the current site — its tweaks (parked ones too), engine pick and
- * saved theme go; it follows the default again (utils/named-themes
- * resetSite). The only way, besides the Theme menu's Revert, to discard
+ * saved theme go; it follows the default again, or goes back to its built-in
+ * theme (Filter+ for Google Docs and Sheets; utils/named-themes resetSite). The only way, besides the Theme menu's Revert, to discard
  * tweaks, so it takes two clicks: the first arms it ("Sure?"), the second
  * within 3 s resets.
  */
@@ -54,11 +54,12 @@ export function ResetButton(props: ViewProps) {
         props.actions.changeSettings(resetSite(settings, url));
     }
 
+    const builtIn = Boolean(url) && hasBuiltInSiteTheme(url);
     const title = !enabled
-        ? `${host || 'This page'} already follows the default`
+        ? `${host || 'This page'} already ${builtIn ? 'uses its built-in theme' : 'follows the default'}`
         : armed
             ? `Click again to reset ${host}`
-            : `Reset ${host}: drop its tweaks and follow the default`;
+            : `Reset ${host}: drop its tweaks and ${builtIn ? 'go back to its built-in theme' : 'follow the default'}`;
 
     return (
         <button

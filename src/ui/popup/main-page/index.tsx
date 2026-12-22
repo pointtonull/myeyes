@@ -179,6 +179,7 @@ function AiActions(props: ViewProps) {
                 context.refresh();
             });
     }
+
     function closeNote() {
         store.result = {...store.result!, note: ''};
         context.refresh();
@@ -194,7 +195,7 @@ function AiActions(props: ViewProps) {
                     'me-ai__btn--fixed': store.result?.status === 'fixed',
                     'me-ai__btn--failed': store.result?.status === 'failed',
                 }}
-                title={`Sets this site to Enabled, then finds the brightest thing left on the page and fixes it: community styles first, checked with a screenshot${hint}`}
+                title={`Finds the brightest thing left on the page and fixes it: community styles first, checked with a screenshot. A site set to Disabled goes back to Auto first${hint}`}
                 onclick={enhance}
             >
                 <span class="me-ai__icon">{end?.mark ? <span class="me-ai__mark">{end.mark}</span> : <KitIcon name="ai-enhance" />}</span>

@@ -10,7 +10,8 @@ HTTP so the popup renders as a plain page, and let FoxMCP shoot it full-res.
     python3 tools/preview_popup.py            # -> shots/popup_preview*.png
     python3 tools/preview_popup.py --out DIR --wait 3
     # Firefox for Android: the popup as a WIDTH px phone page; fails if a control
-    # sticks out (emulated, not a real phone; a busy Mac may need a longer --wait)
+    # sticks out or the pane runs under the report button (emulated, not a real phone;
+    # a busy Mac may need a longer --wait)
     python3 tools/preview_popup.py --mobile 360
     # named-themes states: mock data scenario + clicks before the capture
     python3 tools/preview_popup.py --scenario modified --click .me-card--theme --name theme_menu
@@ -280,12 +281,15 @@ window.addEventListener('load', async function() {{
   }}
   if (window.frameElement) {{ await meMeasure(); }}
 }});
-// --mobile: tell the harness which controls stick out of the phone's width
+// --mobile: tell the harness which controls stick out of the phone's width, and
+// which reach down into the report button (the pane too short for its content)
 async function meMeasure() {{
   await meWaitFor(function() {{ return document.querySelector('.m-header'); }});
   await meSettle(500);
   var root = document.documentElement;
-  var cut = [], shown = 0;  // shown: so an empty popup cannot pass
+  var cut = [], covered = [], shown = 0;  // shown: so an empty popup cannot pass
+  var report = document.querySelector('.m-report');
+  var reportTop = report ? report.getBoundingClientRect().top : Infinity;
   document.querySelectorAll('button, a, input').forEach(function(el) {{
     var box = el.getBoundingClientRect();
     if (!box.width) {{ return; }}
@@ -293,10 +297,13 @@ async function meMeasure() {{
     if (box.left < -0.5 || box.right > window.innerWidth + 0.5) {{
       cut.push((el.className || el.tagName) + ' ends at ' + Math.round(box.right));
     }}
+    if (el.closest('.pages-section') && box.bottom > reportTop + 0.5) {{
+      covered.push((el.className || el.tagName) + ' ends at ' + Math.round(box.bottom) + ', report starts at ' + Math.round(reportTop));
+    }}
   }});
   fetch('/measure?' + encodeURIComponent(JSON.stringify({{
     mobile: root.classList.contains('mobile'), width: window.innerWidth, scrollWidth: root.scrollWidth,
-    fontSize: getComputedStyle(root).fontSize, shown: shown, cut: cut
+    fontSize: getComputedStyle(root).fontSize, shown: shown, cut: cut, covered: covered
   }})));
 }}
 (function() {{
@@ -501,6 +508,8 @@ def main():
                 raise SystemExit("--mobile: the popup did not render its mobile layout")
             if measured[-1]["cut"] or measured[-1]["scrollWidth"] > measured[-1]["width"]:
                 raise SystemExit(f"--mobile: wider than the {args.mobile} px screen")
+            if measured[-1]["covered"]:
+                raise SystemExit(f"--mobile: the report button covers {measured[-1]['covered']}")
     finally:
         httpd.shutdown()
         for preview in previews:
