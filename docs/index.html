@@ -16,7 +16,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MyEyes!">
 <meta property="og:title" content="MyEyes! — dark mode for eyes that need a break">
-<meta property="og:description" content="A dark mode for the web, built for eyes that need a break. Pages are dark from the first frame, and everything works from the keyboard.">
+<meta property="og:description" content="A dark mode for the web, built for eyes that need a break. Everything works from the keyboard.">
 <meta property="og:url" content="https://www.pointtonull.dev/myeyes/">
 <meta property="og:image" content="https://www.pointtonull.dev/myeyes/assets/social-preview.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -95,13 +95,46 @@
 
     .note { margin: .25rem 0 0; font-size: .9rem; color: var(--muted); }
 
-    .example { margin: 2.5rem 0 0; }
-    .example img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 1rem; }
-    .example figcaption { margin-top: .75rem; }
-    .example summary { margin-top: .5rem; color: var(--text); cursor: pointer; }
-    .example details img { margin-top: .75rem; }
+    .part { margin-top: 3rem; }
+    .story { padding: 1.5rem 1.5rem 1.25rem; border-left: 4px solid var(--purple); background: var(--surface); border-radius: 1rem; }
+    .story p { max-width: 44rem; font-size: 1.15rem; color: var(--text); }
 
-    .cards { display: grid; gap: 1.25rem; margin-top: 2.5rem; }
+    .example { margin: 1.5rem 0 0; }
+    .example figcaption { margin-top: .75rem; }
+    /* before/after: left of the line is the site as it ships, right of it MyEyes!.
+       With no script only the darkened picture shows. */
+    img-comparison-slider {
+        display: block; width: 100%; border: 1px solid var(--border); border-radius: 1rem;
+        --divider-width: 3px; --divider-color: var(--purple); --divider-shadow: 0 0 0 1px #000;
+    }
+    img-comparison-slider:focus-visible { border-radius: 1rem; }
+    img-comparison-slider img { display: block; width: 100%; height: auto; }
+    img-comparison-slider:not(:defined) [slot="first"], img-comparison-slider:not(:defined) .grip { display: none; }
+    .grip {
+        display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem;
+        border: 2px solid var(--purple); border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 1px #000;
+        color: var(--text); font: 600 1.25rem/1 var(--font);
+    }
+    .grip::before { content: "‹\00a0›"; }
+
+    .features li, .log li { margin-bottom: .35rem; }
+    .log h3 { margin: 1.25rem 0 0; font-size: 1rem; color: var(--text); }
+    .log summary { margin-top: 1.25rem; color: var(--text); cursor: pointer; }
+
+    .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+    .thumbs figure { margin: 0; min-width: 0; }
+    .thumbs img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: .6rem; }
+    .thumbs figcaption { margin-top: .35rem; font-size: .9rem; }
+
+    .report { display: grid; gap: 1.5rem; align-items: center; }
+    /* a bright picture is dimmed until you point at it or Tab to it, as MyEyes! does */
+    .poster {
+        display: block; width: 100%; max-width: 22rem; height: auto; justify-self: center;
+        border: 1px solid var(--border); border-radius: 1rem; filter: brightness(70%);
+    }
+    .poster:hover, .poster:focus-visible { filter: none; transition: filter 0s .35s; }
+
+    .cards { display: grid; gap: 1.25rem; margin-top: 3rem; }
     .card { padding: 1.25rem 1.5rem 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
     .card > :last-child { margin-bottom: 0; }
 
@@ -110,6 +143,8 @@
     @media (min-width: 46rem) {
         .hero { grid-template-columns: 1.1fr .9fr; }
         .cards { grid-template-columns: 1fr 1fr; }
+        .thumbs { grid-template-columns: repeat(4, 1fr); }
+        .report { grid-template-columns: 1.3fr .7fr; }
     }
 </style>
 </head>
@@ -118,7 +153,7 @@
     <header class="hero">
         <div>
             <h1 class="brand"><img src="assets/mark.svg" width="64" height="64" alt="">MyEyes!</h1>
-            <p class="lead">A dark mode for the web, built for eyes that need a break. Pages are dark from the first frame, and everything works from the keyboard.</p>
+            <p class="lead">A dark mode for the web, built for eyes that need a break. Everything works from the keyboard.</p>
             <a class="button" href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/">Install from Mozilla Add-ons</a>
             <p class="note">For Firefox 140 or newer.</p>
         </div>
@@ -126,28 +161,144 @@
     </header>
 
     <main>
-        <figure class="example">
-            <img src="assets/example-nicklevesque-after.webp" width="1280" height="800" alt="A designer's portfolio, white by default, darkened by MyEyes!: a light headline on near-black, the matches keeping their colours.">
-            <figcaption>A real site with MyEyes! on: <a href="https://www.nicklevesque.com/">nicklevesque.com</a>, Nick Levesque's portfolio.</figcaption>
-            <details>
-                <summary>Compare with the original (half of the picture is bright white)</summary>
-                <img src="assets/example-nicklevesque-before-after.webp" width="1280" height="800" loading="lazy" alt="The same page split in two: the left half as the site ships, black on white, the right half darkened by MyEyes!.">
-            </details>
-        </figure>
+        <section class="part story">
+            <h2>Why MyEyes! exists</h2>
+            <p>I'm autistic, and bright light hurts me. Much of the web opens white, and closing the tab is not a real option: shopping, documents, the news and research all live there.</p>
+            <p>So I built the dark mode I needed. I will always put first that it makes the web a nicer, more accessible place for everybody.</p>
+            <p><a href="https://www.pointtonull.dev/blog/the-web-should-not-hurt/">Read the whole story</a></p>
+        </section>
 
-        <figure class="example">
-            <img src="assets/example-brookeshaden-after.webp" width="1280" height="800" loading="lazy" alt="A gallery of fine art photographs on a page darkened by MyEyes!: near-black around the pictures, which keep their colours.">
-            <figcaption>And another: <a href="https://brookeshaden.com/">brookeshaden.com</a>, Brooke Shaden's gallery.</figcaption>
+        <section class="part">
+            <h2>It keeps the art</h2>
+            <p>Cut-outs keep their colours and soft shadows, and what you could drag still drags. A bright picture is dimmed until you point at it.</p>
+
+            <figure class="example">
+                <img-comparison-slider value="10" handle>
+                    <img slot="second" src="assets/example-nicklevesque-after.webp" width="1280" height="800" alt="Nick Levesque's portfolio darkened by MyEyes!: a light headline on near-black, the matches in their own colours.">
+                    <img slot="first" hidden src="assets/example-nicklevesque-before.webp" width="1280" height="800" alt="The same page as the site ships it, black on white.">
+                    <span slot="handle" class="grip" aria-hidden="true"></span>
+                </img-comparison-slider>
+                <figcaption><a href="https://www.nicklevesque.com/">nicklevesque.com</a>, Nick Levesque's portfolio. Left of the line is the original: drag the round handle, or Tab to the picture and use the arrow keys.</figcaption>
+            </figure>
+
+            <figure class="example">
+                <img-comparison-slider value="10" handle>
+                    <img slot="second" src="assets/example-brookeshaden-after.webp" width="1280" height="800" loading="lazy" alt="A gallery of fine art photographs on a page darkened by MyEyes!: near-black around the pictures, which keep their colours.">
+                    <img slot="first" hidden src="assets/example-brookeshaden-before.webp" width="1280" height="800" loading="lazy" alt="The same gallery as the site ships it, on white.">
+                    <span slot="handle" class="grip" aria-hidden="true"></span>
+                </img-comparison-slider>
+                <figcaption><a href="https://brookeshaden.com/">brookeshaden.com</a>, Brooke Shaden's gallery.</figcaption>
+            </figure>
+        </section>
+
+        <section class="part">
+            <h2>It tames famously hostile sites</h2>
+            <p>Amazon, eBay, Google Docs and Sheets, Hacker News, BBC News, Goodreads and arXiv, made usable.</p>
+            <div class="thumbs">
+                <figure>
+                    <img src="assets/example-amazon-after.webp" width="1280" height="800" loading="lazy" alt="Amazon search results for reading glasses on a page darkened by MyEyes!, the product photos dimmed, not inverted.">
+                    <figcaption>Amazon</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-ebay-after.webp" width="1280" height="800" loading="lazy" alt="eBay search results for a desk lamp on a page darkened by MyEyes!.">
+                    <figcaption>eBay</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-google-docs-after.webp" width="1280" height="800" loading="lazy" alt="A Google Docs document darkened by MyEyes!: white text on a black page, inside a dark editor.">
+                    <figcaption>Google Docs</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-google-sheets-after.webp" width="1280" height="800" loading="lazy" alt="A Google Sheets spreadsheet darkened by MyEyes!: white text in a black grid.">
+                    <figcaption>Google Sheets</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-hacker-news-after.webp" width="1280" height="800" loading="lazy" alt="A Hacker News list of stories darkened by MyEyes!, its orange bar toned down.">
+                    <figcaption>Hacker News</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-bbc-news-after.webp" width="1280" height="800" loading="lazy" alt="A BBC News article about the New Horizons probe passing Pluto, darkened by MyEyes!, the photograph of Pluto keeping its colours.">
+                    <figcaption>BBC News</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-goodreads-after.webp" width="1280" height="800" loading="lazy" alt="The Goodreads page of Pride and Prejudice darkened by MyEyes!, the book cover keeping its colours.">
+                    <figcaption>Goodreads</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/example-arxiv-after.webp" width="1280" height="800" loading="lazy" alt="The arXiv page of the paper Attention Is All You Need darkened by MyEyes!.">
+                    <figcaption>arXiv</figcaption>
+                </figure>
+            </div>
+            <p class="note"><a href="https://www.pointtonull.dev/blog/the-web-should-not-hurt/">See each one before and after</a>. MyEyes! is not affiliated with any of these sites.</p>
+        </section>
+
+        <section class="part report">
+            <div>
+                <h2>Found a page that breaks? Report it!</h2>
+                <p>Press the flag in the MyEyes! popup. It opens a public GitHub issue already filled in with the site and your settings, for you to submit with your GitHub account.</p>
+                <p>In the next version that becomes one big button that sends the report straight to me, after showing you what goes. No account needed.</p>
+            </div>
+            <img class="poster" tabindex="0" src="assets/report-poster.webp" width="960" height="1050" loading="lazy" alt="Poster: the MyEyes! mascot in a top hat points at you. I want you to report offending pages! It shows the button This page is broken! Help!, and says: see a problem? Click Report!">
+        </section>
+
+        <section class="part">
+            <h2>List of features</h2>
+            <ul class="features">
+                <li><strong>Dark by default</strong> on every site, with Dark Reader's dynamic engine or the simpler Filter+.</li>
+                <li><strong>Disabled, Auto or Enabled</strong> for each site. Auto leaves a page that is already dark alone.</li>
+                <li><strong>Bright pictures tamed:</strong> only flat graphics such as logos and line art are inverted. Photos are dimmed, and show in full while you point at them or Tab to them.</li>
+                <li><strong>Named themes</strong> with brightness, contrast, saturation and sepia. Pin one to a site, or make it the default for new sites.</li>
+                <li><strong>Keyboard first:</strong> <code>Alt+Shift+A</code> turns the current site on or off, <code>Alt+Shift+T</code> picks its next theme, and two more shortcuts are yours to assign. On a Mac, Alt is Option.</li>
+                <li><strong>On-screen confirmations</strong> for every shortcut. They stay dark and never take focus.</li>
+                <li><strong>A flag button</strong> to report a page that breaks.</li>
+                <li><strong>Community fixes for popular sites</strong>, bundled, with optional syncing of Dark Reader's latest.</li>
+            </ul>
+        </section>
+
+        <section class="part log">
+            <h2>Changelog</h2>
+            <h3>0.1.7, 20 December 2026</h3>
+            <ul>
+                <li>The flag button reports a page as a filled-in GitHub issue. Firefox asks first what may go in it.</li>
+                <li>New toolbar icon: the mascot, one solid colour for each state.</li>
+                <li>Outdated built-in entries for chatgpt.com and capcut.com are gone, so Auto looks at those sites itself.</li>
+                <li>Faded text and gradients made from the text colour keep their colour.</li>
+                <li>Importing Dark Reader settings no longer requests a news file from GitHub.</li>
+            </ul>
+            <h3>0.1.6, 18 December 2026</h3>
+            <ul>
+                <li>Auto no longer leaves a white page white when the page declares itself dark, also with reduce motion on.</li>
+                <li>Photos behind a link that ignores the pointer show on hover.</li>
+                <li>A selected radio button shows its dot.</li>
+            </ul>
             <details>
-                <summary>Compare with the original (half of the picture is bright white)</summary>
-                <img src="assets/example-brookeshaden-before-after.webp" width="1280" height="800" loading="lazy" alt="The same gallery split in two: the left half as the site ships, on white, the right half darkened by MyEyes!.">
+                <summary>Earlier versions</summary>
+                <h3>0.1.5, 16 December 2026</h3>
+                <ul><li>Photos are no longer hidden behind a dark box on pages that load them late.</li></ul>
+                <h3>0.1.4, 14 December 2026</h3>
+                <ul>
+                    <li>Auto remembers that a site is dark, so it does not flash on your next visit.</li>
+                    <li>Pictures whose analysis never finishes no longer stay dimmed.</li>
+                    <li>New app icon.</li>
+                </ul>
+                <h3>0.1.3, 11 December 2026</h3>
+                <ul><li>First version on addons.mozilla.org, which now delivers the updates.</li></ul>
+                <h3>0.1.2, 3 December 2026</h3>
+                <ul>
+                    <li>Photos are dimmed and shown on hover. Logos and flat art are inverted.</li>
+                    <li>Auto leaves pages that are already dark alone.</li>
+                    <li>New popup icons, a saturation slider, and toolbar icons that show the page's state.</li>
+                </ul>
+                <h3>0.1.1, 16 November 2026</h3>
+                <ul><li>Automatic updates and this project page.</li></ul>
+                <h3>0.1.0, 16 November 2026</h3>
+                <ul><li>First release: dark by default, driven from the keyboard.</li></ul>
             </details>
-        </figure>
+        </section>
 
         <div class="cards">
             <section class="card">
                 <h2>Your data</h2>
-                <p>MyEyes! collects nothing: no accounts, no analytics, no telemetry. Read the <a href="https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md">privacy policy</a>.</p>
+                <p>MyEyes! collects nothing: no accounts, no analytics, no telemetry. A report goes out only when you ask for one. Read the <a href="https://github.com/pointtonull/myeyes/blob/main/PRIVACY.md">privacy policy</a>.</p>
             </section>
 
             <section class="card">
@@ -163,5 +314,6 @@
 
     <footer>MyEyes! is a fork of <a href="https://github.com/darkreader/darkreader">Dark Reader</a> (MIT license). It is not affiliated with Dark Reader Ltd.</footer>
 </div>
+<script src="assets/img-comparison-slider/index.js" defer></script>
 </body>
 </html>
