@@ -21,6 +21,8 @@
  *   dimmed hard, because dimmed white is still the brightest thing on the page
  *   (strengths: GLARE_BRIGHTNESS, DIM_BRIGHTNESS);
  * - bright → "dim", gentler;
+ * - a dark subject on a white backdrop (most of the sample's outer ring is near white, though the whole is
+ *   neither mostly white nor bright) → "glare" too: the backdrop is the brightest thing on the page;
  * - everything else → leave alone.
  *
  * Dimmed images are shown as they are while the pointer rests on them or
@@ -34,7 +36,7 @@
 export const IMAGE_ATTR = 'data-myeyes-image';
 
 export type ImageTreatment = 'invert' | 'dim' | 'glare' | 'none';
-export type ImageReason = 'diagram' | 'dark-on-transparent' | 'mostly-white' | 'bright' | 'ok' | 'too-small' | 'empty';
+export type ImageReason = 'diagram' | 'dark-on-transparent' | 'mostly-white' | 'white-backdrop' | 'bright' | 'ok' | 'too-small' | 'empty';
 
 export interface ImageStats {
     /** Share of pixels that are opaque enough to count (alpha ≥ 0.5). */
@@ -63,6 +65,12 @@ export interface ImageStats {
      * the diagram rule; see MIN_DIAGRAM_EXACT_TOP64.
      */
     exactTop64: number;
+    /**
+     * Share of the opaque pixels on the sample's outer ring (first and last row and column) that are near white
+     * (Y > 0.8): about 1 for a product shot on a white backdrop, whatever the product, 0-0.3 for a photo, a book
+     * cover or a dark screenshot, which can have just as much white inside. See MIN_BACKDROP_BORDER.
+     */
+    borderNearWhite: number;
 }
 
 export interface Triage {
@@ -162,7 +170,47 @@ export function imageStats(data: Uint8ClampedArray | Uint8Array, width: number):
         paletteTop8: opaque ? top8 / opaque : 0,
         flatness: pairs ? same / pairs : 0,
         exactTop64: opaque ? topShare(exact.subarray(0, opaque), 64) / opaque : 0,
+        borderNearWhite: ringNearWhite(data, width),
     };
+}
+
+/**
+ * The share of opaque pixels on the outer ring of a sample `width` pixels wide (its first and last row and its
+ * first and last column; the last row may be short) that are near white. Walks the ring only, a few hundred pixels.
+ */
+function ringNearWhite(data: Uint8ClampedArray | Uint8Array, width: number): number {
+    const total = data.length / 4;
+    if (!(width > 0) || !total) {
+        return 0;
+    }
+    const lastRow = Math.floor((total - 1) / width);
+    let opaque = 0;
+    let white = 0;
+    const visit = (pixel: number) => {
+        const p = pixel * 4;
+        if (data[p + 3] < 128) {
+            return;
+        }
+        opaque++;
+        if (0.2126 * SRGB_TO_LINEAR[data[p]] + 0.7152 * SRGB_TO_LINEAR[data[p + 1]] + 0.0722 * SRGB_TO_LINEAR[data[p + 2]] > 0.8) {
+            white++;
+        }
+    };
+    for (let col = 0; col < Math.min(width, total); col++) {
+        visit(col);
+    }
+    for (let row = 1; row < lastRow; row++) {
+        visit(row * width);
+        if (width > 1) {
+            visit(row * width + width - 1);
+        }
+    }
+    if (lastRow > 0) {
+        for (let pixel = lastRow * width; pixel < total; pixel++) {
+            visit(pixel);
+        }
+    }
+    return opaque ? white / opaque : 0;
 }
 
 /** How many of the pixels `values` lists hold one of its `top` most common values. Sorts `values` in place. */
@@ -341,6 +389,17 @@ const MAX_LOCKUP_WHITE = 0.05;
  */
 const MIN_LINE_ART_FLATNESS = 0.35;
 
+/**
+ * A dark subject on a white backdrop (a black kettle on a white studio sheet) has too little white to be "mostly
+ * white" (0.22-0.30 of the sample, under the 0.3 cut) and a mean too dark to be "bright" (0.28-0.36, under 0.45),
+ * so it was left alone, and its backdrop shone as a white slab beside the neighbours that are dimmed. What tells it
+ * from a photo or a cover with as much white inside is where the white is: all along the edge. Of the 9 such
+ * product shots on one Amazon search page the ring is 0.70-0.93 near white; of 31 photos and covers (BBC News,
+ * Goodreads, eBay, Amazon) that were left alone it is 0.00-0.27, bar one eBay thumbnail at 0.56 (adr/0016). The
+ * cut is the middle of that gap.
+ */
+const MIN_BACKDROP_BORDER = 0.5;
+
 /** Decide what to do with an image from its pixel stats and rendered size (CSS px). */
 export function triageImage(stats: ImageStats, size: {width: number; height: number}, options: Partial<TriageOptions> = {}): Triage {
     const {minSide, minDarkArtSide, photoFormat, minExactTop64} = {...DEFAULT_OPTIONS, ...options};
@@ -370,6 +429,10 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
     }
     if (stats.meanY >= 0.45) {
         return {treatment: 'dim', reason: 'bright'};
+    }
+    // dark inside, white all round: the backdrop is the glare, as hard as any white product shot
+    if (stats.borderNearWhite >= MIN_BACKDROP_BORDER) {
+        return {treatment: 'glare', reason: 'white-backdrop'};
     }
     return {treatment: 'none', reason: 'ok'};
 }

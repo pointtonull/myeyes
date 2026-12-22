@@ -92,6 +92,19 @@ const darkCutout = sample((x, y) => {
 const losslessProductOnWhite = sample((x, y) =>
     x >= 16 && x < 48 && y >= 16 && y < 48 ? [192 + ((x - 16) >> 1), 64 + ((y - 16) >> 1), 60, 255] : [255, 255, 255, 255]);
 const darkPhoto = sample(() => [Math.floor(rand() * 60), Math.floor(rand() * 60), Math.floor(rand() * 60), 255]);
+// a black kettle on a white studio sheet: a dark shaded ellipse (74% of the sample) on white, with the noise of a lossy
+// encoder. Under both the "mostly white" cut (0.26 near white) and the "bright" one (mean 0.27), white all round the edge
+const darkOnWhite = sample((x, y) => {
+    const r2 = ((x - 32) / 31) ** 2 + ((y - 32) / 31) ** 2;
+    if (r2 < 1) {
+        const v = clamp(Math.round(15 + 25 * (1 - r2)) + noise(4));
+        return [v, v, v + 2, 255];
+    }
+    return [clamp(255 - Math.abs(noise(2))), clamp(255 - Math.abs(noise(2))), clamp(255 - Math.abs(noise(2))), 255];
+});
+// as much white (25%) but inside, with dark all round: a dark photo with a bright window, a cover with a white title
+const whiteInsideDark = sample((x, y) =>
+    x >= 16 && x < 48 && y >= 16 && y < 48 ? [255 - Math.abs(noise(2)), 255 - Math.abs(noise(2)), 255 - Math.abs(noise(2)), 255] : [Math.floor(rand() * 40), Math.floor(rand() * 40), Math.floor(rand() * 40), 255]);
 const empty = sample(() => [0, 0, 0, 0]);
 // a lockup on transparency: a red mark beside dark lettering (about half of the opaque pixels), like Gmail's header logo
 const lockup = sample((x, y) => {
@@ -169,6 +182,27 @@ describe('image stats', () => {
         expect(stats(empty).exactTop64).toBe(0);
     });
 
+    it('borderNearWhite: the share of the outer ring that is near white, wherever the white is', () => {
+        expect(stats(darkOnWhite).borderNearWhite).toBe(1);
+        expect(stats(productOnWhite).borderNearWhite).toBe(1);
+        expect(stats(whiteInsideDark).borderNearWhite).toBe(0);
+        expect(stats(whiteInsideDark).nearWhite).toBeCloseTo(0.25, 1); // as white as darkOnWhite, but inside
+        expect(stats(photo).borderNearWhite).toBeLessThan(0.1);
+        // 4×4: the ring is the 12 outer pixels, the 4 middle ones are not counted; 3 of the 12 are white
+        const four = new Uint8ClampedArray(16 * 4);
+        for (let i = 0; i < 16; i++) {
+            four.set([i === 0 || i === 3 || i === 15 || i === 5 || i === 10 ? 255 : 0, i === 0 || i === 3 || i === 15 || i === 5 || i === 10 ? 255 : 0, i === 0 || i === 3 || i === 15 || i === 5 || i === 10 ? 255 : 0, 255], i * 4);
+        }
+        expect(imageStats(four, 4).borderNearWhite).toBe(3 / 12);
+    });
+
+    it('borderNearWhite ignores transparent pixels and is 0 when the ring has none that count', () => {
+        expect(stats(blackLogo).borderNearWhite).toBe(0); // a transparent ring
+        expect(stats(empty).borderNearWhite).toBe(0);
+        expect(imageStats(new Uint8ClampedArray([255, 255, 255, 255, 255, 255, 255, 0]), 2).borderNearWhite).toBe(1); // 1 of 1
+        expect(imageStats(new Uint8ClampedArray([255, 255, 255, 255]), 0).borderNearWhite).toBe(0); // no width, no ring
+    });
+
     it('exactTop64 is 1 for a chart on white and low for a shaded product on white, however flat', () => {
         expect(stats(diagram).exactTop64).toBe(1);
         expect(stats(antialiasedDiagram).exactTop64).toBe(1);
@@ -193,6 +227,8 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
     const total = data.length / 4;
     const rowBytes = width * 4;
     let pairs = 0, same = 0, opaque = 0, transparent = 0, sumY = 0, nearWhite = 0, dark = 0;
+    let ringOpaque = 0, ringWhite = 0;
+    const lastRow = width > 0 && total ? Math.floor((total - 1) / width) : 0;
     const buckets = new Map<number, number>();
     const exact = new Map<number, number>();
     for (let p = 0; p < data.length; p += 4) {
@@ -211,6 +247,16 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
             nearWhite++;
         } else if (y < 0.11) {
             dark++;
+        }
+        // the outer ring: every pixel of the first and last row, the first and last of each row between
+        const index = p / 4;
+        const col = width > 0 ? index % width : 0;
+        const row = width > 0 ? Math.floor(index / width) : 0;
+        if (width > 0 && (row === 0 || row === lastRow || col === 0 || col === width - 1)) {
+            ringOpaque++;
+            if (y > 0.8) {
+                ringWhite++;
+            }
         }
         const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
         buckets.set(key, (buckets.get(key) || 0) + 1);
@@ -238,6 +284,7 @@ function referenceImageStats(data: Uint8ClampedArray | Uint8Array, width: number
         paletteTop8: opaque ? top8 / opaque : 0,
         flatness: pairs ? same / pairs : 0,
         exactTop64: opaque ? top64 / opaque : 0,
+        borderNearWhite: ringOpaque ? ringWhite / ringOpaque : 0,
     };
 }
 
@@ -328,6 +375,37 @@ describe('triage', () => {
         expect(triageImage(stats(whiteOnWhite), BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
     });
 
+    it('dims a dark subject on a white backdrop as hard as any product shot on white', () => {
+        const s = stats(darkOnWhite);
+        // under both cuts that used to decide: "mostly white" (0.3) and "bright" (0.45)
+        expect(s.nearWhite).toBeLessThan(0.3);
+        expect(s.meanY).toBeLessThan(0.45);
+        expect(triageImage(s, BIG, {photoFormat: true})).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+    });
+
+    it('leaves alone a dark image with as much white inside it and none on its edge', () => {
+        const s = stats(whiteInsideDark);
+        expect(s.nearWhite).toBeGreaterThan(0.2);
+        expect(triageImage(s, BIG, {photoFormat: true})).toEqual({treatment: 'none', reason: 'ok'});
+    });
+
+    it('the white-backdrop cut is on the ring: 0.5', () => {
+        const s = stats(darkOnWhite);
+        expect(triageImage({...s, borderNearWhite: 0.5}, BIG).treatment).toBe('glare');
+        expect(triageImage({...s, borderNearWhite: 0.4999}, BIG).treatment).toBe('none');
+    });
+
+    it('a white backdrop only adds a dim where there was none: bright and mostly white keep their own tiers', () => {
+        const s = stats(darkOnWhite);
+        expect(triageImage({...s, nearWhite: 0.3}, BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
+        expect(triageImage({...s, meanY: 0.45}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+        expect(triageImage(stats(brightPhoto), BIG).treatment).toBe('dim');
+    });
+
+    it('an icon-sized dark subject on white is still left alone, as any small image is', () => {
+        expect(triageImage(stats(darkOnWhite), ICON)).toEqual({treatment: 'none', reason: 'too-small'});
+    });
+
     it('never inverts a lossless product shot on pure white: flat in a palette count and pixel by pixel, but shaded', () => {
         const s = stats(losslessProductOnWhite);
         expect(s.nearWhite).toBeGreaterThan(0.45);
@@ -415,8 +493,8 @@ describe('triage', () => {
  * Only the numbers are kept here, never the images (adr/0003 has the method).
  */
 describe('triage of real images', () => {
-    const real = (opaque: number, transparent: number, meanY: number, nearWhite: number, dark: number, paletteTop8: number, flatness: number, exactTop64: number): ImageStats =>
-        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness, exactTop64});
+    const real = (opaque: number, transparent: number, meanY: number, nearWhite: number, dark: number, paletteTop8: number, flatness: number, exactTop64: number, borderNearWhite = 0): ImageStats =>
+        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness, exactTop64, borderNearWhite});
 
     const cases: Array<[string, ImageStats, boolean, string]> = [
         // [name, stats, stored as JPEG, expected treatment]
@@ -427,6 +505,15 @@ describe('triage of real images', () => {
         ['eBay product, bright (WebP)', real(1, 0, 0.76, 0.43, 0, 0.93, 0.33, 0.63), false, 'glare'],
         ['eBay product, mid-bright (WebP)', real(1, 0, 0.58, 0.34, 0.09, 0.47, 0.23, 0.31), false, 'glare'],
         ['cat photo', real(1, 0, 0.4, 0.04, 0.2, 0.36, 0.02, 0.11), true, 'none'],
+        // a dark subject on a white backdrop: under the 0.3 "mostly white" cut and the 0.45 "bright" one, but white all
+        // round the edge (adr/0016). Real samples of an Amazon kettle search, the Amazon sponsored kettle that stayed
+        // white beside its dimmed neighbour first
+        ['Amazon black kettle on white (JPEG): the sponsored photo left white', real(1, 0, 0.36, 0.25, 0.48, 0.69, 0.25, 0.53, 0.87), true, 'glare'],
+        ['Amazon dark product on white (JPEG): the least white edge of the 9 on the page', real(1, 0, 0.29, 0.22, 0.59, 0.73, 0.23, 0.5, 0.7), true, 'glare'],
+        ['eBay boxed black kettle on white (JPEG): the least white edge of the shop thumbnails (0.56)', real(1, 0, 0.33, 0.17, 0.42, 0.36, 0.05, 0.13, 0.56), true, 'glare'],
+        // as much white inside, none on the edge: left alone
+        ['Goodreads cover, white lettering on black (JPEG)', real(1, 0, 0.25, 0.19, 0.63, 0.79, 0.43, 0.64, 0.09), true, 'none'],
+        ['BBC News photo with a bright sky', real(1, 0, 0.35, 0.16, 0.36, 0.33, 0.05, 0.14, 0.26), false, 'none'],
         // a lossless product shot on pure white is not a JPEG, and a palette count and its flatness read it as a graphic
         ['bottles on pure white (lossless): flat enough to pass the palette tests, held by its shades', real(1, 0, 0.83, 0.77, 0.09, 0.85, 0.69, 0.81), false, 'glare'],
         ['white mugs on pure white (lossless)', real(1, 0, 0.87, 0.64, 0, 1.0, 0.46, 1.0), false, 'glare'],
@@ -475,7 +562,7 @@ describe('triage of real images', () => {
  */
 describe('flat background graphic (a ~1024-pixel sample of a CSS background image)', () => {
     const real = (opaque: number, transparent: number, meanY: number, nearWhite: number, dark: number, paletteTop8: number, flatness: number, exactTop64: number): ImageStats =>
-        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness, exactTop64});
+        ({opaque, transparent, meanY, nearWhite, dark, paletteTop8, flatness, exactTop64, borderNearWhite: 0});
 
     // the same bottles, 32×25 (784 pixels: the most exact of 7 budgets), 37×29 (1024: what ships), 55×43 (2304)
     const bottles = [

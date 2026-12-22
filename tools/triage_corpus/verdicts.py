@@ -45,7 +45,10 @@ def verdict(s, side, photo):
         return "invert/diagram"
     if s["nearWhite"] >= 0.3:
         return "glare"
-    return "dim" if s["meanY"] >= 0.45 else "none/ok"
+    if s["meanY"] >= 0.45:
+        return "dim"
+    # a dark subject on a white backdrop (adr/0016); runs made before the stat existed lack it
+    return "glare" if s.get("borderNearWhite", 0) >= 0.5 else "none/ok"
 
 
 run = json.load(open(args.run))
