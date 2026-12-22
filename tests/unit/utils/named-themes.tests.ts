@@ -453,9 +453,10 @@ describe('Reset: a clean slate for the site', () => {
 
         it('does not change the shared built-in definitions', () => {
             const before = JSON.stringify(DEFAULT_SETTINGS.customThemes);
-            let settings = makeSettings({customThemes: []});
-            settings = apply(settings, resetSite(settings, DOCS_URL));
-            settings = apply(settings, editSiteTheme(settings, DOCS_URL, 'docs.google.com', {brightness: 10}));
+            const empty = makeSettings({customThemes: []});
+            const restored = apply(empty, resetSite(empty, DOCS_URL));
+            const tweaked = apply(restored, editSiteTheme(restored, DOCS_URL, 'docs.google.com', {brightness: 10}));
+            expect(tweaked.customThemes[0].theme.brightness).toBe(10);
             expect(JSON.stringify(DEFAULT_SETTINGS.customThemes)).toBe(before);
         });
 
