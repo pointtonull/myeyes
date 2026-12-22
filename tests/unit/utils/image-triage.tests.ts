@@ -506,14 +506,14 @@ describe('triage of real images', () => {
         ['eBay product, mid-bright (WebP)', real(1, 0, 0.58, 0.34, 0.09, 0.47, 0.23, 0.31), false, 'glare'],
         ['cat photo', real(1, 0, 0.4, 0.04, 0.2, 0.36, 0.02, 0.11), true, 'none'],
         // a dark subject on a white backdrop: under the 0.3 "mostly white" cut and the 0.45 "bright" one, but white all
-        // round the edge (adr/0016). Real samples of an Amazon kettle search, the Amazon sponsored kettle that stayed
-        // white beside its dimmed neighbour first
-        ['Amazon black kettle on white (JPEG): the sponsored photo left white', real(1, 0, 0.36, 0.25, 0.48, 0.69, 0.25, 0.53, 0.87), true, 'glare'],
-        ['Amazon dark product on white (JPEG): the least white edge of the 9 on the page', real(1, 0, 0.29, 0.22, 0.59, 0.73, 0.23, 0.5, 0.7), true, 'glare'],
-        ['eBay boxed black kettle on white (JPEG): the least white edge of the shop thumbnails (0.56)', real(1, 0, 0.33, 0.17, 0.42, 0.36, 0.05, 0.13, 0.56), true, 'glare'],
-        // as much white inside, none on the edge: left alone
+        // round the edge (adr/0016). Real samples from the Amazon search page where a sponsored kettle stayed white beside
+        // its dimmed neighbour, and from an eBay search
+        ['Amazon black kettle on white (JPEG)', real(1, 0, 0.36, 0.25, 0.48, 0.69, 0.25, 0.53, 0.87), true, 'glare'],
+        ['Amazon dark product on white (JPEG): the least white edge of the 8 on the page (0.70)', real(1, 0, 0.29, 0.22, 0.59, 0.73, 0.23, 0.5, 0.7), true, 'glare'],
+        ['eBay boxed black kettle on white (JPEG): the least white edge of all 9 (0.56)', real(1, 0, 0.33, 0.17, 0.42, 0.36, 0.05, 0.13, 0.56), true, 'glare'],
+        // white inside, little on the edge: left alone
         ['Goodreads cover, white lettering on black (JPEG)', real(1, 0, 0.25, 0.19, 0.63, 0.79, 0.43, 0.64, 0.09), true, 'none'],
-        ['BBC News photo with a bright sky', real(1, 0, 0.35, 0.16, 0.36, 0.33, 0.05, 0.14, 0.26), false, 'none'],
+        ['BBC News crowd under a white sky (JPEG): the most white-edged photo left alone (0.42)', real(1, 0, 0.33, 0.25, 0.43, 0.4, 0.16, 0.26, 0.42), true, 'none'],
         // a lossless product shot on pure white is not a JPEG, and a palette count and its flatness read it as a graphic
         ['bottles on pure white (lossless): flat enough to pass the palette tests, held by its shades', real(1, 0, 0.83, 0.77, 0.09, 0.85, 0.69, 0.81), false, 'glare'],
         ['white mugs on pure white (lossless)', real(1, 0, 0.87, 0.64, 0, 1.0, 0.46, 1.0), false, 'glare'],

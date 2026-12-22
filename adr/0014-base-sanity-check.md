@@ -38,7 +38,9 @@ throwaway headless Firefox with the debug build, dark colour scheme and reduced 
 - Logged-out views only. A signed-in Google document or an account page can look and break differently.
 - The sample document has one line of text, so Docs is checked for its frame more than for its content.
 - Docs and Sheets scroll inside the page, not the window, so their second shot is the same view.
-- 10% lets a single product photo left white pass (seen on Amazon, 2026-12-21).
+- 10% lets a single product photo left white pass (seen on Amazon, 2026-12-21, with 5% bright; the cause is fixed in
+  adr/0016, the check would still pass the next one). A photo missed shows as a large `<img>` with no
+  `data-myeyes-image` in the page.
 
 ## Evidence
 

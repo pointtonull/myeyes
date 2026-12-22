@@ -393,10 +393,10 @@ const MIN_LINE_ART_FLATNESS = 0.35;
  * A dark subject on a white backdrop (a black kettle on a white studio sheet) has too little white to be "mostly
  * white" (0.22-0.30 of the sample, under the 0.3 cut) and a mean too dark to be "bright" (0.28-0.36, under 0.45),
  * so it was left alone, and its backdrop shone as a white slab beside the neighbours that are dimmed. What tells it
- * from a photo or a cover with as much white inside is where the white is: all along the edge. Of the 9 such
- * product shots on one Amazon search page the ring is 0.70-0.93 near white; of 31 photos and covers (BBC News,
- * Goodreads, eBay, Amazon) that were left alone it is 0.00-0.27, bar one eBay thumbnail at 0.56 (adr/0016). The
- * cut is the middle of that gap.
+ * from a photo or a cover with as much white inside is where the white is: all along the edge. Of 9 such product
+ * shots (8 on one Amazon search page, 1 eBay thumbnail) the ring is 0.56-0.93 near white; of 81 photos, covers and
+ * thumbnails left alone (BBC News, Goodreads, eBay) it is 0.00-0.42, the top one a crowd under a white sky. The cut
+ * is in that gap, 0.08 above the sky photo and 0.06 below the eBay thumbnail: thin, so see adr/0016 before moving it.
  */
 const MIN_BACKDROP_BORDER = 0.5;
 
