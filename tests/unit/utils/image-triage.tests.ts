@@ -113,6 +113,16 @@ const darkOnWhite = sample((x, y) => {
 // as much white (25%) but inside, with dark all round: a dark photo with a bright window, a cover with a white title
 const whiteInsideDark = sample((x, y) =>
     x >= 16 && x < 48 && y >= 16 && y < 48 ? [255 - Math.abs(noise(2)), 255 - Math.abs(noise(2)), 255 - Math.abs(noise(2)), 255] : [Math.floor(rand() * 40), Math.floor(rand() * 40), Math.floor(rand() * 40), 255]);
+// a pale steel kettle on the same white studio sheet: a grey ellipse (74% of the sample), under the "mostly white" cut
+// (0.26 near white) but over the "bright" one (mean 0.47), so it was "dim" at 60% beside neighbours at 40%
+const brightOnWhite = sample((x, y) => {
+    const r2 = ((x - 32) / 31) ** 2 + ((y - 32) / 31) ** 2;
+    if (r2 < 1) {
+        const v = clamp(Math.round(150 + 30 * (1 - r2)) + noise(4));
+        return [v, v, v + 2, 255];
+    }
+    return [clamp(255 - Math.abs(noise(2))), clamp(255 - Math.abs(noise(2))), clamp(255 - Math.abs(noise(2))), 255];
+});
 const empty = sample(() => [0, 0, 0, 0]);
 // a lockup on transparency: a red mark beside dark lettering (about half of the opaque pixels), like Gmail's header logo
 const lockup = sample((x, y) => {
@@ -403,11 +413,31 @@ describe('triage', () => {
         expect(triageImage({...s, borderNearWhite: 0.4999}, BIG).treatment).toBe('none');
     });
 
-    it('a white backdrop only adds a dim where there was none: bright and mostly white keep their own tiers', () => {
+    it('a white backdrop is glare for a bright subject as well, so it lands where its neighbours do (adr/0018)', () => {
+        const s = stats(brightOnWhite);
+        expect(s.nearWhite).toBeLessThan(0.3);
+        expect(s.meanY).toBeGreaterThanOrEqual(0.45); // "bright": 60% before
+        expect(s.borderNearWhite).toBe(1);
+        expect(triageImage(s, BIG, {photoFormat: true})).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+        // the same stats with a ring that is not white are a bright photo: dim, as before
+        expect(triageImage({...s, borderNearWhite: 0.4999}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+        expect(triageImage({...s, borderNearWhite: 0.5}, BIG)).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+        expect(triageImage(stats(brightPhoto), BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+    });
+
+    it('a white backdrop takes the tier it came to: mostly white keeps its own reason', () => {
         const s = stats(darkOnWhite);
         expect(triageImage({...s, nearWhite: 0.3}, BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
-        expect(triageImage({...s, meanY: 0.45}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
-        expect(triageImage(stats(brightPhoto), BIG).treatment).toBe('dim');
+        expect(triageImage({...s, meanY: 0.45}, BIG)).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+        expect(triageImage({...s, meanY: 0.45, borderNearWhite: 0.3}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+    });
+
+    it('a bright cut-out has no backdrop: a white ring of opaque pixels does not make it glare (adr/0017, adr/0018)', () => {
+        const base = stats(paleStick); // ring 1, over 90% transparent
+        expect(base.borderNearWhite).toBe(1);
+        expect(triageImage({...base, meanY: 0.6, opaque: 0.9, transparent: 0.3}, BIG)).toEqual({treatment: 'dim', reason: 'bright'}); // 0.3: a cut-out
+        expect(triageImage({...base, meanY: 0.6, opaque: 0.9, transparent: 0.2999}, BIG)).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+        expect(triageImage({...base, meanY: 1, opaque: 0.45}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
     });
 
     it('an icon-sized dark subject on white is still left alone, as any small image is', () => {

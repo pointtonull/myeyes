@@ -47,7 +47,10 @@ def verdict(s, side, photo):
         return "glare"
     if s["meanY"] >= 0.45:
         # what a cut-out paints is its opaque share of the box, the rest is the page (adr/0017)
-        return "dim" if s["meanY"] * s["opaque"] >= 0.45 else "none/light-cut-out"
+        if s["meanY"] * s["opaque"] < 0.45:
+            return "none/light-cut-out"
+        # a bright subject on a white backdrop, not a cut-out (adr/0018)
+        return "glare" if s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "dim"
     # a dark subject on a white backdrop (adr/0016); runs made before the stat existed lack it
     return "glare" if s.get("borderNearWhite", 0) >= 0.5 else "none/ok"
 

@@ -23,8 +23,9 @@
  * - bright → "dim", gentler. "Bright" is the light the whole box paints, not the mean of the opaque
  *   pixels: a pale object cut out on transparency (a matchstick, 10% of its box) is mostly the dark
  *   page showing through, no brighter than the page's own text, and is left alone (adr/0017);
- * - a dark subject on a white backdrop (most of the sample's outer ring is near white, though the whole is
- *   neither mostly white nor bright) → "glare" too: the backdrop is the brightest thing on the page;
+ * - a subject on a white backdrop (most of the sample's outer ring is near white, though the whole is not
+ *   mostly white: dark and not even bright, or bright and so "dim" otherwise) → "glare" too: the backdrop is
+ *   the brightest thing on the page and has to land at the grey of its neighbours' (adr/0016, adr/0018);
  * - everything else → leave alone.
  *
  * Dimmed images are shown as they are while the pointer rests on them or
@@ -399,8 +400,17 @@ const MIN_LINE_ART_FLATNESS = 0.35;
  * shots (8 on one Amazon search page, 1 eBay thumbnail) the ring is 0.56-0.93 near white; of 81 photos, covers and
  * thumbnails left alone (BBC News, Goodreads, eBay) it is 0.00-0.42, the top one a crowd under a white sky. The cut
  * is in that gap, 0.08 above the sky photo and 0.06 below the eBay thumbnail: thin, so see adr/0016 before moving it.
+ * The same cut takes a product shot that is "bright" (mean 0.45 or more, 0.46-0.68 on Amazon, ring 0.62-0.90) from
+ * 60% to 40%, so its backdrop lands where its neighbours' do (adr/0018).
  */
 const MIN_BACKDROP_BORDER = 0.5;
+
+/**
+ * Only an image that fills its box can have a backdrop. The ring of a cut-out is its opaque pixels at the edge
+ * of the box, whatever the object is: a bright one is judged by what it paints (adr/0017), not by that ring.
+ * The same 0.3 that sets dark art on transparency apart.
+ */
+const MAX_BACKDROP_TRANSPARENT = 0.3;
 
 /**
  * The mean linear luminance of what an image paints (opaque pixels for a photo; times the opaque share
@@ -438,17 +448,20 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
     if (stats.nearWhite >= 0.3) {
         return {treatment: 'glare', reason: 'mostly-white'};
     }
+    const whiteBackdrop = stats.borderNearWhite >= MIN_BACKDROP_BORDER;
     if (stats.meanY >= MIN_BRIGHT_MEAN) {
         // what an object cut out on transparency paints is its opaque share of the box (the rest is the dark
-        // page): a thin pale one is left alone. Not the white-backdrop rule below either: that is for a dark
-        // subject, and a cut-out has no backdrop (the opaque pixels of its ring say nothing about one)
-        return stats.meanY * stats.opaque >= MIN_BRIGHT_MEAN ? {treatment: 'dim', reason: 'bright'} : {treatment: 'none', reason: 'light-cut-out'};
+        // page): a thin pale one is left alone
+        if (stats.meanY * stats.opaque < MIN_BRIGHT_MEAN) {
+            return {treatment: 'none', reason: 'light-cut-out'};
+        }
+        // bright inside, white all round (a pale product on a studio sheet): the backdrop is the glare, so as hard
+        // as the white shots beside it, not 60% (adr/0018). Not for a cut-out: its ring is only the opaque
+        // pixels at its edge, and a cut-out has no backdrop (adr/0017)
+        return whiteBackdrop && stats.transparent < MAX_BACKDROP_TRANSPARENT ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'dim', reason: 'bright'};
     }
     // dark inside, white all round: the backdrop is the glare, as hard as any white product shot
-    if (stats.borderNearWhite >= MIN_BACKDROP_BORDER) {
-        return {treatment: 'glare', reason: 'white-backdrop'};
-    }
-    return {treatment: 'none', reason: 'ok'};
+    return whiteBackdrop ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'none', reason: 'ok'};
 }
 
 // --- large light background images: a dark overlay, shown again on hover ----

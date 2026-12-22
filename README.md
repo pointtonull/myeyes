@@ -4,7 +4,7 @@
 
 <p align="center"><strong>Accessibility-first dark mode for every website.</strong><br/>Dark by default, so bright pages never catch you off guard.</p>
 
-<p align="center"><a href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/"><strong>Install from Mozilla Add-ons</strong></a> (Firefox 140 or newer)</p>
+<p align="center"><a href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/"><strong>Install from Mozilla Add-ons</strong></a> (Firefox 140 or newer)<br/><a href="https://chromewebstore.google.com/detail/myeyes/jijjnfgoeenpghcobiknjjdabfjmfelm"><strong>Install from the Chrome Web Store</strong></a> (Chrome 106 or newer)</p>
 
 ---
 

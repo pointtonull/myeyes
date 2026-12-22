@@ -69,7 +69,9 @@ that never enter the dark-art branch (grey lettering, white parts, too little tr
 entry test, not of the thresholds. `old_vs_new.py` lists three changes from adr/0003: the Gmail lockup (none to invert), the
 bottles on white (invert to glare) and the Wikipedia table (invert to glare); and, since adr/0016, the three System76
 desktops on white (none to glare) and the Brooklyn masthead at side 56 (none to glare, as at its other sides). Any
-other line is news.
+other line is news. The white-backdrop rule for a bright subject (adr/0018, `dim` to `glare`) adds none: the
+corpus has no bright product shot on white (its only `dim` image is a graphic, the warming stripes, with a ring of 0.15), so that rule
+rests on live pages (`tools/sites_live_check.py`), not on a run of this corpus.
 
 `verdicts.py`, `old_vs_new.py`, `branch_entry.py`, `darkart.py` and `gate_eval.py` hold a PORT of the rules.
 `verdicts.py` checks its port against the real `triageImage` verdict stored in the run and says OUT OF DATE when

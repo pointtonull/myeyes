@@ -17,8 +17,10 @@ viewport and asks the extension for its report's style list (adr/0013). Verdict 
 of the two shots:
 
     ok          at most BRIGHT_LIMIT of the screen is bright
-    FAIL        more than that, themed or not
-    NOT JUDGED  the site did not show its content (bot wall, consent page, changed markup, no network)
+    FAIL        more than that, themed or not; or a named element (ELEMENTS) with more than
+                ELEMENT_BRIGHT_LIMIT of its own pixels light, which a small box can have under a dark screen
+    NOT JUDGED  the site did not show its content (bot wall, consent page, changed markup, no network),
+                or a named element was not on the screen at the top or below
 
 The style list (still light, hard to read) is printed under each site for a human to read; it does not
 decide the verdict. Screenshots go to --out (default build/sanity). A FAIL's screenshot is bright.
@@ -66,6 +68,12 @@ SITES = {
     "arxiv": ("https://arxiv.org/abs/1706.03762", "#abs"),
 }
 
+# site: {what a person calls it: a selector for it}. A named element is judged by its own pixels as well as by
+# the screen's, because a small box can stay light under a page that is 2% bright (adr/0014, revisit 2026-12-22).
+ELEMENTS = {
+    "ebay": {"All Categories box": "#gh-cat"},
+}
+
 VIEWPORT = [1366, 683]  # Firefox on his laptop, as in auto_live_check
 LOAD_S = 30  # for the page to load, and again for its content to show
 SETTLE_S = 6  # after that, and after scrolling: late content, the theme's passes over it, the image triage
@@ -73,6 +81,9 @@ SETTLE_S = 6  # after that, and after scrolling: late content, the theme's passe
 BRIGHT_GREY = 170
 # more of the screen than this above BRIGHT_GREY is a page that hurts to look at
 BRIGHT_LIMIT = 0.10
+# more of a named element's own pixels than this above BRIGHT_GREY is a box left light. eBay's All Categories box
+# read 97% light and 0% once darkened (adr/0014); a dark box has only its text that bright, a quarter at most
+ELEMENT_BRIGHT_LIMIT = 0.5
 
 PROBE = """
 (async () => {
@@ -100,6 +111,17 @@ PROBE = """
             el.style.setProperty('display', 'none', 'important');
         }
     }`;
+    // where each named element is on the screen now, in CSS pixels; null when none of its matches is in view
+    const boxes = (tabId, named) => run(tabId, `(() => {
+        const found = {};
+        for (const [label, selector] of Object.entries(${JSON.stringify(named)})) {
+            const rect = [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect())
+                .find((r) => r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0
+                    && r.left < innerWidth && r.top < innerHeight);
+            found[label] = rect ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height} : null;
+        }
+        return found;
+    })()`);
     // MyEyes! opens a help tab on a first run, and a hidden tab never runs the theme
     async function alone(tabId) {
         await browser.tabs.update(tabId, {active: true});
@@ -146,7 +168,8 @@ PROBE = """
                 await sleep(500);
                 const styles = await browser.tabs.sendMessage(tab.id, {type: 'ui-cs-style-list'}, {frameId: 0})
                     .catch(() => null);
-                shots.push({view, styles, png: await browser.tabs.captureTab(tab.id, {format: 'png'})});
+                const found = await boxes(tab.id, ELEMENTS[name] || {});
+                shots.push({view, styles, boxes: found, png: await browser.tabs.captureTab(tab.id, {format: 'png'})});
             }
             await post({name, seen, shots});
         } catch (error) {
@@ -157,19 +180,49 @@ PROBE = """
 """
 
 
-def bright_share(png: bytes) -> float:
+def light_share(picture: Image.Image) -> float:
     """The share of the picture's pixels that are still light."""
-    with Image.open(io.BytesIO(png)) as picture:
-        histogram = picture.convert("L").histogram()
+    histogram = picture.convert("L").histogram()
     return sum(histogram[BRIGHT_GREY + 1:]) / sum(histogram)
 
 
-def judge(seen: dict, bright: float) -> tuple[str, str]:
-    """The verdict on one site and why."""
+def bright_share(png: bytes) -> float:
+    """The share of the whole screenshot that is still light."""
+    with Image.open(io.BytesIO(png)) as picture:
+        return light_share(picture)
+
+
+def element_share(png: bytes, box: dict, viewport: list[int]) -> float | None:
+    """The share of one named element's own pixels that are still light; None when none of it is on the screen.
+
+    `box` is the element's rectangle in CSS pixels as the probe measured it, `viewport` the page's size in them,
+    so the picture may be bigger than the viewport (a high-density screen) and the crop still lands on the element.
+    """
+    left, top = max(box["x"], 0), max(box["y"], 0)
+    right, bottom = min(box["x"] + box["width"], viewport[0]), min(box["y"] + box["height"], viewport[1])
+    with Image.open(io.BytesIO(png)) as picture:
+        scale = picture.width / viewport[0]
+        x0, y0, x1, y1 = (round(edge * scale) for edge in (left, top, right, bottom))
+        if x1 <= x0 or y1 <= y0:
+            return None
+        return light_share(picture.crop((x0, y0, x1, y1)))
+
+
+def judge(seen: dict, bright: float, elements: dict[str, float | None] | None = None) -> tuple[str, str]:
+    """The verdict on one site and why. `elements` is each named element's light share, None if never on screen."""
+    elements = elements or {}
     if not seen["loaded"]:
         return "NOT JUDGED", f"no content to judge, the page's title is {seen['title']!r}"
+    reasons = []
     if bright > BRIGHT_LIMIT:
-        return "FAIL", "still bright" if seen["themed"] else "still bright, never themed"
+        reasons.append("still bright" if seen["themed"] else "still bright, never themed")
+    reasons += [f"{label} still light, {share:.0%} of its pixels" for label, share in elements.items()
+                if share is not None and share > ELEMENT_BRIGHT_LIMIT]
+    if reasons:
+        return "FAIL", "; ".join(reasons)
+    unseen = [label for label, share in elements.items() if share is None]
+    if unseen:  # changed markup, as adr/0014 reads a missing proof
+        return "NOT JUDGED", f"{', '.join(unseen)} not on the screen at the top or below, changed markup?"
     return "ok", "themed" if seen["themed"] else "left alone, it is dark by itself"
 
 
@@ -187,7 +240,8 @@ def probed_copy(build_dir: Path, directory: Path, report: str, start: str, names
     manifest["permissions"].append("management")
     manifest_path.write_text(json.dumps(manifest))
     constants = {"REPORT": report, "START": start, "VIEWPORT": VIEWPORT, "LOAD_MS": LOAD_S * 1000,
-                 "SETTLE_MS": SETTLE_S * 1000, "SITES": [[name, *SITES[name]] for name in names]}
+                 "SETTLE_MS": SETTLE_S * 1000, "SITES": [[name, *SITES[name]] for name in names],
+                 "ELEMENTS": {name: ELEMENTS[name] for name in names if name in ELEMENTS}}
     header = "".join(f"const {name} = {json.dumps(value)};\n" for name, value in constants.items())
     (directory / "background" / "probe.js").write_text(header + PROBE)
     page = directory / "background" / "index.html"
@@ -229,14 +283,21 @@ def report_site(report: dict, out: Path) -> str:
         print(f"{'NOT JUDGED':11} {name:14} {report['error']}", flush=True)
         return "NOT JUDGED"
     shares = {}
+    elements: dict[str, float | None] = {}  # each named element's light share, on the shot where it is lightest
     for shot in report["shots"]:
         png = base64.b64decode(shot["png"].split(",", 1)[1])
         (out / f"{name}-{shot['view']}.png").write_bytes(png)
         shares[shot["view"]] = bright_share(png)
-    verdict, why = judge(report["seen"], max(shares.values()))
+        for label, box in (shot.get("boxes") or {}).items():
+            share = element_share(png, box, report["seen"]["viewport"]) if box else None
+            seen_before = elements.get(label)
+            elements[label] = share if seen_before is None else max(seen_before, share or 0.0)
+    verdict, why = judge(report["seen"], max(shares.values()), elements)
     if report["seen"]["viewport"] != VIEWPORT:
         why += f", viewport {report['seen']['viewport']} not {VIEWPORT}"
     bright = " ".join(f"{view} {share:3.0%}" for view, share in shares.items())
+    bright += "".join(f", {label} {'not seen' if share is None else format(share, '.0%')}"
+                      for label, share in elements.items())
     print(f"{verdict:11} {name:14} bright: {bright}  {why}", flush=True)
     for shot in report["shots"]:
         if shot["styles"] and verdict != "NOT JUDGED":

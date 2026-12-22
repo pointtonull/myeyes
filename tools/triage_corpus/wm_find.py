@@ -22,11 +22,18 @@ for query in sys.argv[1:]:
         "gsrlimit": "40", "prop": "imageinfo", "iiprop": "url|mime|size", "iiurlwidth": "330",
     }
     req = urllib.request.Request(API + "?" + urllib.parse.urlencode(params), headers={"User-Agent": UA})
-    try:
-        data = json.load(urllib.request.urlopen(req, timeout=30))
-    except Exception as e:  # noqa: BLE001
-        print("FAILED", query, e, file=sys.stderr)
-        time.sleep(8)
+    data: dict = {}
+    for attempt in range(6):
+        try:
+            data = json.load(urllib.request.urlopen(req, timeout=30))
+        except Exception as e:  # noqa: BLE001
+            data = {"error": {"info": str(e)}}
+        if "error" not in data:  # the search says "too busy" now and then: that is not "no result"
+            break
+        print("RETRY", query, data["error"].get("info"), file=sys.stderr)
+        time.sleep(6 * (attempt + 1))
+    if "error" in data:
+        print("FAILED", query, data["error"].get("info"), file=sys.stderr)
         continue
     found = 0
     for page in data.get("query", {}).get("pages", {}).values():

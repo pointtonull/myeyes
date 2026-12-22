@@ -69,6 +69,95 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(slc.exit_code(["NOT JUDGED", "FAIL"]), 1)
 
 
+# eBay's search page on 2026-12-22 before its All Categories box was darkened: 2% of the screen is light, the
+# box (a SELECT 160x39 at 929,51 in the 1366x683 viewport) is 97% light
+EBAY_LIGHT_BOX_SHOT = (Path(__file__).parent / "fixtures" / "ebay-top-light-box.png").read_bytes()
+EBAY_BOX = {"x": 929, "y": 51, "width": 160, "height": 39}
+LABEL = "All Categories box"
+
+
+def dark_page_with_box(box_grey: int, scale: int = 1) -> bytes:
+    """A dark 100x100 (CSS px) page with a 40x10 box at 10,20 of the given grey, drawn `scale` times as big."""
+    picture = Image.new("RGB", (100 * scale, 100 * scale), (24, 26, 27))
+    picture.paste((box_grey,) * 3, (10 * scale, 20 * scale, 50 * scale, 30 * scale))
+    out = io.BytesIO()
+    picture.save(out, "PNG")
+    return out.getvalue()
+
+
+BOX = {"x": 10, "y": 20, "width": 40, "height": 10}
+
+
+class NamedElements(unittest.TestCase):
+    def test_a_light_box_under_a_dark_page_fails_though_the_page_passes(self):
+        page = slc.bright_share(EBAY_LIGHT_BOX_SHOT)
+        box = slc.element_share(EBAY_LIGHT_BOX_SHOT, EBAY_BOX, slc.VIEWPORT)
+
+        self.assertLess(page, slc.BRIGHT_LIMIT)
+        self.assertEqual(slc.judge(seen(), page)[0], "ok")  # what the check said before it named elements
+        self.assertGreater(box, 0.9)
+        verdict, why = slc.judge(seen(), page, {LABEL: box})
+        self.assertEqual(verdict, "FAIL")
+        self.assertIn(LABEL, why)
+        self.assertIn("97%", why)
+
+    def test_a_dark_box_passes(self):
+        box = slc.element_share(dark_page_with_box(60), BOX, [100, 100])
+        self.assertEqual(box, 0)
+        self.assertEqual(slc.judge(seen(), 0.0, {LABEL: box}), ("ok", "themed"))
+
+    def test_a_box_with_only_its_text_light_passes(self):
+        picture = Image.new("RGB", (100, 100), (24, 26, 27))
+        picture.paste((255, 255, 255), (12, 22, 22, 28))  # 60 of 400 pixels, 15%
+        out = io.BytesIO()
+        picture.save(out, "PNG")
+        self.assertAlmostEqual(slc.element_share(out.getvalue(), BOX, [100, 100]), 0.15)
+
+    def test_the_crop_follows_a_picture_bigger_than_the_viewport(self):
+        light, dark = dark_page_with_box(240, scale=2), dark_page_with_box(60, scale=2)
+        self.assertEqual(slc.element_share(light, BOX, [100, 100]), 1)
+        self.assertEqual(slc.element_share(dark, BOX, [100, 100]), 0)
+
+    def test_only_the_part_on_the_screen_is_judged(self):
+        half_out = {"x": 10, "y": -5, "width": 40, "height": 20}  # its top 5 px above the screen
+        self.assertEqual(slc.element_share(dark_page_with_box(240), half_out, [100, 100]), 0)
+        self.assertEqual(slc.element_share(dark_page_with_box(240), {**BOX, "y": 20, "height": 20}, [100, 100]), 0.5)
+        for gone in ({**BOX, "y": 120}, {**BOX, "x": -60}, {**BOX, "y": -20}):
+            self.assertIsNone(slc.element_share(dark_page_with_box(240), gone, [100, 100]))
+
+    def test_an_element_never_on_the_screen_is_not_judged(self):
+        verdict, why = slc.judge(seen(), 0.0, {LABEL: None})
+        self.assertEqual(verdict, "NOT JUDGED")
+        self.assertIn(LABEL, why)
+
+    def test_a_failure_outranks_a_missing_element(self):
+        self.assertEqual(slc.judge(seen(), 0.5, {LABEL: None})[0], "FAIL")
+        self.assertEqual(slc.judge(seen(), 0.0, {LABEL: 0.9, "Other": None})[0], "FAIL")
+
+    def test_a_page_that_did_not_load_is_not_judged_whatever_its_elements_say(self):
+        self.assertEqual(slc.judge(seen(loaded=False), 0.0, {LABEL: 0.9})[0], "NOT JUDGED")
+
+    def test_the_report_judges_the_box_on_the_shot_that_shows_it(self):
+        light, dark = dark_page_with_box(240), dark_page_with_box(60)
+
+        def shot_of(view: str, png_bytes: bytes, boxes: dict) -> dict:
+            return {"view": view, "styles": "", "boxes": boxes,
+                    "png": "data:image/png;base64," + base64.b64encode(png_bytes).decode()}
+
+        scrolled_away = shot_of("below", dark, {LABEL: None})
+        with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()) as printed:
+            report = {"name": "ebay", "seen": seen(viewport=[100, 100]),
+                      "shots": [shot_of("top", light, {LABEL: BOX}), scrolled_away]}
+            self.assertEqual(slc.report_site(report, Path(out)), "FAIL")
+            report["shots"][0] = shot_of("top", dark, {LABEL: BOX})
+            self.assertEqual(slc.report_site(report, Path(out)), "ok")
+            report["shots"][0] = shot_of("top", dark, {LABEL: None})
+            self.assertEqual(slc.report_site(report, Path(out)), "NOT JUDGED")
+        self.assertIn(f"{LABEL} 100%", printed.getvalue())
+        self.assertIn(f"{LABEL} 0%", printed.getvalue())
+        self.assertIn(f"{LABEL} not seen", printed.getvalue())
+
+
 class ProbedCopy(unittest.TestCase):
     def test_only_the_copy_gets_the_probe_and_the_wider_permission(self):
         with tempfile.TemporaryDirectory() as work:
@@ -88,6 +177,13 @@ class ProbedCopy(unittest.TestCase):
             probe = (copy / "background" / "probe.js").read_text()
             self.assertIn(json.dumps([["arxiv", *slc.SITES["arxiv"]]]), probe)
             self.assertNotIn(slc.SITES["amazon"][0], probe)
+            self.assertIn("const ELEMENTS = {};", probe)  # arXiv names no element
+            self.assertNotIn("#gh-cat", probe)
+
+            ebay = slc.probed_copy(build, Path(work) / "ebay-copy", "http://127.0.0.1:1/report",
+                                   "http://127.0.0.1:1/", ["ebay"])
+            self.assertIn(f"const ELEMENTS = {json.dumps({'ebay': slc.ELEMENTS['ebay']})};",
+                          (ebay / "background" / "probe.js").read_text())
             self.assertEqual((build / "manifest.json").read_text(), manifest)
             self.assertEqual((build / "background" / "index.html").read_text(), page)
 
