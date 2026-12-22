@@ -20,7 +20,9 @@
  * - mostly white (a product shot on white, a page-like image) → "glare":
  *   dimmed hard, because dimmed white is still the brightest thing on the page
  *   (strengths: GLARE_BRIGHTNESS, DIM_BRIGHTNESS);
- * - bright → "dim", gentler;
+ * - bright → "dim", gentler. "Bright" is the light the whole box paints, not the mean of the opaque
+ *   pixels: a pale object cut out on transparency (a matchstick, 10% of its box) is mostly the dark
+ *   page showing through, no brighter than the page's own text, and is left alone (adr/0017);
  * - a dark subject on a white backdrop (most of the sample's outer ring is near white, though the whole is
  *   neither mostly white nor bright) → "glare" too: the backdrop is the brightest thing on the page;
  * - everything else → leave alone.
@@ -36,7 +38,7 @@
 export const IMAGE_ATTR = 'data-myeyes-image';
 
 export type ImageTreatment = 'invert' | 'dim' | 'glare' | 'none';
-export type ImageReason = 'diagram' | 'dark-on-transparent' | 'mostly-white' | 'white-backdrop' | 'bright' | 'ok' | 'too-small' | 'empty';
+export type ImageReason = 'diagram' | 'dark-on-transparent' | 'mostly-white' | 'white-backdrop' | 'bright' | 'light-cut-out' | 'ok' | 'too-small' | 'empty';
 
 export interface ImageStats {
     /** Share of pixels that are opaque enough to count (alpha ≥ 0.5). */
@@ -400,6 +402,15 @@ const MIN_LINE_ART_FLATNESS = 0.35;
  */
 const MIN_BACKDROP_BORDER = 0.5;
 
+/**
+ * The mean linear luminance of what an image paints (opaque pixels for a photo; times the opaque share
+ * for a cut-out, whose transparent part shows the page) from which it is "bright" and dimmed to 60%.
+ * It used to be 0.45 over the opaque pixels alone. Of the three matches on nicklevesque.com
+ * (adr/0017): the pale stick scores 0.62 over its opaque pixels and 0.06 over its box, the matchbox 0.45
+ * and 0.21, the burnt one 0.38 and 0.04. The page's own text is 0.79.
+ */
+const MIN_BRIGHT_MEAN = 0.45;
+
 /** Decide what to do with an image from its pixel stats and rendered size (CSS px). */
 export function triageImage(stats: ImageStats, size: {width: number; height: number}, options: Partial<TriageOptions> = {}): Triage {
     const {minSide, minDarkArtSide, photoFormat, minExactTop64} = {...DEFAULT_OPTIONS, ...options};
@@ -427,8 +438,11 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
     if (stats.nearWhite >= 0.3) {
         return {treatment: 'glare', reason: 'mostly-white'};
     }
-    if (stats.meanY >= 0.45) {
-        return {treatment: 'dim', reason: 'bright'};
+    if (stats.meanY >= MIN_BRIGHT_MEAN) {
+        // what an object cut out on transparency paints is its opaque share of the box (the rest is the dark
+        // page): a thin pale one is left alone. Not the white-backdrop rule below either: that is for a dark
+        // subject, and a cut-out has no backdrop (the opaque pixels of its ring say nothing about one)
+        return stats.meanY * stats.opaque >= MIN_BRIGHT_MEAN ? {treatment: 'dim', reason: 'bright'} : {treatment: 'none', reason: 'light-cut-out'};
     }
     // dark inside, white all round: the backdrop is the glare, as hard as any white product shot
     if (stats.borderNearWhite >= MIN_BACKDROP_BORDER) {
