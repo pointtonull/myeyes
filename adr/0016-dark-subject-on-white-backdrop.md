@@ -31,15 +31,16 @@ of adr/0003 measured in headless Firefox (`tools/triage_corpus`).
 | Group | Images | Ring share | Near white | Mean |
 |---|---|---|---|---|
 | Amazon dark products, were `none` | 8 | 0.70-0.93 | 0.22-0.29 | 0.28-0.36 |
-| eBay thumbnail, a boxed kettle, was `none` | 1 | 0.56 | 0.17 | 0.33 |
+| eBay thumbnail, a boxed pale green kettle, was `none` | 1 | 0.56 | 0.17 | 0.33 |
 | System76 desktops in the corpus (lossless), were `none` | 3 | 0.57, 0.69, 1.00 | 0.17-0.28 | 0.23-0.43 |
 | BBC News, Goodreads, eBay left `none` | 81 | 0.00-0.42 | up to 0.25 | |
 | Corpus photos (cat, Everest) | 2 | 0.02, 0.12 | | |
 
 The highest ring among the 81 left alone: 0.42 (a BBC crowd under a white overcast sky, near white 0.25, dark share
-0.43), then 0.37, 0.31, 0.27. Of the 101 corpus images only the 3 desktops change; no graphic, cut-out, wordmark or
-photo does, and `verdicts.py` still reports 0 violations, its port agreeing with the real `triageImage` on 505 of 505
-samples.
+0.43), then 0.37, 0.31, 0.27. Of the 101 corpus images only the 3 desktops change at the shipped sample side (64); over
+sides 48-80 one wordmark (the Brooklyn masthead, side 56) goes from `none` to `glare`, which it already is at its other sides.
+No graphic, cut-out or photo changes, nothing is inverted, and `verdicts.py` still reports 0 violations, its port
+agreeing with the real `triageImage` on 505 of 505 samples.
 
 In the page, with the change, on two runs (the carousel rotates the products): every large image of the Amazon page
 has a verdict (38 and 39 images; 30 and 33 `glare`, 8 and 6 `dim`, none left without), and the two sponsored kettles
@@ -60,7 +61,8 @@ none of this: it said `ok` with the bug present.
 - The cut is thin: 0.08 above the sky photo and 0.06 below the eBay thumbnail. It rests on 9 products, 81 other
   images and a corpus with 2 photos and no dark-UI screenshots. It is a measurement, not a law.
 - A product shot that is already `dim` (mean ≥ 0.45, ring 0.62-0.90 on Amazon) stays at 60%, lighter than a neighbour
-  at 40%. The rule adds a dim only where there was none.
+  at 40%: in the Amazon screenshot its backdrop is grey 147 beside 98 for the glare tier. The rule adds a dim only
+  where there was none; whether a white-edged `dim` image should take 40% is a separate decision.
 - A dark photo with a white frame, a portrait on a white sheet, or a chart on white that is not flat enough to
   invert, if its near white is under 0.3, is dimmed to 40%. None turned up in what was measured.
 - The ring is 4·64 pixels walked once in `imageStats`. Not timed.
@@ -72,6 +74,6 @@ none of this: it said `ok` with the bug present.
 ## Revisit when
 
 - A product shot stays white with a ring under 0.5: look at its ring first. A light grey backdrop (the eBay boxed
-  kettle at ring 0.18, mean 0.35) is not white and is not this rule's business.
+  black kettle beside the green one, ring 0.18, mean 0.35) is not white and is not this rule's business.
 - A photo or screenshot is dimmed that should not be: compare its ring, near white and dark share with the table, and
   see whether 0.55 or a dark-share condition separates it.

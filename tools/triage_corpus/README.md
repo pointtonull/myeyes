@@ -66,8 +66,10 @@ python3 -I montage.py sheet.png FILE...         # contact sheet, to look at imag
 
 On the corpus as adr/0003 left it, `verdicts.py` prints `violations: 0 (and 5 known limits)`: the five wordmarks
 that never enter the dark-art branch (grey lettering, white parts, too little transparency) are a limit of its
-entry test, not of the thresholds. `old_vs_new.py` lists three changes: the Gmail lockup (none to invert), the
-bottles on white (invert to glare) and the Wikipedia table (invert to glare). Any other line is news.
+entry test, not of the thresholds. `old_vs_new.py` lists three changes from adr/0003: the Gmail lockup (none to invert), the
+bottles on white (invert to glare) and the Wikipedia table (invert to glare); and, since adr/0016, the three System76
+desktops on white (none to glare) and the Brooklyn masthead at side 56 (none to glare, as at its other sides). Any
+other line is news.
 
 `verdicts.py`, `old_vs_new.py`, `branch_entry.py`, `darkart.py` and `gate_eval.py` hold a PORT of the rules.
 `verdicts.py` checks its port against the real `triageImage` verdict stored in the run and says OUT OF DATE when

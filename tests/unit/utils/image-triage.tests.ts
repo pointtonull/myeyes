@@ -510,7 +510,7 @@ describe('triage of real images', () => {
         // its dimmed neighbour, and from an eBay search
         ['Amazon black kettle on white (JPEG)', real(1, 0, 0.36, 0.25, 0.48, 0.69, 0.25, 0.53, 0.87), true, 'glare'],
         ['Amazon dark product on white (JPEG): the least white edge of the 8 on the page (0.70)', real(1, 0, 0.29, 0.22, 0.59, 0.73, 0.23, 0.5, 0.7), true, 'glare'],
-        ['eBay boxed black kettle on white (JPEG): the least white edge of all 9 (0.56)', real(1, 0, 0.33, 0.17, 0.42, 0.36, 0.05, 0.13, 0.56), true, 'glare'],
+        ['eBay boxed pale green kettle on white (JPEG): the least white edge of all 9 (0.56)', real(1, 0, 0.33, 0.17, 0.42, 0.36, 0.05, 0.13, 0.56), true, 'glare'],
         // white inside, little on the edge: left alone
         ['Goodreads cover, white lettering on black (JPEG)', real(1, 0, 0.25, 0.19, 0.63, 0.79, 0.43, 0.64, 0.09), true, 'none'],
         ['BBC News crowd under a white sky (JPEG): the most white-edged photo left alone (0.42)', real(1, 0, 0.33, 0.25, 0.43, 0.4, 0.16, 0.26, 0.42), true, 'none'],
