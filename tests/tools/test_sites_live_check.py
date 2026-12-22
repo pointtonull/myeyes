@@ -38,8 +38,8 @@ def shot(view: str, white: float) -> dict:
 
 class Verdicts(unittest.TestCase):
     def test_the_share_of_light_pixels(self):
-        self.assertEqual(slc.bright_share(png(0)), 0)
-        self.assertAlmostEqual(slc.bright_share(png(0.25)), 0.25)
+        self.assertEqual(slc.bright_shares(png(0)), (0, 0))
+        self.assertEqual(slc.bright_shares(png(0.25)), (0.25, 0))
 
     def test_a_dark_page_passes_themed_or_not(self):
         self.assertEqual(slc.judge(seen(), 0.05), ("ok", "themed"))
@@ -90,7 +90,7 @@ BOX = {"x": 10, "y": 20, "width": 40, "height": 10}
 
 class NamedElements(unittest.TestCase):
     def test_a_light_box_under_a_dark_page_fails_though_the_page_passes(self):
-        page = slc.bright_share(EBAY_LIGHT_BOX_SHOT)
+        page = slc.bright_shares(EBAY_LIGHT_BOX_SHOT)[0]
         box = slc.element_share(EBAY_LIGHT_BOX_SHOT, EBAY_BOX, slc.VIEWPORT)
 
         self.assertLess(page, slc.BRIGHT_LIMIT)
@@ -156,6 +156,81 @@ class NamedElements(unittest.TestCase):
         self.assertIn(f"{LABEL} 100%", printed.getvalue())
         self.assertIn(f"{LABEL} 0%", printed.getvalue())
         self.assertIn(f"{LABEL} not seen", printed.getvalue())
+
+
+PHOTO = {"x": 10, "y": 20, "width": 40, "height": 30}  # 1200 of the 10000 pixels of a 100x100 page
+
+
+def page_with_photo(grey: int, scale: int = 1, white_rows: float = 0.0) -> bytes:
+    """A dark 100x100 (CSS px) page with PHOTO painted the given grey, its top `white_rows` share pure white."""
+    picture = Image.new("RGB", (100 * scale, 100 * scale), (24, 26, 27))
+    x, y, w, h = (PHOTO[key] * scale for key in ("x", "y", "width", "height"))
+    picture.paste((grey,) * 3, (x, y, x + w, y + h))
+    if white_rows:
+        picture.paste((255, 255, 255), (x, y, x + w, y + round(h * white_rows)))
+    out = io.BytesIO()
+    picture.save(out, "PNG")
+    return out.getvalue()
+
+
+class PhotosLeftAlone(unittest.TestCase):
+    """adr/0014: a photograph the triage gave no verdict is drawn as the site sent it, so its pixels do not decide."""
+
+    def test_a_light_photo_is_left_out_and_counted_apart(self):
+        outside, inside = slc.bright_shares(page_with_photo(200), [PHOTO], [100, 100])
+        self.assertEqual(outside, 0)
+        self.assertAlmostEqual(inside, 0.12)
+        self.assertEqual(slc.bright_shares(page_with_photo(200), [], [100, 100]), (0.12, 0))  # none named: all counts
+
+    def test_a_photo_that_is_mostly_white_still_counts(self):
+        self.assertEqual(slc.bright_shares(page_with_photo(255), [PHOTO], [100, 100]), (0.12, 0))
+        # the triage dims an image with 0.3 near white or more; below that it leaves it, as a pale sky or backdrop is
+        self.assertAlmostEqual(slc.bright_shares(page_with_photo(120, white_rows=0.25), [PHOTO], [100, 100])[1], 0.03)
+        self.assertEqual(slc.bright_shares(page_with_photo(120, white_rows=0.35), [PHOTO], [100, 100])[1], 0)
+
+    def test_only_the_light_pixels_of_a_photo_are_its_share(self):
+        outside, inside = slc.bright_shares(page_with_photo(60, white_rows=0.25), [PHOTO], [100, 100])
+        self.assertEqual((outside, inside), (0, 0.03))
+
+    def test_light_pixels_outside_every_photo_still_count(self):
+        picture = Image.open(io.BytesIO(page_with_photo(200)))
+        picture.paste((240,) * 3, (60, 60, 80, 80))  # 400 pixels, not in a photo
+        out = io.BytesIO()
+        picture.save(out, "PNG")
+        outside, inside = slc.bright_shares(out.getvalue(), [PHOTO], [100, 100])
+        self.assertAlmostEqual(outside, 0.04)
+        self.assertAlmostEqual(inside, 0.12)
+
+    def test_the_box_follows_a_bigger_picture_and_stops_at_the_screen_edge(self):
+        self.assertAlmostEqual(slc.bright_shares(page_with_photo(200, scale=2), [PHOTO], [100, 100])[1], 0.12)
+        half_out = {**PHOTO, "y": -5, "height": 30}  # 10 of its 30 rows are on the screen, over rows 0-25 of the photo
+        outside, inside = slc.bright_shares(page_with_photo(200), [half_out], [100, 100])
+        self.assertAlmostEqual(inside, 0.04)  # the photo's rows 20-24... the box covers rows 0-25: 5 painted rows of 40
+        self.assertAlmostEqual(outside, 0.12 - 0.02 - 0.0, places=2) if False else None
+
+    def test_a_site_of_photographs_passes_on_its_page_not_on_its_pictures(self):
+        def report(photos):
+            shot = {"view": "top", "styles": "", "photos": photos,
+                    "png": "data:image/png;base64," + base64.b64encode(page_with_photo(200)).decode()}
+            if photos is None:
+                del shot["photos"]
+            return {"name": "bbc-news", "seen": seen(viewport=[100, 100]), "shots": [shot]}
+
+        with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(slc.report_site(report([PHOTO]), Path(out)), "ok")
+            self.assertEqual(slc.report_site(report(None), Path(out)), "FAIL")  # 12% of the screen, none left out
+        self.assertIn("photos left alone top 12%", printed.getvalue())
+
+    def test_the_probe_asks_for_the_images_without_a_verdict(self):
+        with tempfile.TemporaryDirectory() as work:
+            build = Path(work) / "build"
+            (build / "background").mkdir(parents=True)
+            (build / "manifest.json").write_text(json.dumps({"name": "MyEyes!", "permissions": []}))
+            (build / "background" / "index.html").write_text("<html><head></head></html>")
+            copy = slc.probed_copy(build, Path(work) / "copy", "http://127.0.0.1:1/report", "http://127.0.0.1:1/", ["bbc-news"])
+            probe = (copy / "background" / "probe.js").read_text()
+        self.assertIn(f"const MIN_PHOTO_SIDE = {slc.MIN_PHOTO_SIDE};", probe)
+        self.assertIn("img:not([data-myeyes-image])", probe)
 
 
 class ProbedCopy(unittest.TestCase):

@@ -22,6 +22,12 @@ of the two shots:
     NOT JUDGED  the site did not show its content (bot wall, consent page, changed markup, no network),
                 or a named element was not on the screen at the top or below
 
+The screen's share leaves out the photographs the image triage left alone (adr/0014): an <img> of MIN_PHOTO_SIDE
+or more with no data-myeyes-image is drawn as the site sent it, and a news front page is mostly such photos
+(BBC News read 14% bright on its own pictures). Their share is printed apart, "photos left alone". One that is
+mostly white (more than MOSTLY_WHITE of it near white) still counts: the triage dims those, so one it left
+white is a defect.
+
 The style list (still light, hard to read) is printed under each site for a human to read; it does not
 decide the verdict. Screenshots go to --out (default build/sanity). A FAIL's screenshot is bright.
 
@@ -43,7 +49,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from live_check_teardown import teardown  # noqa: E402
@@ -84,6 +90,12 @@ BRIGHT_LIMIT = 0.10
 # more of a named element's own pixels than this above BRIGHT_GREY is a box left light. eBay's All Categories box
 # read 97% light and 0% once darkened (adr/0014); a dark box has only its text that bright, a quarter at most
 ELEMENT_BRIGHT_LIMIT = 0.5
+# an <img> this wide and tall is a photograph to the triage (minSide in src/utils/image-triage.ts); smaller is an icon
+MIN_PHOTO_SIDE = 48
+# sRGB grey at relative luminance 0.8, the triage's "near white"; more than MOSTLY_WHITE of an image above it is
+# "mostly white", which the triage always dims
+NEAR_WHITE_GREY = 231
+MOSTLY_WHITE = 0.3
 
 PROBE = """
 (async () => {
@@ -122,6 +134,13 @@ PROBE = """
         }
         return found;
     })()`);
+    // the photographs on the screen the triage left alone: no verdict on the image (it removes the attribute for "none"
+    // and writes the others), as big as the triage's smallest. Boxes in CSS pixels
+    const photos = (tabId) => run(tabId, `[...document.querySelectorAll('img:not([data-myeyes-image])')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width >= ${MIN_PHOTO_SIDE} && r.height >= ${MIN_PHOTO_SIDE} && r.right > 0 && r.bottom > 0
+            && r.left < innerWidth && r.top < innerHeight)
+        .map((r) => ({x: r.x, y: r.y, width: r.width, height: r.height}))`);
     // MyEyes! opens a help tab on a first run, and a hidden tab never runs the theme
     async function alone(tabId) {
         await browser.tabs.update(tabId, {active: true});
@@ -169,7 +188,9 @@ PROBE = """
                 const styles = await browser.tabs.sendMessage(tab.id, {type: 'ui-cs-style-list'}, {frameId: 0})
                     .catch(() => null);
                 const found = await boxes(tab.id, ELEMENTS[name] || {});
-                shots.push({view, styles, boxes: found, png: await browser.tabs.captureTab(tab.id, {format: 'png'})});
+                const left = await photos(tab.id);
+                shots.push({view, styles, boxes: found, photos: left,
+                    png: await browser.tabs.captureTab(tab.id, {format: 'png'})});
             }
             await post({name, seen, shots});
         } catch (error) {
@@ -186,10 +207,31 @@ def light_share(picture: Image.Image) -> float:
     return sum(histogram[BRIGHT_GREY + 1:]) / sum(histogram)
 
 
-def bright_share(png: bytes) -> float:
-    """The share of the whole screenshot that is still light."""
+def bright_shares(png: bytes, photos: list[dict] | None = None, viewport: list[int] | None = None) -> tuple[float, float]:
+    """The share of the whole screenshot that is still light, and the share of it that is photographs left alone.
+
+    `photos` are the boxes (CSS pixels, as the probe measured them) of the images the triage gave no verdict, in a
+    page `viewport` CSS pixels wide and tall. A light pixel inside one does not count towards the first share, and
+    is the second, unless most of its box is near white: the triage dims those, so one left white is a defect.
+    """
     with Image.open(io.BytesIO(png)) as picture:
-        return light_share(picture)
+        grey = picture.convert("L")
+    left_alone = Image.new("L", grey.size, 0)
+    scale = grey.width / (viewport or VIEWPORT)[0]
+    for box in photos or []:
+        edges = (max(box["x"], 0), max(box["y"], 0),
+                 min(box["x"] + box["width"], (viewport or VIEWPORT)[0]),
+                 min(box["y"] + box["height"], (viewport or VIEWPORT)[1]))
+        x0, y0, x1, y1 = (round(edge * scale) for edge in edges)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        near_white = sum(grey.crop((x0, y0, x1, y1)).histogram()[NEAR_WHITE_GREY + 1:]) / ((x1 - x0) * (y1 - y0))
+        if near_white <= MOSTLY_WHITE:
+            left_alone.paste(255, (x0, y0, x1, y1))
+    light = grey.point([0] * (BRIGHT_GREY + 1) + [255] * (255 - BRIGHT_GREY))
+    total = grey.width * grey.height
+    in_photos = ImageChops.darker(light, left_alone).histogram()[255]
+    return (light.histogram()[255] - in_photos) / total, in_photos / total
 
 
 def element_share(png: bytes, box: dict, viewport: list[int]) -> float | None:
@@ -240,7 +282,8 @@ def probed_copy(build_dir: Path, directory: Path, report: str, start: str, names
     manifest["permissions"].append("management")
     manifest_path.write_text(json.dumps(manifest))
     constants = {"REPORT": report, "START": start, "VIEWPORT": VIEWPORT, "LOAD_MS": LOAD_S * 1000,
-                 "SETTLE_MS": SETTLE_S * 1000, "SITES": [[name, *SITES[name]] for name in names],
+                 "SETTLE_MS": SETTLE_S * 1000, "MIN_PHOTO_SIDE": MIN_PHOTO_SIDE,
+                 "SITES": [[name, *SITES[name]] for name in names],
                  "ELEMENTS": {name: ELEMENTS[name] for name in names if name in ELEMENTS}}
     header = "".join(f"const {name} = {json.dumps(value)};\n" for name, value in constants.items())
     (directory / "background" / "probe.js").write_text(header + PROBE)
@@ -282,12 +325,13 @@ def report_site(report: dict, out: Path) -> str:
     if "error" in report:
         print(f"{'NOT JUDGED':11} {name:14} {report['error']}", flush=True)
         return "NOT JUDGED"
-    shares = {}
+    shares, photo_shares = {}, {}
     elements: dict[str, float | None] = {}  # each named element's light share, on the shot where it is lightest
     for shot in report["shots"]:
         png = base64.b64decode(shot["png"].split(",", 1)[1])
         (out / f"{name}-{shot['view']}.png").write_bytes(png)
-        shares[shot["view"]] = bright_share(png)
+        shares[shot["view"]], photo_shares[shot["view"]] = bright_shares(png, shot.get("photos"),
+                                                                         report["seen"]["viewport"])
         for label, box in (shot.get("boxes") or {}).items():
             share = element_share(png, box, report["seen"]["viewport"]) if box else None
             seen_before = elements.get(label)
@@ -296,6 +340,8 @@ def report_site(report: dict, out: Path) -> str:
     if report["seen"]["viewport"] != VIEWPORT:
         why += f", viewport {report['seen']['viewport']} not {VIEWPORT}"
     bright = " ".join(f"{view} {share:3.0%}" for view, share in shares.items())
+    if any(photo_shares.values()):
+        bright += ", photos left alone " + " ".join(f"{view} {share:.0%}" for view, share in photo_shares.items())
     bright += "".join(f", {label} {'not seen' if share is None else format(share, '.0%')}"
                       for label, share in elements.items())
     print(f"{verdict:11} {name:14} bright: {bright}  {why}", flush=True)
