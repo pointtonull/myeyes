@@ -1,6 +1,7 @@
 # 0016. A dark subject on a white backdrop is dimmed as hard as a white product shot
 
-Status: accepted (2026-12-22). Adds a rule to the triage of `adr/0003-image-triage-signals.md`.
+Status: accepted (2026-12-22). Adds a rule to the triage of `adr/0003-image-triage-signals.md`. Extended to bright
+images by `adr/0018-white-backdrop-bright-subject.md`.
 
 ## Context
 
@@ -60,9 +61,10 @@ none of this: it said `ok` with the bug present.
 
 - The cut is thin: 0.08 above the sky photo and 0.06 below the eBay thumbnail. It rests on 9 products, 81 other
   images and a corpus with 2 photos and no dark-UI screenshots. It is a measurement, not a law.
-- A product shot that is already `dim` (mean ≥ 0.45, ring 0.62-0.90 on Amazon) stays at 60%, lighter than a neighbour
-  at 40%: in the Amazon screenshot its backdrop is grey 147 beside 98 for the glare tier. The rule adds a dim only
-  where there was none; whether a white-edged `dim` image should take 40% is a separate decision.
+- A product shot that is already `dim` (mean ≥ 0.45, ring 0.62-0.90 on Amazon) stayed at 60%, lighter than a
+  neighbour at 40%: in the Amazon screenshot its backdrop was grey 147 beside 98 for the glare tier. The rule as
+  written here adds a tier only where there was none; `adr/0018-white-backdrop-bright-subject.md` takes the `dim`
+  ones to 40% as well.
 - A dark photo with a white frame, a portrait on a white sheet, or a chart on white that is not flat enough to
   invert, if its near white is under 0.3, is dimmed to 40%. None turned up in what was measured.
 - The ring is 4·64 pixels walked once in `imageStats`. Not timed.

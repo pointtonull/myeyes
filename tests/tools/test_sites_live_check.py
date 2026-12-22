@@ -185,12 +185,13 @@ class PhotosLeftAlone(unittest.TestCase):
     def test_a_photo_that_is_mostly_white_still_counts(self):
         self.assertEqual(slc.bright_shares(page_with_photo(255), [PHOTO], [100, 100]), (0.12, 0))
         # the triage dims an image with 0.3 near white or more; below that it leaves it, as a pale sky or backdrop is
-        self.assertAlmostEqual(slc.bright_shares(page_with_photo(120, white_rows=0.25), [PHOTO], [100, 100])[1], 0.03)
-        self.assertEqual(slc.bright_shares(page_with_photo(120, white_rows=0.35), [PHOTO], [100, 100])[1], 0)
+        self.assertAlmostEqual(slc.bright_shares(page_with_photo(120, white_rows=0.2), [PHOTO], [100, 100])[1], 0.024)
+        self.assertEqual(slc.bright_shares(page_with_photo(120, white_rows=0.4), [PHOTO], [100, 100]), (0.048, 0))
 
     def test_only_the_light_pixels_of_a_photo_are_its_share(self):
-        outside, inside = slc.bright_shares(page_with_photo(60, white_rows=0.25), [PHOTO], [100, 100])
-        self.assertEqual((outside, inside), (0, 0.03))
+        outside, inside = slc.bright_shares(page_with_photo(60, white_rows=0.2), [PHOTO], [100, 100])
+        self.assertEqual(outside, 0)
+        self.assertAlmostEqual(inside, 0.024)  # 6 white rows of the photo's 30, over its 40 columns
 
     def test_light_pixels_outside_every_photo_still_count(self):
         picture = Image.open(io.BytesIO(page_with_photo(200)))
@@ -203,10 +204,11 @@ class PhotosLeftAlone(unittest.TestCase):
 
     def test_the_box_follows_a_bigger_picture_and_stops_at_the_screen_edge(self):
         self.assertAlmostEqual(slc.bright_shares(page_with_photo(200, scale=2), [PHOTO], [100, 100])[1], 0.12)
-        half_out = {**PHOTO, "y": -5, "height": 30}  # 10 of its 30 rows are on the screen, over rows 0-25 of the photo
-        outside, inside = slc.bright_shares(page_with_photo(200), [half_out], [100, 100])
-        self.assertAlmostEqual(inside, 0.04)  # the photo's rows 20-24... the box covers rows 0-25: 5 painted rows of 40
-        self.assertAlmostEqual(outside, 0.12 - 0.02 - 0.0, places=2) if False else None
+        # a box over rows -5 to 25 of the page: only its rows 0-25 are on the screen, and the painted photo (rows 20-50)
+        # is under its last 5, 200 pixels; the other 1000 are in no box
+        outside, inside = slc.bright_shares(page_with_photo(200), [{**PHOTO, "y": -5}], [100, 100])
+        self.assertAlmostEqual(inside, 0.02)
+        self.assertAlmostEqual(outside, 0.10)
 
     def test_a_site_of_photographs_passes_on_its_page_not_on_its_pictures(self):
         def report(photos):

@@ -17,6 +17,14 @@ throwaway headless Firefox with the debug build, dark colour scheme and reduced 
   Hacker News and BBC News front pages, one Goodreads book and one arXiv abstract. No login, no personal data.
 - **The verdict:** a site fails when more than 10% of a 1366x683 screen is brighter than grey 170, at the top or one
   screen further down. Pixels decide, not whether the theme says it ran: a site that is dark by itself passes.
+- **Photographs left alone (2026-12-22, Carlos's choice for BBC News):** the screen's share leaves out every `<img>` of
+  48 px or more (`MIN_PHOTO_SIDE`, the triage's own `minSide`) that has no `data-myeyes-image` verdict, because a
+  picture the triage leaves alone is drawn as the site sent it and its pixels are the photographer's, not the theme's.
+  The share still divides by the whole screen, so the 10% keeps its meaning. What was left out is printed on the
+  site's line (`photos left alone top 11% below 4%`). One guard goes beyond the choice: a verdict-less image more than
+  30% of whose visible pixels are near white (above grey 231, the triage's own mostly-white cut) is not left out, so a white
+  product shot the triage failed to dim still fails the page, as on Amazon before adr/0016. The probe lists the boxes
+  in the shot's own coordinates and the check clips them to the screen.
 - **Named elements (2026-12-22):** a site may also name elements (`ELEMENTS` in the tool: a label and a selector,
   today eBay's All Categories box, `#gh-cat`). The probe reports each one's rectangle in both shots; the check crops
   it from the screenshot and judges its own pixels: a site fails when more than half of a named element is brighter
@@ -46,7 +54,10 @@ throwaway headless Firefox with the debug build, dark colour scheme and reduced 
 - Docs and Sheets scroll inside the page, not the window, so their second shot is the same view.
 - 10% lets a single product photo left white pass (seen on Amazon, 2026-12-21, with 5% bright; the cause is fixed in
   adr/0016, the check would still pass the next one). A photo missed shows as a large `<img>` with no
-  `data-myeyes-image` in the page.
+  `data-myeyes-image` in the page, which is now also what the check leaves out: only the mostly-white guard (above)
+  keeps such a photo counting. A missed photo that is light but not mostly white (a pale grey backdrop, a snow scene)
+  passes, and so does an analysis that failed on every image: the line then shows a large "photos left alone" figure
+  beside a small share. That figure is the signal to look at.
 - The same 10% lets any small box pass, so what a person has seen go wrong is named, one element at a time. The check
   catches the named ones only: a new light box nobody named still passes under a dark screen.
 
@@ -110,9 +121,30 @@ cut out of the shot:
   10% limit sits inside that spread for a page made of photographs. The 12% below was not reproduced: a run is a
   snapshot of the front page of that hour. It cannot be adr/0016: that rule only turns a `none` into the darker
   `glare`, so it cannot add brightness, and none of these images reaches its ring cut.
-- Whether a pixel count can judge a page of photographs is the open question: it cannot tell a white slab from a
-  photograph that happens to have a pale sky or backdrop. Until that is settled the check exits 1 on BBC News
-  without a defect.
+- A pixel count cannot tell a white slab from a photograph that happens to have a pale sky or backdrop. Carlos chose
+  to leave the photographs the triage gave no verdict out of the share (see the decision above).
+
+2026-12-22, after that change (debug build, live runs): BBC News `ok`, `bright: top 3% below 3%, photos left alone top
+11% below 4%` (the 14% and 7% above, split into 3% and 11%, 3% and 4%); the run of all eight on the same build was 8 of
+8 ok:
+
+| Site | Bright, outside photos left alone (top, below) | Photos left alone (top, below) |
+|---|---|---|
+| Amazon | 3%, 3% | none |
+| eBay | 1%, 2% | 0%, 0% |
+| Google Docs | 0%, 0% | none |
+| Google Sheets | 2%, 2% | none |
+| Hacker News | 2%, 2% | none |
+| BBC News | 3%, 3% | 11%, 5% |
+| Goodreads | 2%, 1% | 1%, 5% |
+| arXiv | 4%, 1% | none |
+
+Goodreads adds up to its 21 December figures (3% and 6%); eBay's whole screen reads 1% and 2% against 2% and 2% then,
+and Amazon's 3% and 3% against 5% and 2%, which are other days' pages with nothing left out on either. The rule
+removes pixels only on BBC News, Goodreads (its covers) and, at 0%, eBay. Tests with synthetic
+pictures (`PhotosLeftAlone` in `tests/tools/test_sites_live_check.py`): a light grey photo is left out and counted
+apart, one that is mostly white still counts, the box is clipped at the screen edge and follows a larger picture.
+The BBC shots are not kept as a fixture: they show strangers' faces.
 
 ## Revisit when
 
@@ -120,3 +152,6 @@ cut out of the shot:
   2026-12-22 by eBay's All Categories box, light at 97% under a screen 2% bright: a named element is now judged by its
   own pixels. Add the next one to `ELEMENTS` when it shows.)
 - A site is NOT JUDGED run after run.
+- A light photograph reaches Carlos, white-backed or pale, while the check passes with a large "photos left alone": the
+  triage's cuts are the place to look (adr/0016's revisit), and the left-out rule may need to be narrower (a smaller
+  near-white share than 30%) or dropped for that site.
