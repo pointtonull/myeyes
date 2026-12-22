@@ -87,6 +87,14 @@ const darkCutout = sample((x, y) => {
     const v = clamp(Math.round(8 + 60 * (1 - r2)) + noise(3));
     return [v, v, v + 3, 255];
 });
+// a pale stick cut out on transparency, corner to corner (a matchstick: 8% of its box), with near-white
+// tips where it meets the edge. Bright over its opaque pixels (cream), a few shades of dark page over its box
+const paleStick = sample((x, y) => {
+    if (Math.abs(x - y) >= 3) {
+        return [0, 0, 0, 0];
+    }
+    return x === 0 || y === 0 || x === N - 1 || y === N - 1 ? [253, 242, 225, 255] : [227, 191, 160, 255];
+});
 // a lossless product shot on pure white: a square of lighting shades (256 exact colours, all in one 4-bit
 // bucket, flat in 2 px steps) on a flat white. The palette and flatness tests call it a graphic; it is not
 const losslessProductOnWhite = sample((x, y) =>
@@ -432,6 +440,27 @@ describe('triage', () => {
         expect(triageImage(stats(yellowBanner), BIG).treatment).toBe('dim');
     });
 
+    it('leaves a pale object cut out on transparency alone: most of its box is the dark page showing through (adr/0017)', () => {
+        const s = stats(paleStick);
+        expect(s.meanY).toBeGreaterThan(0.45); // bright over its opaque pixels: the old rule dimmed it to 60%
+        expect(s.opaque).toBeLessThan(0.1);
+        expect(s.meanY * s.opaque).toBeLessThan(0.1); // what it paints over its box
+        expect(s.borderNearWhite).toBe(1); // and a ring of near white that is no backdrop: not the white-backdrop rule either
+        expect(triageImage(s, BIG)).toEqual({treatment: 'none', reason: 'light-cut-out'});
+    });
+
+    it('a cut-out is bright from 0.45 of light over its whole box: brightness times the opaque share', () => {
+        const base = stats(paleStick);
+        expect(triageImage({...base, meanY: 1, opaque: 0.45}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+        expect(triageImage({...base, meanY: 1, opaque: 0.4499}, BIG)).toEqual({treatment: 'none', reason: 'light-cut-out'});
+        // a big pale cut-out that fills its box is still a bright thing on a dark page
+        expect(triageImage({...base, meanY: 0.6, opaque: 0.9}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+        // an opaque photo is judged as before: its opaque share is 1
+        expect(triageImage(stats(brightPhoto), BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+        // mostly white stays glare, however little of the box it fills (that tier is not this rule's)
+        expect(triageImage({...base, nearWhite: 0.3, meanY: 0.9}, BIG)).toEqual({treatment: 'glare', reason: 'mostly-white'});
+    });
+
     it('leaves ordinary and dark photos alone', () => {
         expect(triageImage(stats(photo), BIG).treatment).toBe('none');
         expect(triageImage(stats(darkPhoto), BIG).treatment).toBe('none');
@@ -531,6 +560,11 @@ describe('triage of real images', () => {
         ['shaded dark phone cut-out (BlackBerry)', real(0.63, 0.36, 0.04, 0, 0.93, 0.91, 0.22, 0.6), false, 'none'],
         ['shaded dark laptop cut-out (MacBook)', real(0.65, 0.33, 0.29, 0.03, 0.52, 0.78, 0.21, 0.71), false, 'none'],
         ['dark earbuds cut-out, the flattest of its kind (0.13 here; 0.28 at other sample sizes)', real(0.36, 0.64, 0.02, 0, 0.98, 0.99, 0.13, 0.91), false, 'none'],
+        // pale objects cut out on transparency (adr/0017), the matches of nicklevesque.com (PNGs, 64 px nearest-neighbour
+        // samples, 2026-12-22): bright over their opaque pixels, little of their box. The first two were dimmed to 60%
+        ['pale matchstick cut-out (nicklevesque.com): 0.62 over its pixels, 0.06 over its box', real(0.101, 0.832, 0.62, 0.086, 0.041, 0.751, 0.015, 0.792, 0), false, 'none'],
+        ['matchbox cut-out (nicklevesque.com): 0.453 over its pixels, 0.21 over its box', real(0.472, 0.42, 0.453, 0.117, 0.169, 0.407, 0.044, 0.598, 0.333), false, 'none'],
+        ['burnt match cut-out (nicklevesque.com): never was bright (0.384)', real(0.099, 0.839, 0.384, 0.009, 0.294, 0.542, 0.022, 0.709, 0), false, 'none'],
     ];
 
     it.each(cases)('%s', (_name, s, photoFormat, treatment) => {
