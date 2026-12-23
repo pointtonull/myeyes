@@ -25,7 +25,8 @@
  *   page showing through, no brighter than the page's own text, and is left alone (adr/0017);
  * - a subject on a white backdrop (most of the sample's outer ring is near white, though the whole is not
  *   mostly white: dark and not even bright, or bright and so "dim" otherwise) → "glare" too: the backdrop is
- *   the brightest thing on the page and has to land at the grey of its neighbours' (adr/0016, adr/0018);
+ *   the brightest thing on the page and has to land at the grey of its neighbours' (adr/0016, adr/0018).
+ *   Only an image that fills its box: an object cut out on transparency has no backdrop;
  * - everything else → leave alone.
  *
  * Dimmed images are shown as they are while the pointer rests on them or
@@ -406,9 +407,10 @@ const MIN_LINE_ART_FLATNESS = 0.35;
 const MIN_BACKDROP_BORDER = 0.5;
 
 /**
- * Only an image that fills its box can have a backdrop. The ring of a cut-out is its opaque pixels at the edge
- * of the box, whatever the object is: a bright one is judged by what it paints (adr/0017), not by that ring.
- * The same 0.3 that sets dark art on transparency apart.
+ * Only an image that fills its box can have a backdrop, whether its subject is bright or dark. The ring of a
+ * cut-out is its opaque pixels at the edge of the box, whatever the object is: a bright one is judged by what it
+ * paints (adr/0017), not by that ring, and a dark one has no sheet round it to be dimmed (adr/0018, amended
+ * 2026-12-23). The same 0.3 that sets dark art on transparency apart.
  */
 const MAX_BACKDROP_TRANSPARENT = 0.3;
 
@@ -460,8 +462,10 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
         // pixels at its edge, and a cut-out has no backdrop (adr/0017)
         return whiteBackdrop && stats.transparent < MAX_BACKDROP_TRANSPARENT ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'dim', reason: 'bright'};
     }
-    // dark inside, white all round: the backdrop is the glare, as hard as any white product shot
-    return whiteBackdrop ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'none', reason: 'ok'};
+    // dark inside, white all round: the backdrop is the glare, as hard as any white product shot. Not for a cut-out,
+    // here either: its ring is the opaque pixels at the edge of the object, so the same shape flipped between
+    // glare and none with the sample side (the matchbox of adr/0017, 0.446-0.450 over its opaque pixels)
+    return whiteBackdrop && stats.transparent < MAX_BACKDROP_TRANSPARENT ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'none', reason: 'ok'};
 }
 
 // --- large light background images: a dark overlay, shown again on hover ----

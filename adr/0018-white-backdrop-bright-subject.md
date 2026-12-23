@@ -83,3 +83,47 @@ sample of every large `<img>` of one settled probe dump (the same pixels read wi
   re-cut the 0.5 on it.
 - A shop's studio sheet is light grey rather than white (Y ≤ 0.8): its ring stays under 0.5 and the shot stays
   `dim`, as adr/0016's revisit note says.
+
+## Amendment (2026-12-23): the transparent guard covers the dark tail too
+
+**Context.** The guard above sat on the bright branch only. The dark tail of `triageImage` (adr/0016: mean under 0.45,
+ring ≥ 0.5, so `glare`) had none, and adr/0017's corpus class `light-cutout` found what that costs: the matchbox of
+nicklevesque.com (608×481, 42% transparent, 0.446-0.450 over its opaque pixels, so it falls to the tail) has a ring of
+0.00-0.50 that moves by a pixel with the sample. It was `glare/white-backdrop` at sides 72 and 128 and at an area of 4096,
+and `none/ok` at the other eight of the 11 sample policies of the run. A cut-out's ring is its own edge pixels, not a sheet,
+so the verdict was one pixel of ring and nothing about the image.
+
+**Decision.** The tail returns `glare/white-backdrop` only when `transparent` is under `MAX_BACKDROP_TRANSPARENT` (0.3),
+the same guard as the bright branch. An image that fills its box keeps the rule; a cut-out is `none/ok` here, whatever its
+ring. Nothing else in `triageImage` moves.
+
+**Evidence.**
+
+- Unit tests (`tests/unit/utils/image-triage.tests.ts`): three new, on a mid-grey box cut out on transparency with a white
+  ring (a stand-in for the matchbox): `none/ok` at every ring value from 0 to 1, the guard exactly on 0.3 (`transparent`
+  0.2999 is `glare`), and `darkOnWhite` still `glare/white-backdrop`. All three fail on the source before the change; the
+  file passes (111 tests).
+- Corpus, re-measured on 2026-12-23 with the changed source (118 images, headless Firefox, 11 sample policies):
+  `verdicts.py` 0 violations (5 known limits), its port agreeing with the real `triageImage` on 590 of 590 samples (sides
+  48-80). Of the 301 samples that reach the dark tail, the verdict changes on 4, all `glare/white-backdrop` to `none/ok`:
+  the matchbox at sides 72 and 128 and area 4096, and the Brooklyn masthead at side 56 (below). The matchbox is `none/ok` at
+  all 11 policies now. At the shipped sample side (64) no corpus image changes: the matchbox was already `none/ok` there
+  (ring 0.00) and the masthead `glare/mostly-white`. The guard is robustness against the page's rendered size, not a change
+  to what the corpus shows at 64.
+
+**Consequences.**
+
+- The Brooklyn masthead (a cut-out wordmark, 42% transparent, a known limit of adr/0003) was `glare` at every policy and is
+  now `none/ok` at side 56, `glare/mostly-white` at the other ten: its near white there is 0.294, 0.006 under the 0.3 cut
+  of "mostly white", which the ring rule had been covering for it. That is the same kind of flip the guard removes from the
+  matchbox, moved onto the 0.3 cut, which every image near it has. It is not fixed here; the shipped side is 64, where the
+  masthead is `glare`.
+- A dark or mid-tone cut-out with a white edge (a white-trimmed label on transparency) is no longer dimmed to 40% through
+  this rule. If it is also over 0.3 near white it still is, by `mostly-white`.
+- `tools/triage_corpus/verdicts.py` and `old_vs_new.py` carry the port of the tail. adr/0016's line that the Brooklyn
+  masthead goes `none` to `glare` at side 56 no longer holds.
+- The live-page effect is not measured: no page in `tools/sites_live_check.py` has a cut-out with a white ring in the
+  dark tail.
+
+**Revisit when.** A cut-out is found at 40% that should be left alone, or left at 100% that should be dimmed: compare its
+near white with the 0.3 cut and its mean with the 0.45 one before touching this guard.

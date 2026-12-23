@@ -95,6 +95,14 @@ const paleStick = sample((x, y) => {
     }
     return x === 0 || y === 0 || x === N - 1 || y === N - 1 ? [253, 242, 225, 255] : [227, 191, 160, 255];
 });
+// a mid-grey box cut out on transparency (half of the sample), edge to edge, with near-white pixels where it meets the
+// left and right sides (a matchbox: a mean under the 0.45 "bright" cut over its opaque pixels, and a ring of white)
+const greyBoxCutout = sample((x, y) => {
+    if (y < 16 || y >= 48) {
+        return [0, 0, 0, 0];
+    }
+    return x === 0 || x === N - 1 ? [253, 250, 245, 255] : [128, 110, 90, 255];
+});
 // a lossless product shot on pure white: a square of lighting shades (256 exact colours, all in one 4-bit
 // bucket, flat in 2 px steps) on a flat white. The palette and flatness tests call it a graphic; it is not
 const losslessProductOnWhite = sample((x, y) =>
@@ -438,6 +446,33 @@ describe('triage', () => {
         expect(triageImage({...base, meanY: 0.6, opaque: 0.9, transparent: 0.3}, BIG)).toEqual({treatment: 'dim', reason: 'bright'}); // 0.3: a cut-out
         expect(triageImage({...base, meanY: 0.6, opaque: 0.9, transparent: 0.2999}, BIG)).toEqual({treatment: 'glare', reason: 'white-backdrop'});
         expect(triageImage({...base, meanY: 1, opaque: 0.45}, BIG)).toEqual({treatment: 'dim', reason: 'bright'});
+    });
+
+    it('a cut-out has no backdrop on the dark side either: a white ring of opaque pixels does not make it glare (adr/0018, amended 2026-12-23)', () => {
+        const s = stats(greyBoxCutout);
+        expect(s.transparent).toBeGreaterThanOrEqual(0.3);
+        expect(s.meanY).toBeLessThan(0.45); // not bright over its opaque pixels: it reaches the tail of triageImage
+        expect(s.nearWhite).toBeLessThan(0.3);
+        expect(s.borderNearWhite).toBe(1);
+        expect(triageImage(s, BIG)).toEqual({treatment: 'none', reason: 'ok'});
+        expect(triageImage(s, BIG, {photoFormat: true})).toEqual({treatment: 'none', reason: 'ok'});
+    });
+
+    it('the transparent guard of the dark tail is on 0.3, as the bright branch has it: under it the ring is a backdrop', () => {
+        const base = stats(greyBoxCutout);
+        expect(triageImage({...base, transparent: 0.3}, BIG)).toEqual({treatment: 'none', reason: 'ok'});
+        expect(triageImage({...base, transparent: 0.2999}, BIG)).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+        // an image that fills its box keeps the rule: the dark subject on white of adr/0016
+        expect(triageImage({...base, transparent: 0}, BIG)).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+        expect(triageImage({...stats(darkOnWhite)}, BIG, {photoFormat: true})).toEqual({treatment: 'glare', reason: 'white-backdrop'});
+    });
+
+    it('the same cut-out gets one verdict whichever side it is sampled at: its ring says nothing about a backdrop', () => {
+        const base = stats(greyBoxCutout);
+        // the matchbox of adr/0017 flipped between glare and none with the sample side: the ring moves by a pixel or two
+        for (const borderNearWhite of [0, 0.4999, 0.5, 0.75, 1]) {
+            expect(triageImage({...base, borderNearWhite}, BIG)).toEqual({treatment: 'none', reason: 'ok'});
+        }
     });
 
     it('an icon-sized dark subject on white is still left alone, as any small image is', () => {

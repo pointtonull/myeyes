@@ -52,7 +52,8 @@ def verdict(s, side, photo):
         # a bright subject on a white backdrop, not a cut-out (adr/0018)
         return "glare" if s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "dim"
     # a dark subject on a white backdrop (adr/0016); runs made before the stat existed lack it
-    return "glare" if s.get("borderNearWhite", 0) >= 0.5 else "none/ok"
+    # not for a cut-out: its ring is the object's own edge pixels (adr/0018, amended 2026-12-23)
+    return "glare" if s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "none/ok"
 
 
 run = json.load(open(args.run))

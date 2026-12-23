@@ -39,7 +39,8 @@ of adr/0003 measured in headless Firefox (`tools/triage_corpus`).
 
 The highest ring among the 81 left alone: 0.42 (a BBC crowd under a white overcast sky, near white 0.25, dark share
 0.43), then 0.37, 0.31, 0.27. Of the 101 corpus images only the 3 desktops change at the shipped sample side (64); over
-sides 48-80 one wordmark (the Brooklyn masthead, side 56) goes from `none` to `glare`, which it already is at its other sides.
+sides 48-80 one wordmark (the Brooklyn masthead, side 56) goes from `none` to `glare`, which it already is at its other sides
+(until 2026-12-23: a cut-out has no backdrop, adr/0018's amendment, so it is `none` at side 56 again).
 No graphic, cut-out or photo changes, nothing is inverted, and `verdicts.py` still reports 0 violations, its port
 agreeing with the real `triageImage` on 505 of 505 samples.
 
