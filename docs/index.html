@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#15152f">
 <title>MyEyes! — dark mode for eyes that need a break</title>
-<meta name="description" content="MyEyes! is a dark-mode browser extension for Firefox, built for eyes that need a break.">
+<meta name="description" content="MyEyes! is a dark-mode browser extension for Firefox and Chrome, built for eyes that need a break.">
 <link rel="canonical" href="https://www.pointtonull.dev/myeyes/">
 <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/mark-64.png">
@@ -82,8 +82,10 @@
         display: block; width: 100%; max-width: 30rem; height: auto; justify-self: center;
         background: var(--surface); border: 1px solid var(--border); border-radius: 1.25rem;
     }
+    /* one above the other, as wide as the longer label */
+    .buttons { display: flex; flex-direction: column; gap: .75rem; width: fit-content; max-width: 100%; margin: 1.5rem 0 .25rem; }
     .button {
-        display: inline-block; margin: 1.5rem 0 .25rem; padding: .7rem 1.4rem;
+        display: block; padding: .7rem 1.4rem; text-align: center;
         border: 2px solid transparent; border-radius: 999px;
         background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--gradient) border-box;
         color: var(--text); font-weight: 600; text-decoration: none;
@@ -154,8 +156,11 @@
         <div>
             <h1 class="brand"><img src="assets/mark.svg" width="64" height="64" alt="">MyEyes!</h1>
             <p class="lead">A dark mode for the web, built for eyes that need a break. Everything works from the keyboard.</p>
-            <a class="button" href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/">Install from Mozilla Add-ons</a>
-            <p class="note">For Firefox 140 or newer.</p>
+            <div class="buttons">
+                <a class="button" href="https://addons.mozilla.org/en-US/firefox/addon/myeyes-dark-mode/">Install from Mozilla Add-ons</a>
+                <a class="button" href="https://chromewebstore.google.com/detail/myeyes/jijjnfgoeenpghcobiknjjdabfjmfelm">Install from the Chrome Web Store</a>
+            </div>
+            <p class="note">For Firefox 140 or newer, or Chrome 106 or newer.</p>
         </div>
         <img class="hero-art" src="assets/hero.webp" width="786" height="588" alt="The MyEyes! mascot, a friendly purple blob wearing glasses, smiling at its laptop.">
     </header>
@@ -234,7 +239,7 @@
         <section class="part report">
             <div>
                 <h2>Found a page that breaks? Report it!</h2>
-                <p>Press the flag in the MyEyes! popup. It opens a public GitHub issue already filled in with the site and your settings, for you to submit with your GitHub account.</p>
+                <p>Press the flag in the MyEyes! popup (in Firefox for now: Chrome gets it with its next update). It opens a public GitHub issue already filled in with the site and your settings, for you to submit with your GitHub account.</p>
                 <p>In the next version that becomes one big button that sends the report straight to me, after showing you what goes. No account needed.</p>
             </div>
             <img class="poster" tabindex="0" src="assets/report-poster.webp" width="960" height="1050" loading="lazy" alt="Poster: the MyEyes! mascot in a top hat points at you. I want you to report offending pages! It shows the button This page is broken! Help!, and says: see a problem? Click Report!">
@@ -249,7 +254,7 @@
                 <li><strong>Named themes</strong> with brightness, contrast, saturation and sepia. Pin one to a site, or make it the default for new sites.</li>
                 <li><strong>Keyboard first:</strong> <code>Alt+Shift+A</code> turns the current site on or off, <code>Alt+Shift+T</code> picks its next theme, and two more shortcuts are yours to assign. On a Mac, Alt is Option.</li>
                 <li><strong>On-screen confirmations</strong> for every shortcut. They stay dark and never take focus.</li>
-                <li><strong>A flag button</strong> to report a page that breaks.</li>
+                <li><strong>A flag button</strong> to report a page that breaks (Firefox for now, Chrome with its next update).</li>
                 <li><strong>Community fixes for popular sites</strong>, bundled, with optional syncing of Dark Reader's latest.</li>
             </ul>
         </section>
