@@ -83,10 +83,11 @@ What the data say, and what they do not:
   white). Commons searches for it ("cheese", "croissant", "toast", "pear", "lemon", "cupcake" with "transparent
   background", 29 candidates screened by their box mean, on top of the 67 of the first pass) found none; "banana"
   failed twice (the search was too busy) and nothing else was tried.
-- **The matchbox sits on the cut.** The Firefox sample gives it 0.446-0.450 (the 0.453 above was a Pillow sample), box 0.21.
-  Over 0.45 it is `none/light-cut-out`; under it, the tail rule (`whiteBackdrop` gives `glare/white-backdrop`) has no
-  `transparent < MAX_BACKDROP_TRANSPARENT` guard, so at sides 72 and 128 it is `glare` and at the others `none/ok`. adr/0018
-  guards the bright branch only. A tracked follow-up, not decided here.
+- **The matchbox sits on the cut, and is `none` on both sides of it.** The Firefox sample gives it 0.446-0.450 (the 0.453
+  above was a Pillow sample), box 0.21. Over 0.45 it would be `none/light-cut-out`; under it, it fell to the dark tail of
+  `triageImage`, which had no `transparent < MAX_BACKDROP_TRANSPARENT` guard, so one pixel of white ring made it
+  `glare/white-backdrop` at sides 72 and 128 and at an area of 4096. adr/0018's amendment of 2026-12-23 put the same guard
+  on the tail: the matchbox is `none/ok` at all 11 sample policies (the run of 2026-12-25), whatever its ring.
 - One member (the Xbox Series S, black and white) enters the dark-art branch (`dark` 0.38, no near white) and stays out by
   its flatness (0.04-0.09, cut 0.35), as the dark cut-outs do.
 

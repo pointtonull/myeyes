@@ -81,12 +81,14 @@ On the corpus as adr/0003 left it, `verdicts.py` prints `violations: 0 (and 5 kn
 that never enter the dark-art branch (grey lettering, white parts, too little transparency) are a limit of its
 entry test, not of the thresholds. `old_vs_new.py` lists three changes from adr/0003: the Gmail lockup (none to invert), the
 bottles on white (invert to glare) and the Wikipedia table (invert to glare); and, since adr/0016, the three System76
-desktops on white (none to glare) and the Brooklyn masthead at side 56 (none to glare, as at its other sides); and,
+desktops on white (none to glare); the Brooklyn masthead at side 56 (none to glare) was a fourth until adr/0018's amendment
+of 2026-12-23, which keeps a cut-out out of the white-backdrop rule (it is `none` there again); and,
 since adr/0017 (`light-cutout`, 2026-12-22), the pale cut-outs that the old rules dimmed: the 1915-S coin, the Ensalada
 rusa, Mustaleima, Chicken_egg and the top match, all `dim` to `none` at every side, as `wikipedia.png` and two sides
-of the Auswanderung chart already were. The matchbox is the odd one: `none` to `glare` at side 72 only, because its
-`meanY` is 0.446-0.450, right at the cut, and below it the tail rule (`whiteBackdrop` is `glare`) has no
-`transparent < 0.3` guard. Any other line is news. The white-backdrop rule for a bright subject (adr/0018, `dim` to `glare`) adds none: the
+of the Auswanderung chart already were. That is 13 lines in all (re-measured 2026-12-25, 118 images). The matchbox is not
+one of them: its `meanY` of 0.446-0.450 sits just under the 0.45 cut, and the amendment's `transparent < 0.3` guard on the
+dark tail makes it `none/ok` at all 11 sample policies, not at the sides where its ring happens to be white. Any other line
+is news. The white-backdrop rule for a bright subject (adr/0018, `dim` to `glare`) adds none: the
 corpus has no bright product shot on white (its only `dim` image is a graphic, the warming stripes, with a ring of 0.15), so that rule
 rests on live pages (`tools/sites_live_check.py`), not on a run of this corpus.
 
