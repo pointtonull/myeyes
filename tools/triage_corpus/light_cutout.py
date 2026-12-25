@@ -4,11 +4,12 @@
 
 adr/0017 judges a bright image (mean luminance 0.45 or more over its opaque pixels) by `meanY * opaque`, the light it
 paints over its whole box: under the cut it is `none` (reason `light-cut-out`), at or over it `dim` (`bright`). This lists,
-for every image that has transparency and reaches that test at some sample side (48-80), its numbers sorted by the box
-mean, and the verdicts the real `triageImage` gave over those sides (read from the run, nothing is ported here).
-Then, for a few cuts, how many images of each class would be `none` at every side, `dim` at every side, or both:
-the class `light-cutout` (pale objects on transparency) is the data the cut is judged on; an image of another class
-that moves is news.
+for every image of the class `light-cutout` (pale objects on transparency) and every other image with transparency that
+reaches that test at some sample side (48-80), its numbers sorted by the box mean, and the verdicts the real
+`triageImage` gave over those sides (read from the run, nothing is ported here). A member whose mean over its opaque
+pixels is under 0.45 never reaches the test: it is listed all the same, with `none/ok` (what it is there for: a pale
+looking object that the test does not decide). Then, for a few cuts, how many images of each class would be `none` at
+every side, `dim` at every side, or both, among those that do reach it; an image of another class that moves is news.
 """
 import argparse
 import json
@@ -38,7 +39,7 @@ for key, d in by_key.items():
     if len(d) < len(SIDES):
         continue
     rows = [d[c] for c in SIDES]
-    if any(r["stats"]["opaque"] < 0.98 and r["stats"]["meanY"] >= 0.45 for r in rows):
+    if rows[0]["cls"] == "light-cutout" or any(r["stats"]["opaque"] < 0.98 and r["stats"]["meanY"] >= 0.45 for r in rows):
         listed.append((statistics.median(r["stats"]["meanY"] * r["stats"]["opaque"] for r in rows), key, rows))
 listed.sort()
 
@@ -50,6 +51,9 @@ for box, key, rows in listed:
     print(f"{rows[0]['cls']:16} {key.split('/', 1)[1][:40]:40} {span(lambda x: x['opaque']):>11} {span(lambda x: x['meanY']):>11} "
           f"{span(lambda x: x['meanY'] * x['opaque']):>11}  {','.join(sorted({r['triage'] for r in rows}))}{marker}")
 
+members = [rows for _, _, rows in listed if rows[0]["cls"] == "light-cutout"]
+reach = [rows for rows in members if any(reason(r) in AT_THE_CUT for r in rows)]
+print(f"\nlight-cutout: {len(members)} members, {len(reach)} reach the bright test (mean over the opaque pixels of 0.45 or more at some side)")
 print(f"\nat each cut, per class: images `none` at every side / `dim` at every side / both (only samples the cut decides)")
 classes = sorted({rows[0]["cls"] for _, _, rows in listed})
 print(f"{'cut':>5}  " + "  ".join(f"{c[:16]:>16}" for c in classes))

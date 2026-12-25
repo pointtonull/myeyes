@@ -1,9 +1,10 @@
 # Image-triage corpus tools
 
-Rebuild, measure and judge the corpus of 101 real images that `adr/0003-image-triage-signals.md` cut
-its three thresholds on (`MIN_LINE_ART_FLATNESS` 0.35, `MIN_DIAGRAM_EXACT_TOP64` 0.86 and, for the CSS
-background path, `MIN_BACKGROUND_EXACT_TOP64` 0.87), so they can be cut again when a real page shows a
-lossless product shot inverted, a chart dimmed that should be inverted, or a lockup left dark on dark.
+Rebuild, measure and judge the corpus of 118 real images (the 101 that `adr/0003-image-triage-signals.md` cut
+its three thresholds on, `MIN_LINE_ART_FLATNESS` 0.35, `MIN_DIAGRAM_EXACT_TOP64` 0.86 and, for the CSS
+background path, `MIN_BACKGROUND_EXACT_TOP64` 0.87, plus the 17 pale cut-outs of `adr/0017`'s 0.45 cut), so they
+can be cut again when a real page shows a lossless product shot inverted, a chart dimmed that should be
+inverted, a lockup left dark on dark, or a pale object dimmed.
 
 **No image is kept here.** They are other people's files. `corpus.json` is the list (class, name, where each
 one comes from) and `fetch_corpus.py` rebuilds the directory. A measured run (`RUN.json`) holds the raw pixels
@@ -22,6 +23,7 @@ for the screenshots and the measurement). `features.py`, `pivot.py`, `darkart.py
 | `graphic` | 33 | charts, plots, formulas, documents, logos on white and on transparency | invert (not enforced) |
 | `wordmark` | 16 | dark lettering on transparency | invert when rendered 48 px or more (5 known exceptions below) |
 | `dark-cutout` | 12 | shaded phones, cameras, laptops, earbuds on transparency | never invert |
+| `light-cutout` | 17 | pale objects on transparency: eggs, cheese, food, coins, a match, a console (see below) | never invert |
 | `product-lossy` | 12 | product shots on white, JPEG (Amazon) and lossy WebP (eBay) | never invert |
 | `product-lossless` | 26 | product shots on pure white: 14 from Wikimedia Commons, 12 `derived-*` | never invert |
 | `photo` | 2 | ordinary photos | never invert |
@@ -30,6 +32,16 @@ for the screenshots and the measurement). `features.py`, `pivot.py`, `darkart.py
 throwaway headless Firefox: `doc-rfc.png`, `table-wikipedia.png`) and `derived_from` (made by
 `derive_lossless.py` from a lossy file: near-white pixels snapped to `#fff`, as a seller who exports a studio
 shot as lossless would have it). `bytes` is the size when adr/0003 was measured.
+
+`light-cutout` is the data for `MIN_BRIGHT_MEAN` (adr/0017: a bright image, `meanY` 0.45 or more over its opaque
+pixels, is `none/light-cut-out` when `meanY * opaque` is under 0.45 and `dim/bright` otherwise). It was added
+2026-12-22 and is the class the cut is judged on, with `light_cutout.py` below. Its members are not graded `dim`
+or `none` (the cut is a design choice, not a label): `verdicts.py` only asks that none invert. 3 of the 17 are the
+pieces of the page that raised the question (the nicklevesque.com matchbox and matches); the 14 others are
+Wikimedia Commons PNGs with real transparency found with the queries below. The class is NOT yet balanced around
+the cut: no member reaches a box mean of 0.45 (the highest is 0.39), so the `dim` side of the cut still rests on
+a chart (`wikipedia.png`, 0.44 and `none`). Only 5 of the 17 reach the bright test at all (the 12 others have a
+mean under 0.45 over their opaque pixels and are `none/ok` before it).
 
 What drifts: a URL can die (`FAILED`) or serve another file (`CHANGED`, a different size), and a screenshot
 changes with its page (the Wikipedia table is the busy chart at `exactTop64` 0.82: a new screenshot is new
@@ -40,7 +52,7 @@ data, not the ADR's number). The thresholds were not cut on a changed file; say 
 ```
 python3 fetch_corpus.py /tmp/triage_corpus_data                      # also runs derive_lossless.py; minutes: Wikimedia is paced
 node build_measure.cjs ../.. .                                       # bundles src/utils/image-triage.ts + measure.js here
-python3 run_measure.py /tmp/triage_corpus_data /tmp/measure_run.json # throwaway headless Firefox; 12 s for the 101 images (Intel Mac, 2026-12-13)
+python3 run_measure.py /tmp/triage_corpus_data /tmp/measure_run.json # throwaway headless Firefox; 19 s for the 118 images (Intel Mac, 2026-12-22; 8 s for the 101 the day before; once it hit the 300 s timeout: rerun with --timeout 90)
 ```
 
 `measure.js` draws every image the way `src/inject/image-triage.ts` does (canvas `drawImage`, smoothing off)
@@ -56,6 +68,7 @@ yours. Re-measure after any change to `src/utils/image-triage.ts`: the bundle is
 python3 -I verdicts.py RUN.json                 # per image: the verdict at side 64 and over sides 48-80; flags a class that breaks
 python3 -I verdicts.py RUN.json --exact64 0.88 --line-art-flatness 0.4   # what a candidate cut would do
 python3 -I old_vs_new.py RUN.json               # every (image, side) whose verdict differs between the old rules and the new
+python3 -I light_cutout.py RUN.json [--cut 0.45] # the light cut-outs against adr/0017's cut: box mean, verdicts, and per cut how many images each side takes
 python3 -I branch_entry.py RUN.json             # who enters the dark-art branch, and the stats of wordmarks that do not
 python3 -I darkart.py RUN.json                  # flatness of the branch's members over sides 48-192 (the 0.35 cut)
 python3 -I gate_eval.py RUN.json                # sweep of exact-colour gates for the diagram rule (the 0.86 cut)
@@ -68,8 +81,12 @@ On the corpus as adr/0003 left it, `verdicts.py` prints `violations: 0 (and 5 kn
 that never enter the dark-art branch (grey lettering, white parts, too little transparency) are a limit of its
 entry test, not of the thresholds. `old_vs_new.py` lists three changes from adr/0003: the Gmail lockup (none to invert), the
 bottles on white (invert to glare) and the Wikipedia table (invert to glare); and, since adr/0016, the three System76
-desktops on white (none to glare) and the Brooklyn masthead at side 56 (none to glare, as at its other sides). Any
-other line is news. The white-backdrop rule for a bright subject (adr/0018, `dim` to `glare`) adds none: the
+desktops on white (none to glare) and the Brooklyn masthead at side 56 (none to glare, as at its other sides); and,
+since adr/0017 (`light-cutout`, 2026-12-22), the pale cut-outs that the old rules dimmed: the 1915-S coin, the Ensalada
+rusa, Mustaleima, Chicken_egg and the top match, all `dim` to `none` at every side, as `wikipedia.png` and two sides
+of the Auswanderung chart already were. The matchbox is the odd one: `none` to `glare` at side 72 only, because its
+`meanY` is 0.446-0.450, right at the cut, and below it the tail rule (`whiteBackdrop` is `glare`) has no
+`transparent < 0.3` guard. Any other line is news. The white-backdrop rule for a bright subject (adr/0018, `dim` to `glare`) adds none: the
 corpus has no bright product shot on white (its only `dim` image is a graphic, the warming stripes, with a ring of 0.15), so that rule
 rests on live pages (`tools/sites_live_check.py`), not on a run of this corpus.
 
@@ -100,7 +117,13 @@ background"; dark cut-outs and wordmarks on transparency: "black headphones tran
 transparent background", "smartphone transparent background", "laptop transparent background", "black sneaker
 transparent background", "speaker transparent background", "black wordmark logo transparent", "company logo
 black text", "newspaper masthead logo", "brand wordmark png". Charts came from a Commons search too (a
-stride-6 pick of 176 candidates); their final URLs are in `corpus.json`.
+stride-6 pick of 176 candidates); their final URLs are in `corpus.json`. Pale objects on transparency
+(`light-cutout`): "egg transparent background", "cheese transparent background", "food transparent background",
+"coin transparent background", "croissant transparent background", "wood transparent background" and the like. Keep
+a candidate that has real transparency (`opaque` under 0.98) and is not near-white: `light_cutout.py` is the
+screen. `wm_find.py` retries when the Commons search says it is too busy (it often does) and reports `FAILED` for
+a query it could not run: "0 new" is a real zero. When screening candidates by hand, use the linear luminance
+of `imageStats`: a gamma-encoded mean read about 0.2 too high (Cheese-picodon 0.59 against the repo's 0.33).
 
 ## Re-cutting
 

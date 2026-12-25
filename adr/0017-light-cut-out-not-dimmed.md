@@ -53,6 +53,43 @@ No photo or product shot in the corpus changes, and no dark cut-out. An image wi
 to its mean, so it keeps its verdict. The images with transparency and a mean of 0.45 or more are mostly `glare` already (a lossless packshot at
 box 0.46, a masthead at 0.12-0.31 with near white 0.32-0.52) and the rule never reaches them.
 
+## Corpus class (added 2026-12-22)
+
+The corpus now has the class `light-cutout` (`tools/triage_corpus`, 17 pale objects on transparency: the three nicklevesque.com
+pieces above and 14 Wikimedia Commons PNGs, from eggs, cheese and a salad to coins and a console; 118 images in all). Measured
+in headless Firefox over sides 48-80, 590 samples; `verdicts.py`: 0 violations, its port agreeing with the real `triageImage` on
+590 of 590, and no member inverts. `light_cutout.py RUN.json` prints the table below and the per-cut counts.
+
+| Image | Opaque | Mean over opaque pixels | Mean over the box | Verdict at every side 48-80 |
+|---|---|---|---|---|
+| top match | 0.10 | 0.60-0.61 | 0.06 | `none/light-cut-out` |
+| 1915-S coin | 0.70 | 0.46-0.47 | 0.32 | `none/light-cut-out` |
+| Ensalada rusa | 0.61 | 0.54 | 0.33 | `none/light-cut-out` |
+| Mustaleima | 0.56 | 0.63 | 0.35 | `none/light-cut-out` |
+| Chicken_egg | 0.77 | 0.51 | 0.39 | `none/light-cut-out` |
+| wikipedia.png (graphic, for scale) | 0.75 | 0.58-0.59 | 0.44 | `none/light-cut-out` |
+
+What the data say, and what they do not:
+
+- **The 0.45 cut is not contradicted, and not tested on its upper side.** 5 of the 17 reach the bright test (mean over the
+  opaque pixels of 0.45 or more) and all 5 land under the cut, `none`. The closest is Chicken_egg at 0.39, 0.06 under it;
+  the globe is still the closest of all (0.437). The other 12 have a mean under 0.45 and are `none/ok` before the cut is
+  reached (the brightest, at 0.43, is the NIH egg).
+- **No cut-out member reaches 0.45 over its box**, so the `dim` side of the cut still has no pale object on transparency:
+  the evidence that something should be dimmed is the one opaque warming-stripes graphic and the pre-0.1.7 behaviour.
+  Every cut from 0.45 to 0.60 gives the same result on `graphic` and `light-cutout`; a cut under 0.435 would dim the globe,
+  one at or under 0.39 would dim an egg. The cut can be moved up for free on this data and nothing says it should; re-cutting
+  is left to a find of a pale cut-out that fills its box (a mean of 0.65 or more over 0.7 or more of the box, away from near
+  white). Commons searches for it ("cheese", "croissant", "toast", "pear", "lemon", "cupcake" with "transparent
+  background", 29 candidates screened by their box mean, on top of the 67 of the first pass) found none; "banana"
+  failed twice (the search was too busy) and nothing else was tried.
+- **The matchbox sits on the cut.** The Firefox sample gives it 0.446-0.450 (the 0.453 above was a Pillow sample), box 0.21.
+  Over 0.45 it is `none/light-cut-out`; under it, the tail rule (`whiteBackdrop` gives `glare/white-backdrop`) has no
+  `transparent < MAX_BACKDROP_TRANSPARENT` guard, so at sides 72 and 128 it is `glare` and at the others `none/ok`. adr/0018
+  guards the bright branch only. A tracked follow-up, not decided here.
+- One member (the Xbox Series S, black and white) enters the dark-art branch (`dark` 0.38, no near white) and stays out by
+  its flatness (0.04-0.09, cut 0.35), as the dark cut-outs do.
+
 ## Alternatives
 
 - Keep dimming it (what 0.1.7 does): the stick lands four times under the text. ADR 0005 chose 60% to stop a
@@ -70,8 +107,8 @@ box 0.46, a masthead at 0.12-0.31 with near white 0.32-0.52) and the rule never 
 - The cut is thin on one image. `wikipedia.png` sits 0.012 under it (0.437), so a globe two points more opaque
   would have kept it at 60%. The two matches are far from it (0.06 and 0.21) and the matchbox, which was 0.453 against
   0.45 under the old rule, now has a wide margin. The calibration rests on 2 pale sticks and 2 corpus graphics.
-- The corpus has no class of pale objects on transparency (it has dark cut-outs, wordmarks and graphics). A task in
-  `TODO.md` adds one, so the cut can be re-cut as adr/0003 requires.
+- The corpus had no class of pale objects on transparency (it had dark cut-outs, wordmarks and graphics). It has one since
+  2026-12-22 (the section "Corpus class"), still with nothing on the `dim` side, so the cut can be re-cut on it only upwards.
 - An image over 19 200 px² is held at 40% while it is analysed (`PENDING_BRIGHTNESS`). The top match goes 40% →
   100% instead of 40% → 60%, a jump the burnt match already made.
 - A white or near-white object on transparency (a white logo, a white shirt on a cut-out) is still `glare`
@@ -84,5 +121,6 @@ box 0.46, a masthead at 0.12-0.31 with near white 0.32-0.52) and the rule never 
 
 - Carlos finds a pale cut-out too bright on a page: compare its box mean with the table and see whether the cut
   moves for cut-outs only.
-- The corpus has a class of pale objects on transparency: re-cut 0.45 on it, and look at the Wikipedia globe first.
+- The corpus has a pale cut-out at a box mean of 0.45 or more that is not near white (the class `light-cutout` has none yet):
+  re-cut 0.45 on it with `light_cutout.py`, and look at the Wikipedia globe and the matchbox first.
 - A white-on-transparency image (`glare` regardless of area) is found too dark: that tier would need the same view.
