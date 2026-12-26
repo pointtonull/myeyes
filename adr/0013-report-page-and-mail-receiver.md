@@ -69,4 +69,8 @@ attached.
 - Deployed receiver, 2026-12-20 (Apps Script project *MyEyes! reports*, version 1, asking only to send mail and read the
   address): a POST with a bad site answered `{"ok":false,"error":"bad site"}` and a good one `{"ok":true}`; then Send on
   the report page (Firefox 162, debug build) showed *Sent*, and the mail arrived with `screenshot.png`.
-- **Not tried**: Chrome.
+- Chrome 159, 2026-12-26 (`tools/chrome_report_check.py`, the 0.1.8 zip from the `v0.1.8` tag loaded unpacked in a
+  throwaway Chrome through `chrome.ui_check`): the popup button opened the report page with the screenshot, the style
+  list and "MyEyes! 0.1.8"; Send answered *Sent*, and the mail arrived with `screenshot.png`, the site as
+  `127.0.0.1:PORT` and the "Still light" line. The extension's error list holds only the known `navigate-to` CSP
+  warning (adr/0009) and a Chrome deprecation warning about `position-visibility`.
