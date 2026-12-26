@@ -342,8 +342,13 @@ export default class TabManager {
                 if (pageURL.startsWith(SITE_URL)) {
                     // MyEyes's own site shows the calm "on" icon (upstream did the same for its site)
                     IconManager.setIcon({tabId, state: IconManager.DEFAULT_STATE});
-                } else if (pageURL) {
-                    IconManager.setIcon({tabId, state: TabManager.getToolbarIconState(pageURL, Boolean(frame?.darkThemeDetected))});
+                } else {
+                    // a page whose URL is not known (state lost across a restart) must still not
+                    // keep showing "converting": fall back to the global icon
+                    IconManager.setIcon({
+                        tabId,
+                        state: pageURL ? TabManager.getToolbarIconState(pageURL, Boolean(frame?.darkThemeDetected)) : IconManager.globalState,
+                    });
                 }
             }
         }

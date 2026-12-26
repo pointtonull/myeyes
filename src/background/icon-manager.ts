@@ -34,6 +34,11 @@ export default class IconManager {
         state: IconManager.DEFAULT_STATE,
     };
 
+    /** The icon for tabs without one of their own: MyEyes on, or switched off. */
+    static get globalState(): ToolbarIconState {
+        return IconManager.iconState.state;
+    }
+
     private static onStartup() {
         /**
          * This empty listener invokes extension background if extension has non-default
