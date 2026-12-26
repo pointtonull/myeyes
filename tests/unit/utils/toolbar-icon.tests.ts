@@ -3,7 +3,7 @@ import type {PageFacts} from '../../../src/utils/toolbar-icon';
 
 /** A bright page on a site left on Auto, with MyEyes switched on. */
 function facts(over: Partial<PageFacts> = {}): PageFacts {
-    return {switchedOn: true, siteMode: 'auto', urlEnabled: true, detectedDark: false, inDarkList: false, ...over};
+    return {switchedOn: true, siteMode: 'auto', urlEnabled: true, siteEligible: true, detectedDark: false, inDarkList: false, ...over};
 }
 
 describe('isDarkening', () => {
@@ -43,8 +43,12 @@ describe('toolbarIconState', () => {
     });
 
     it('disabled_dark: a Disabled site whose page is known dark', () => {
-        expect(toolbarIconState(facts({siteMode: 'disabled', urlEnabled: false, detectedDark: true}))).toBe('disabled_dark');
-        expect(toolbarIconState(facts({siteMode: 'disabled', urlEnabled: false, inDarkList: true}))).toBe('disabled_dark');
+        expect(toolbarIconState(facts({siteMode: 'disabled', urlEnabled: false, siteEligible: false, detectedDark: true}))).toBe('disabled_dark');
+        expect(toolbarIconState(facts({siteMode: 'disabled', urlEnabled: false, siteEligible: false, inDarkList: true}))).toBe('disabled_dark');
+    });
+
+    it('disabled_dark: a dark page on a site MyEyes would not darken anyway (not eligible, e.g. "enabled by default" is off)', () => {
+        expect(toolbarIconState(facts({urlEnabled: false, siteEligible: false, detectedDark: true}))).toBe('disabled_dark');
     });
 
     it('disabled_dark: MyEyes switched off, page known dark', () => {
@@ -52,7 +56,7 @@ describe('toolbarIconState', () => {
     });
 
     it('disabled_bright: a Disabled site, page not known dark', () => {
-        expect(toolbarIconState(facts({siteMode: 'disabled', urlEnabled: false}))).toBe('disabled_bright');
+        expect(toolbarIconState(facts({siteMode: 'disabled', urlEnabled: false, siteEligible: false}))).toBe('disabled_bright');
     });
 
     it('disabled_bright: MyEyes switched off', () => {
