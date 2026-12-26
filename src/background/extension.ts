@@ -828,6 +828,7 @@ export class Extension {
             switchedOn: Extension.isExtensionSwitchedOn(),
             siteMode: getSiteEnableMode(settings, tabURL),
             urlEnabled: isURLEnabled(tabURL, settings, tabInfo),
+            siteEligible: isURLEnabled(tabURL, settings, {...tabInfo, isInDarkList: false}),
             detectedDark,
             inDarkList: Boolean(tabInfo.isInDarkList),
         };

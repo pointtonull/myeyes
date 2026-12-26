@@ -14,6 +14,10 @@ import type {SiteEnableMode} from './site-enable';
  * "Known dark" is what MyEyes has seen: the dark-sites list, or the detector
  * having run on the page. A page MyEyes never ran on (a Disabled site, a
  * protected page) is dark-unknown, so it gets disabled_bright.
+ *
+ * Tabs MyEyes has said nothing about (a new tab, a protected page) show
+ * already_dark, the calm "on" icon: it is also the manifest's default icon
+ * (IconManager.DEFAULT_STATE), and only a tab MyEyes ran on gets a state of its own.
  */
 export type ToolbarIconState = 'converting' | 'already_dark' | 'disabled_dark' | 'disabled_bright';
 
@@ -23,6 +27,12 @@ export interface PageFacts {
     siteMode: SiteEnableMode;
     /** isURLEnabled for the page: false for Disabled sites, protected pages, dark-sites list… */
     urlEnabled: boolean;
+    /**
+     * isURLEnabled with the dark-sites list set aside: would MyEyes darken this
+     * URL if the page were light? False for a Disabled site, a protected page, a
+     * PDF with PDFs off, and every site when "enabled by default" is off.
+     */
+    siteEligible: boolean;
     /** the dark-theme detector found the page already dark */
     detectedDark: boolean;
     /** the page is on the dark-sites list */
@@ -45,8 +55,8 @@ export function toolbarIconState(facts: PageFacts): ToolbarIconState {
         return 'converting';
     }
     if (facts.detectedDark || facts.inDarkList) {
-        const siteOn = facts.switchedOn && facts.siteMode !== 'disabled';
-        return siteOn ? 'already_dark' : 'disabled_dark';
+        // on for the site only if MyEyes would have darkened it were it light
+        return facts.switchedOn && facts.siteEligible ? 'already_dark' : 'disabled_dark';
     }
     return 'disabled_bright';
 }
