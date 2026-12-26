@@ -4,11 +4,11 @@ MyEyes! is a fork of Dark Reader (MIT). The package is built (TypeScript bundled
 
 HOW TO BUILD THE SUBMITTED PACKAGE
 
-Tested with macOS 26.7 (arm64), Node.js v26.14.0 and npm 11.21.3; nothing else is needed.
+Tested with macOS 26.7 (arm64), Node.js v26.14.0, npm 11.21.3.
 
 1. Unpack the attached source archive (`git archive` of the tag `v<version>`) and `cd` into it.
 2. `npm ci` (installs the exact versions in package-lock.json).
-3. `npm run build:firefox` (about 10 seconds; it ends with "MISSION PASSED").
+3. `npm run build:firefox` (it ends with "MISSION PASSED").
 4. The package is the content of `build/release/firefox/`, zipped. It should match the submitted file.
 
 THIRD-PARTY CODE IN THE PACKAGE
@@ -26,12 +26,11 @@ REMOTE CONTENT (DATA ONLY, NO REMOTE CODE)
 PERMISSIONS
 
 - `<all_urls>` and content scripts in all frames at document_start: the extension recolors every page, and starts early so the page never flashes white.
-- `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance (a small screenshot, analyzed on the device, never stored or sent).
+- `tabs`: the page address, for per-site settings; `captureVisibleTab` for AI Enhance and for a report (text painted over, pictures blurred).
 - `storage`: settings. `alarms`: scheduled checks for the automatic mode. `contextMenus`: an optional right-click item.
 - `theme`: optional, off by default; tints the Firefox window to match the dark page.
-- `data_collection_permissions`: required `none`; optional `browsingActivity`, `technicalAndInteraction` for the popup's report flag, which opens a prefilled GitHub issue (src/utils/report-issue.ts).
+- `data_collection_permissions`: required `none`; optional `browsingActivity`, `technicalAndInteraction`, `websiteContent`, only for reports: the popup's report button opens ui/report, which shows everything; a press there mails it through the author's Google Apps Script (tools/report-receiver) or opens a prefilled GitHub issue.
 
 OTHER REMARKS
 
-- Unlisted 0.1.0 to 0.1.2 exist on this account; listed versions start at 0.1.3, without `update_url`.
 - The popup's dimmed "Clean Up" button ("coming soon") is a stub.

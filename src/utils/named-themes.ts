@@ -1,3 +1,4 @@
+import {DEFAULT_SETTINGS} from '../defaults';
 import type {CustomSiteConfig, SiteFix, Theme, UserSettings} from '../definitions';
 import {ThemeEngine} from '../generators/theme-engines';
 
@@ -27,6 +28,12 @@ import {isURLInList, isURLMatched} from './url';
  *   and the Custom card (or the cycle's Custom stop) brings them back. A site
  *   keeps one set of tweaks: tweaking afresh from another card replaces the
  *   parked set. Only Reset (clean slate) and the Theme menu's Revert discard.
+ *
+ * - Some sites ship with a built-in theme (`builtIn` entries in
+ *   DEFAULT_SETTINGS.customThemes: Filter+ for Google Docs and Sheets,
+ *   OneDrive, SharePoint…). Tweaking such a site, or picking another card or
+ *   theme, replaces that entry; Reset brings it back, so the site returns to
+ *   its built-in theme, not the global default.
  *
  * The pane's cards show where a site's look comes from (siteMode): a plain
  * engine, Custom (its own tweaks), or a saved Theme.
@@ -103,6 +110,23 @@ function findParked(settings: ThemeSettings, url: string): CustomSiteConfig | un
 
 function withoutParked(settings: ThemeSettings, url: string): CustomSiteConfig[] {
     return parkedTweaks(settings).filter(({url: list}) => !isURLInList(url, list));
+}
+
+/** The built-in themes the extension ships for the site (defaults.ts), e.g. Filter+ for Google Docs and Sheets. */
+function builtInSiteThemes(url: string): CustomSiteConfig[] {
+    return DEFAULT_SETTINGS.customThemes.filter((c) => c.builtIn && isURLInList(url, c.url));
+}
+
+/** The site's built-in themes that are no longer in its settings (replaced by a tweak or another pick). */
+function missingBuiltInThemes(settings: ThemeSettings, url: string): CustomSiteConfig[] {
+    return builtInSiteThemes(url).filter(
+        (builtIn) => !settings.customThemes.some((c) => c.builtIn && c.url.join() === builtIn.url.join()),
+    );
+}
+
+/** Whether the site ships with a built-in theme, which Reset goes back to instead of the default. */
+export function hasBuiltInSiteTheme(url: string): boolean {
+    return builtInSiteThemes(url).length > 0;
 }
 
 /** Drop the site's custom/forked theme and unpin it from every named theme. */
@@ -258,12 +282,15 @@ export function editSiteTheme(settings: ThemeSettings, url: string, host: string
 
 /**
  * Reset: a clean slate — drop the site's tweaks (parked too), its engine pick,
- * saved theme and AI Enhance fixes; it follows the default.
+ * saved theme and AI Enhance fixes; it follows the default, or goes back to
+ * its built-in theme when it ships with one (Filter+ for Google Docs and Sheets).
  */
 export function resetSite(settings: ThemeSettings, url: string): ThemePatch {
     const {presets} = withoutSite(settings, url);
     return {
-        customThemes: settings.customThemes.filter((c) => c.builtIn || !isURLInList(url, c.url)),
+        customThemes: settings.customThemes
+            .filter((c) => c.builtIn || !isURLInList(url, c.url))
+            .concat(missingBuiltInThemes(settings, url).map((c) => ({...c, theme: {...c.theme}}))),
         presets,
         siteTweaks: withoutParked(settings, url),
         ...(settings.siteFixes ? removeSiteFixes(settings, url) : {}),
@@ -275,6 +302,7 @@ export function canResetSite(settings: ThemeSettings, url: string): boolean {
     return settings.customThemes.some((c) => !c.builtIn && isURLInList(url, c.url)) ||
         settings.presets.some(({urls}) => isURLInList(url, urls)) ||
         Boolean(findParked(settings, url)) ||
+        missingBuiltInThemes(settings, url).length > 0 ||
         siteFixesFor(settings, url).length > 0;
 }
 

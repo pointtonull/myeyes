@@ -332,6 +332,7 @@
     display: grid;
     gap: 0.6rem;
     grid-template-columns: 1fr 1fr;
+    position: relative;
 }
 // AI Enhance works (background/glare-fixer): clickable, with hover / press
 // feedback. Clean Up is still a stub (aria-disabled): dimmed, so the two can't
@@ -363,6 +364,46 @@
 // both filled purple (popup-mockup.png v3)
 .me-ai__btn--enhance,
 .me-ai__btn--clean { .me-gb-primary(); }
+// how AI Enhance ended: a green or red ring and mark, the reason underneath
+.me-ai__btn--fixed {
+    --gb-ring-a: #7fe0a6;
+    --gb-ring-b: #7fe0a6;
+    --gb-ring-c: #7fe0a6;
+    --gb-glow: #3fae72;
+
+    .me-ai__mark { color: #a9f0c6; }
+}
+.me-ai__btn--failed {
+    --gb-ring-a: #f08a86;
+    --gb-ring-b: #f08a86;
+    --gb-ring-c: #f08a86;
+    --gb-glow: #b9504e;
+
+    .me-ai__mark { color: #ffc4c0; }
+}
+// the reason: a card over the "Default" row, out of the flow so the fixed-height
+// pane does not grow into the report button
+.me-ai__note {
+    left: 0;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    z-index: 5;
+}
+.me-ai__result {
+    background: #26234d;
+    border: 1px solid #6549a7;
+    border-radius: 0.8rem;
+    color: #f6f2ff;
+    cursor: pointer;
+    font: inherit;
+    overflow-wrap: anywhere;
+    padding: 0.5rem 0.7rem;
+    text-align: center;
+    width: 100%;
+
+    &:focus-visible { outline: 2px solid #f1e4ff; outline-offset: 2px; }
+}
 
 .me-footer {
     padding-top: 0.85rem;

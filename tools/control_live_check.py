@@ -47,7 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from auto_live_check import FIREFOX_MAC, REPO  # noqa: E402
-from live_check_teardown import teardown  # noqa: E402
+from live_check_teardown import NO_RELEASE_PREF, RELEASE_FOUND, teardown  # noqa: E402
 
 SETTLE_MS = 3500  # after `load`: the theme is on
 LIFT_MIN = 3.0  # WCAG 1.4.11
@@ -180,7 +180,7 @@ def run(build_dir: Path, firefox: str | None, timeout: int, source: str = PAGE) 
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
     cmd = [str(REPO / "node_modules/.bin/web-ext"), "run", "--source-dir", str(build_dir), "--start-url", f"http://127.0.0.1:{port}/",
-           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery"]
+           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery", NO_RELEASE_PREF]
     if firefox:
         cmd += ["--firefox", firefox]
     log_path = Path(tempfile.mkdtemp(prefix="control-live-check-")) / "web-ext.log"
@@ -190,8 +190,11 @@ def run(build_dir: Path, firefox: str | None, timeout: int, source: str = PAGE) 
         try:
             ok = got.wait(timeout)
         finally:
-            teardown(proc, port)  # web-ext, any Firefox that escaped it, its profile
+            released = teardown(proc, port)  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
+    if released:
+        print(RELEASE_FOUND, file=sys.stderr)
+        return None
     if not ok:
         print(f"no report within {timeout} s: see {log_path}", file=sys.stderr)
         return None

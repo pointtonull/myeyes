@@ -9,7 +9,8 @@
                 ],
                 "optional": [
                     "browsingActivity",
-                    "technicalAndInteraction"
+                    "technicalAndInteraction",
+                    "websiteContent"
                 ]
             }
         },

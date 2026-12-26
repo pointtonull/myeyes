@@ -121,6 +121,15 @@ class Teardown(unittest.TestCase):
         self.assertTrue(other_profile.exists(), "and so is its profile")
         self.assertEqual(lct.running(port), [])
 
+    def test_says_when_a_policy_installed_the_release_in_the_profile(self):
+        self.fake_firefox(61611)
+        self.assertFalse(lct.teardown(self.web_ext(), 61611))
+        _, profile = self.fake_firefox(61621)
+        (profile / "extensions").mkdir()
+        (profile / "extensions" / f"{lct.GUID}.xpi").write_bytes(b"")
+        self.assertTrue(lct.teardown(self.web_ext(), 61621))
+        self.assertFalse(profile.exists(), "looked at before the profile was deleted")
+
     def test_nothing_left_to_kill_is_fine(self):
         web_ext = self.web_ext()
         lct.teardown(web_ext, 61591)

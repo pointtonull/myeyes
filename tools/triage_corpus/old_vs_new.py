@@ -21,7 +21,15 @@ def verdict(s, photo, new):
         return "invert"
     if s["nearWhite"] >= 0.3:
         return "glare"
-    return "dim" if s["meanY"] >= 0.45 else "none"
+    if s["meanY"] >= 0.45:
+        # what a cut-out paints is its opaque share of the box, the rest is the page (adr/0017)
+        if new and s["meanY"] * s["opaque"] < 0.45:
+            return "none"
+        # a bright subject on a white backdrop, not a cut-out (adr/0018)
+        return "glare" if new and s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "dim"
+    # a dark subject on a white backdrop (adr/0016); runs made before the stat existed lack it
+    # not for a cut-out: its ring is the object's own edge pixels (adr/0018, amended 2026-12-23)
+    return "glare" if new and s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "none"
 
 
 run = json.load(open(sys.argv[1]))

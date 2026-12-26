@@ -67,7 +67,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from live_check_teardown import teardown
+from live_check_teardown import NO_RELEASE_PREF, RELEASE_FOUND, teardown
 
 REPO = Path(__file__).resolve().parent.parent
 FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
@@ -345,7 +345,7 @@ def main() -> int:
     url = f"http://127.0.0.1:{server.server_address[1]}/"
 
     cmd = [str(web_ext), "run", "--source-dir", str(args.build_dir), "--start-url", url,
-           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery"]
+           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery", NO_RELEASE_PREF]
     if args.console:
         cmd += ["--pref=devtools.console.stdout.content=true"]
     if args.firefox:
@@ -357,8 +357,11 @@ def main() -> int:
         try:
             ok = got.wait(args.timeout)
         finally:
-            teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
+            released = teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
+    if released:
+        print(RELEASE_FOUND, file=sys.stderr)
+        return 1
 
     if args.console:
         for line in log_path.read_text(errors="replace").splitlines():

@@ -28,12 +28,18 @@ export interface TabData {
     data?: any;
 }
 
+/** MyEyes!: how one AI Enhance press ended, for the popup's marker (on Android the popup hides the page's OSD). */
+export interface EnhanceResult {
+    status: 'fixed' | 'nothing' | 'failed';
+    note: string;
+}
+
 export interface ExtensionActions {
     changeSettings(settings: Partial<UserSettings>): void;
     setTheme(theme: Partial<Theme>): void;
     setShortcut(command: string, shortcut: string): Promise<string | null>;
     toggleActiveTab(): void;
-    enhanceSite(): void;
+    enhanceSite(): Promise<EnhanceResult>;
     markNewsAsRead(ids: string[]): void;
     markNewsAsDisplayed(ids: string[]): void;
     loadConfig(options: {local: boolean}): void;

@@ -72,6 +72,11 @@ const filterModeSites = [
     'onedrive.live.com',
 ];
 
+// Google Docs and Sheets are white pages: fully inverted they turn pure black with
+// pure white text and barely visible gridlines. At this contrast they land on the
+// same dark grey and off-white as the dynamic theme.
+export const GOOGLE_DOCS_CONTRAST = 80;
+
 export const DEFAULT_SETTINGS: UserSettings = {
     schemeVersion: 0,
     enabled: true,
@@ -80,9 +85,10 @@ export const DEFAULT_SETTINGS: UserSettings = {
     presets: [],
     customThemes: filterModeSites.map((url) => {
         const engine: ThemeEngine = ThemeEngine.cssFilter;
+        const contrast = url === 'docs.google.com' ? GOOGLE_DOCS_CONTRAST : DEFAULT_THEME.contrast;
         return {
             url: [url],
-            theme: {...DEFAULT_THEME, engine},
+            theme: {...DEFAULT_THEME, engine, contrast},
             builtIn: true,
         };
     }),

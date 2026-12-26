@@ -1,4 +1,4 @@
-import type {ExtensionData, Theme, TabInfo, MessageUItoBG, UserSettings, DevToolsData, MessageCStoBG, MessageBGtoUI, DevFixType} from '../definitions';
+import type {ExtensionData, Theme, TabInfo, MessageUItoBG, UserSettings, DevToolsData, MessageCStoBG, MessageBGtoUI, DevFixType, EnhanceResult} from '../definitions';
 import {MessageTypeBGtoUI, MessageTypeUItoBG} from '../utils/message';
 import {isFirefox} from '../utils/platform';
 
@@ -20,7 +20,7 @@ export interface ExtensionAdapter {
     resetActivation: () => Promise<void>;
     hideHighlights: (ids: string[]) => Promise<void>;
     waitUntilReady: () => Promise<void>;
-    enhanceSite: () => Promise<void>;
+    enhanceSite: () => Promise<EnhanceResult>;
 }
 
 export default class Messenger {
@@ -39,7 +39,7 @@ export default class Messenger {
         }
     }
 
-    private static messageListener(message: MessageUItoBG | MessageCStoBG, sender: chrome.runtime.MessageSender, sendResponse: (response: {data?: ExtensionData | DevToolsData | TabInfo; error?: string} | 'unsupportedSender') => void) {
+    private static messageListener(message: MessageUItoBG | MessageCStoBG, sender: chrome.runtime.MessageSender, sendResponse: (response: {data?: ExtensionData | DevToolsData | TabInfo | EnhanceResult; error?: string} | 'unsupportedSender') => void) {
         if (isFirefox && makeFirefoxHappy(message, sender, sendResponse)) {
             return;
         }
@@ -56,6 +56,7 @@ export default class Messenger {
             return ([
                 MessageTypeUItoBG.GET_DATA,
                 MessageTypeUItoBG.GET_DEVTOOLS_DATA,
+                MessageTypeUItoBG.ENHANCE_SITE,
             ].includes(message.type as MessageTypeUItoBG));
         }
     }
@@ -67,13 +68,25 @@ export default class Messenger {
             return;
         }
 
-        let promise: Promise<ExtensionData | DevToolsData | TabInfo | null>;
+        // MyEyes!: AI Enhance takes seconds, the popup may be gone by the time it answers
+        let open = true;
+        port.onDisconnect.addListener(() => open = false);
+
+        let promise: Promise<ExtensionData | DevToolsData | TabInfo | EnhanceResult | null>;
         switch (port.name) {
             case MessageTypeUItoBG.GET_DATA:
                 promise = Messenger.adapter.collect();
                 break;
             case MessageTypeUItoBG.GET_DEVTOOLS_DATA:
                 promise = Messenger.adapter.collectDevToolsData();
+                break;
+            case MessageTypeUItoBG.ENHANCE_SITE:
+                // it changes settings and reaches the network: only for the popup, as runtime messages are checked
+                if (port.sender?.url !== chrome.runtime.getURL('/ui/popup/index.html')) {
+                    port.disconnect();
+                    return;
+                }
+                promise = Messenger.adapter.waitUntilReady().then(() => Messenger.adapter.enhanceSite());
                 break;
             // These types require data, so we need to add a listener to the port.
             case MessageTypeUItoBG.APPLY_DEV_FIXES:
@@ -92,11 +105,11 @@ export default class Messenger {
             default:
                 return;
         }
-        promise.then((data) => port.postMessage({data}))
-            .catch((error) => port.postMessage({error}));
+        promise.then((data) => open && port.postMessage({data}))
+            .catch((error) => open && port.postMessage({error}));
     }
 
-    private static onUIMessage({type, data}: MessageUItoBG, sendResponse: (response: {data?: ExtensionData | DevToolsData | TabInfo; error?: string}) => void) {
+    private static onUIMessage({type, data}: MessageUItoBG, sendResponse: (response: {data?: ExtensionData | DevToolsData | TabInfo | EnhanceResult; error?: string}) => void) {
         switch (type) {
             case MessageTypeUItoBG.GET_DATA:
                 Messenger.adapter.collect().then((data) => sendResponse({data}));
@@ -146,7 +159,9 @@ export default class Messenger {
                 Messenger.adapter.hideHighlights(data);
                 break;
             case MessageTypeUItoBG.ENHANCE_SITE:
-                Messenger.adapter.enhanceSite();
+                Messenger.adapter.enhanceSite()
+                    .then((data) => sendResponse({data}))
+                    .catch((error) => sendResponse({error: String(error)}));
                 break;
             default:
                 break;

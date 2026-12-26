@@ -22,10 +22,6 @@
         }
     }
 
-    .pages-section {
-        height: 24.4375rem;
-    }
-
     .m-header {
         align-items: center;
         display: flex;
@@ -39,10 +35,9 @@
         width: 1.85rem;
     }
 
-    // gear (and the report flag opposite it): a round GlowButton, softly lit
-    // from the top-left like the mockup
+    // gear and Back: a round GlowButton, softly lit from the top-left like the
+    // mockup
     .m-header__gear,
-    .m-header__report,
     .m-header__back {
         .me-gb();
         .me-gb-hover();
@@ -200,59 +195,46 @@
         right: 0;
     }
 
-    // the flag's place in the header: only the button takes space
-    .report-flag {
-        display: contents;
+    // "This page is broken!" at the bottom of the main pane: the one pink
+    // control, so it stands out without being bright
+    .m-report {
+        isolation: isolate; // the glow paints behind the button
     }
 
-    // Chrome's consent step before a report (report-button.tsx), on the overlay
-    .report-consent {
-        background: #1d1a4a;
-        border: 1px solid #7152fb;
-        border-radius: 0.75rem;
-        isolation: isolate; // the buttons' glow paints behind them, over the panel
-        margin: 0 @popup-content-padding;
-        outline: none;
-        padding: @indent-large;
+    .me-report {
+        .me-gb();
+        .me-gb-hover();
+        --gb-surface-top: rgba(128, 36, 118, 0.6);
+        --gb-surface-bottom: rgba(96, 28, 100, 0.6);
+        --gb-light: rgba(255, 200, 245, 0.16);
+        --gb-inner: rgba(239, 85, 237, 0.4);
+        --gb-ring-a: #ffb3fd;
+        --gb-ring-b: #c247c6;
+        --gb-ring-c: #e267e4;
+        --gb-ring-width: 1.5px;
+        --gb-glow: #ef55ed;
+        --gb-glow-opacity: 0.35;
+        align-items: center;
+        border-radius: 1.1rem;
+        color: #ffe3fe;
+        cursor: pointer;
+        display: flex;
+        font-size: @size-text-large;
+        font-weight: 700;
+        gap: 0.45rem;
+        justify-content: center;
+        min-height: 2.35rem;
+        padding: 0.4rem 0.6rem;
+        width: 100%;
 
-        &__title {
-            color: #fbfaff;
-            font-size: @size-text-large;
-            margin: 0 0 @indent-small;
+        svg {
+            flex: none;
+            height: 1.05rem;
+            width: 1.05rem;
         }
 
-        p,
-        ul {
-            margin: 0 0 @indent-small;
-        }
-
-        ul {
-            padding-left: 1.1rem;
-        }
-
-        code {
-            color: #fff;
-            overflow-wrap: anywhere; // whole on its own line when it fits one
-        }
-
-        &__buttons {
-            display: flex;
-            flex-direction: column;
-            gap: @indent-small;
-        }
-
-        button {
-            .me-gb();
-            .me-gb-hover();
-            border-radius: 1rem;
-            color: #ddd6ff;
-            cursor: pointer;
-            font: inherit;
-            padding: 0.35rem 0.75rem;
-        }
-
-        button.report-consent__allow {
-            .me-gb-primary();
+        &:disabled {
+            cursor: default;
         }
     }
 }
@@ -279,12 +261,6 @@
     @import "../theme/preset-picker/style.less";
 }
 
-.preview {
-    .m-body-short {
-        height: @popup-content-height - 2.5rem;
-    }
-}
-
 .mobile.firefox {
     * {
         font-family: Inter, Open Sans, Segoe UI, Helvetica Neue, Ubuntu, sans-serif;
@@ -298,28 +274,12 @@
     }
 }
 
-@media screen and (min-width: 21.25rem) {
-    .mobile {
-        font-size: 20px;
-    }
-}
-
-@media screen and (min-width: 25.5rem) {
-    .mobile {
-        font-size: 24px;
-    }
-}
-
-@media screen and (min-resolution: 29.75rem) {
-    .mobile {
-        font-size: 28px;
-    }
-}
-
-@media screen and (min-width: 34rem) {
-    .mobile {
-        font-size: 32px;
-    }
+// Firefox for Android shows the popup as a page as wide as the screen. The pane
+// (content + padding) is all in rem, so scale the root font for it to fill that
+// width exactly, up to 32px on tablets and in landscape.
+@popup-width-rem: unit(@popup-content-width + 2 * @popup-content-padding);
+.mobile {
+    font-size: ~"min(100vw / @{popup-width-rem}, 32px)";
 }
 
 .firefox {
@@ -344,18 +304,28 @@
         padding-top: 0.5rem;
     }
 
-    // MyEyes! pane height: just the main page's content, close to the
-    // mockup's 4:5 (DR's 27.5rem left a dead band at the bottom)
-    // body = header (1.85) + gap (1) + pages
-    .m-body-short { height: 25.65rem; }
+    // the popup box: header + pages + report, nothing more
+    // body = header (1.85) + gap (1) + pages (23.2) + gap (0.75) + report (2.35)
+    .m-body-short { height: 29.15rem; }
+    // Advanced Tweaks: taller (a popup may be 600px high)
+    .m-body-tall { height: 34rem; }
+}
+
+// MyEyes! pane contents: just the main page and the report button (DR's
+// 27.5rem left a dead band at the bottom). The popup box above is fixed; the
+// phone page has no box (body height: auto), so it grows to these heights, and
+// every height of the content must be set here or the report button lands on
+// the Default row (the pane is a flex item, it shrinks under a fixed body).
+.mobile,
+.preview {
     .m-section.pages-section {
-        height: 22.8rem;
+        height: 23.2rem;
         margin-top: 1rem;
     }
+    .m-section.m-report { margin-top: 0.75rem; }
 
-    // Advanced Tweaks: taller (a popup may be 600px high), the page scrolls
-    // inside and the header with its Back arrow stays put
-    .m-body-tall { height: 34rem; }
+    // Advanced Tweaks: the page scrolls inside and the header with its Back
+    // arrow stays put
     .m-body-tall .m-section.pages-section { height: 31.15rem; }
 }
 

@@ -1,4 +1,5 @@
-"""Tear down the throwaway Firefox of a live check, even one that escaped its process group.
+"""Tear down the throwaway Firefox of a live check, even one that escaped its process group, and keep
+the released MyEyes! out of it.
 
 web-ext starts Firefox as `firefox ... -profile <tmp>/firefox-profileXXXX/ --url http://127.0.0.1:<port>/`
 (`<port>` is the check's own server) and never deletes that profile, so every run used to leave about
@@ -9,7 +10,11 @@ The profile is read from the argv BEFORE the kill (a dead process has none) and 
 Firefox is gone (a live one keeps writing into it). Only a `firefox-profile*` directory under the
 temp dir is ever deleted, and only one a matching Firefox was running on.
 
-Used by auto_live_check.py, enhance_live_check.py and triage_live_check.py. Standard library only.
+A machine policy may force-install the released MyEyes! into every profile, throwaway ones included
+(adr/0004). Its content scripts then run before web-ext has added the build under test, so a check of a
+build passes NO_RELEASE_PREF to web-ext, and fails when teardown() still finds the release.
+
+Used by the live checks that start web-ext, and before_after.py. Standard library only.
 """
 import os
 import re
@@ -24,6 +29,11 @@ from pathlib import Path
 TERM_GRACE = 5.0  # seconds a Firefox gets to exit on SIGTERM before SIGKILL
 KILL_GRACE = 3.0
 PROFILE_PREFIX = "firefox-profile"  # what web-ext names the temp profile it creates
+GUID = "myeyes@pointtonull.github.io"
+# the hosts a policy install downloads MyEyes! from: a Firefox that cannot reach them gets none
+NO_RELEASE_PREF = "--pref=network.dns.localDomains=www.pointtonull.dev,addons.mozilla.org"
+RELEASE_FOUND = ("the released MyEyes! was installed in the throwaway profile (a machine policy, adr/0004), so this run "
+                 "did not test the build alone; see NO_RELEASE_PREF in tools/live_check_teardown.py")
 
 
 def parse_ps(ps_output: str, port: int) -> list[tuple[int, str | None]]:
@@ -71,9 +81,10 @@ def _killpg(pid: int, sig: int) -> None:
         pass
 
 
-def teardown(proc: subprocess.Popen, port: int) -> None:
+def teardown(proc: subprocess.Popen, port: int) -> bool:
     """Stop the web-ext run `proc` (started with start_new_session=True) and every Firefox that has
-    `--url http://127.0.0.1:<port>/`, then delete the temp profiles those Firefoxes ran on."""
+    `--url http://127.0.0.1:<port>/`, then delete the temp profiles those Firefoxes ran on. True when
+    one of them had the released MyEyes! installed (a temporary add-on leaves no file in the profile)."""
     profiles = {p for _, p in running(port) if p}  # before the kill: afterwards the argv is gone
     # its own process group, so one signal takes down web-ext and the Firefox it started
     _killpg(proc.pid, signal.SIGTERM)
@@ -102,6 +113,9 @@ def teardown(proc: subprocess.Popen, port: int) -> None:
     except subprocess.TimeoutExpired:
         _killpg(proc.pid, signal.SIGKILL)
         proc.wait()
+    released = False
     for path in profiles:
         if is_temp_profile(path):
+            released = released or (Path(path) / "extensions" / f"{GUID}.xpi").exists()
             shutil.rmtree(path, ignore_errors=True)
+    return released

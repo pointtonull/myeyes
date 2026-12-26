@@ -1,6 +1,8 @@
 # 0010. A flag in the popup reports the broken page as a prefilled GitHub issue
 
-Status: accepted (2026-12-20). Carlos chose to keep the address site only. Released in 0.1.7.
+Status: accepted (2026-12-20). Carlos chose to keep the address site only. Released in 0.1.7. Amended the same day by
+adr/0013 (not released): the press opens the add-on's report page, GitHub is its second route, and Chrome's consent
+panel is gone.
 
 ## Context
 
@@ -9,8 +11,10 @@ and its manifest declared that it collects no data.
 
 ## Decision
 
-- A flag button opposite the gear opens `github.com/pointtonull/myeyes/issues/new` with the title and body filled in. The
-  person submits it on GitHub. No server, no token, no `labels=` (GitHub answers 404 to people who may not set them).
+- A flag button at the bottom of the popup's main pane, labelled "This page is broken! Help! 😖", opens
+  `github.com/pointtonull/myeyes/issues/new` with the title and body filled in. The person submits it on GitHub. No
+  server, no token, no `labels=` (GitHub answers 404 to people who may not set them). Up to 0.1.7 it was an unlabelled
+  round flag opposite the gear, too easy to miss (changed 2026-12-20, Carlos).
 - The page's address is the site only; any path becomes `/…`. A rule that kept "plain words" let `/jane.doe` through.
 - Firefox counts anything handled outside the browser as transmission (add-on policy §6), and its no-prompt exemption is
   only for self-evident, single-purpose add-ons. So `data_collection_permissions` keeps `required: ["none"]` and adds
@@ -28,6 +32,7 @@ and its manifest declared that it collects no data.
 - The listing and the install prompt no longer say only "collects no data": they also name the two optional types, and a
   new install offers a choice for technical data.
 - Reports need a GitHub account and are public.
+- The press also copies a redacted screenshot to paste into the issue (adr/0012).
 - A maintainer gets the site, not the page: ask the reporter, who can also add it before submitting.
 - Before the release that ships this: update the privacy texts pasted into AMO and the Chrome Web Store, and the Chrome
   store's data-use form.
@@ -50,3 +55,5 @@ and its manifest declared that it collects no data.
 - Chrome build's popup under `tools/preview_popup.py` (Firefox with a mock `chrome`), 2026-12-20: the press opened
   nothing; each button opened its form; Esc (the panel has the keyboard) and an outside click closed it and opened
   nothing. **Not tried in Chrome itself** (adr/0009).
+- The labelled button at the bottom, same tool, 2026-12-20: nothing clipped, the logo still centred, dimmed on a
+  protected page, not shown in Advanced Tweaks; in the Chrome build its press still opened the consent panel.

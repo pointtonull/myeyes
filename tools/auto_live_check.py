@@ -101,7 +101,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import chromium_launch
-from live_check_teardown import teardown
+from live_check_teardown import NO_RELEASE_PREF, RELEASE_FOUND, teardown
 
 REPO = Path(__file__).resolve().parent.parent
 FIREFOX_MAC = "/Applications/Firefox.app/Contents/MacOS/firefox"
@@ -186,6 +186,8 @@ addEventListener('load', () => setTimeout(() => {
         bodyBg: getComputedStyle(document.body).backgroundColor,
         wasEnabledForHost: (() => { try { return sessionStorage.getItem('__darkreader__wasEnabledForHost'); } catch (e) { return null; } })(),
         changes, residue: residue(), flipAt: window.flipAt ?? null,
+        // a debug build marks every page it runs on (inject/index.ts)
+        debugBuild: document.documentElement.getAttribute('data-myeyes-debug') === '1',
         everDark: window.everDark ?? null, lightAgain: window.lightAgain ?? false,
         viewport: [innerWidth, innerHeight],
     })});
@@ -541,7 +543,7 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int, chro
         return run_chromium(case, build_dir, url, server, got, report, timeout)
 
     cmd = [str(REPO / "node_modules/.bin/web-ext"), "run", "--source-dir", str(build_dir), "--start-url", url,
-           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery"]
+           "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery", NO_RELEASE_PREF]
     if firefox:
         cmd += ["--firefox", firefox]
     if case in DARK_SCHEME_CASES:
@@ -554,8 +556,11 @@ def run_case(case: str, build_dir: Path, firefox: str | None, timeout: int, chro
         try:
             ok = got.wait(timeout)
         finally:
-            teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
+            released = teardown(proc, server.server_address[1])  # web-ext, any Firefox that escaped it, its profile
             server.shutdown()
+    if released:
+        print(f"[{case}] {RELEASE_FOUND}", file=sys.stderr)
+        return None
     if not ok:
         print(f"[{case}] no report within {timeout} s: see {log_path}", file=sys.stderr)
         return None
@@ -629,6 +634,8 @@ def main() -> int:
 
     failures = 0
     unjudged = 0
+    # only a debug build marks its pages, so a release build under --build-dir is not held to it
+    marks = not args.chromium and "data-myeyes-debug" in (args.build_dir / "inject/index.js").read_text()
     for case in cases:
         report = run_case(case, args.build_dir, args.firefox, args.timeout, chromium=args.chromium)
         if report is None:
@@ -675,7 +682,9 @@ def main() -> int:
         wake_problem = ""
         if case == "wake" and not report.get("first", {}).get("themed"):
             wake_problem = "the first visit was not themed: the extension never ran, so the second visit proves nothing"
-        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem and not revisit_problem and not fade_problem and not wake_problem else "WRONG"
+        # a case that expects an untouched page would pass just as well with no build there at all
+        absent_problem = "the debug build never ran on this page, so the case proves nothing" if marks and not report.get("debugBuild") else ""
+        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem and not revisit_problem and not fade_problem and not wake_problem and not absent_problem else "WRONG"
         failures += verdict == "WRONG"
         print(f"[{case}] {verdict}: expected {'themed' if want else 'left alone'}; {json.dumps(report)}")
         if leftover:
@@ -688,6 +697,8 @@ def main() -> int:
             print(f"[{case}]   {fade_problem}")
         if wake_problem:
             print(f"[{case}]   {wake_problem}")
+        if absent_problem:
+            print(f"[{case}]   {absent_problem}")
         if case in DARK_SCHEME_CASES:
             # the timeline of the second visit, in ms from the page's first script. For a page that is
             # white from its first byte (revisitturned) the time before the first cover is the time it

@@ -20,7 +20,13 @@
  * - mostly white (a product shot on white, a page-like image) → "glare":
  *   dimmed hard, because dimmed white is still the brightest thing on the page
  *   (strengths: GLARE_BRIGHTNESS, DIM_BRIGHTNESS);
- * - bright → "dim", gentler;
+ * - bright → "dim", gentler. "Bright" is the light the whole box paints, not the mean of the opaque
+ *   pixels: a pale object cut out on transparency (a matchstick, 10% of its box) is mostly the dark
+ *   page showing through, no brighter than the page's own text, and is left alone (adr/0017);
+ * - a subject on a white backdrop (most of the sample's outer ring is near white, though the whole is not
+ *   mostly white: dark and not even bright, or bright and so "dim" otherwise) → "glare" too: the backdrop is
+ *   the brightest thing on the page and has to land at the grey of its neighbours' (adr/0016, adr/0018).
+ *   Only an image that fills its box: an object cut out on transparency has no backdrop;
  * - everything else → leave alone.
  *
  * Dimmed images are shown as they are while the pointer rests on them or
@@ -34,7 +40,7 @@
 export const IMAGE_ATTR = 'data-myeyes-image';
 
 export type ImageTreatment = 'invert' | 'dim' | 'glare' | 'none';
-export type ImageReason = 'diagram' | 'dark-on-transparent' | 'mostly-white' | 'bright' | 'ok' | 'too-small' | 'empty';
+export type ImageReason = 'diagram' | 'dark-on-transparent' | 'mostly-white' | 'white-backdrop' | 'bright' | 'light-cut-out' | 'ok' | 'too-small' | 'empty';
 
 export interface ImageStats {
     /** Share of pixels that are opaque enough to count (alpha ≥ 0.5). */
@@ -63,6 +69,12 @@ export interface ImageStats {
      * the diagram rule; see MIN_DIAGRAM_EXACT_TOP64.
      */
     exactTop64: number;
+    /**
+     * Share of the opaque pixels on the sample's outer ring (first and last row and column) that are near white
+     * (Y > 0.8): about 1 for a product shot on a white backdrop, whatever the product, 0-0.3 for a photo, a book
+     * cover or a dark screenshot, which can have just as much white inside. See MIN_BACKDROP_BORDER.
+     */
+    borderNearWhite: number;
 }
 
 export interface Triage {
@@ -162,7 +174,47 @@ export function imageStats(data: Uint8ClampedArray | Uint8Array, width: number):
         paletteTop8: opaque ? top8 / opaque : 0,
         flatness: pairs ? same / pairs : 0,
         exactTop64: opaque ? topShare(exact.subarray(0, opaque), 64) / opaque : 0,
+        borderNearWhite: ringNearWhite(data, width),
     };
+}
+
+/**
+ * The share of opaque pixels on the outer ring of a sample `width` pixels wide (its first and last row and its
+ * first and last column; the last row may be short) that are near white. Walks the ring only, a few hundred pixels.
+ */
+function ringNearWhite(data: Uint8ClampedArray | Uint8Array, width: number): number {
+    const total = data.length / 4;
+    if (!(width > 0) || !total) {
+        return 0;
+    }
+    const lastRow = Math.floor((total - 1) / width);
+    let opaque = 0;
+    let white = 0;
+    const visit = (pixel: number) => {
+        const p = pixel * 4;
+        if (data[p + 3] < 128) {
+            return;
+        }
+        opaque++;
+        if (0.2126 * SRGB_TO_LINEAR[data[p]] + 0.7152 * SRGB_TO_LINEAR[data[p + 1]] + 0.0722 * SRGB_TO_LINEAR[data[p + 2]] > 0.8) {
+            white++;
+        }
+    };
+    for (let col = 0; col < Math.min(width, total); col++) {
+        visit(col);
+    }
+    for (let row = 1; row < lastRow; row++) {
+        visit(row * width);
+        if (width > 1) {
+            visit(row * width + width - 1);
+        }
+    }
+    if (lastRow > 0) {
+        for (let pixel = lastRow * width; pixel < total; pixel++) {
+            visit(pixel);
+        }
+    }
+    return opaque ? white / opaque : 0;
 }
 
 /** How many of the pixels `values` lists hold one of its `top` most common values. Sorts `values` in place. */
@@ -341,6 +393,36 @@ const MAX_LOCKUP_WHITE = 0.05;
  */
 const MIN_LINE_ART_FLATNESS = 0.35;
 
+/**
+ * A dark subject on a white backdrop (a black kettle on a white studio sheet) has too little white to be "mostly
+ * white" (0.22-0.30 of the sample, under the 0.3 cut) and a mean too dark to be "bright" (0.28-0.36, under 0.45),
+ * so it was left alone, and its backdrop shone as a white slab beside the neighbours that are dimmed. What tells it
+ * from a photo or a cover with as much white inside is where the white is: all along the edge. Of 9 such product
+ * shots (8 on one Amazon search page, 1 eBay thumbnail) the ring is 0.56-0.93 near white; of 81 photos, covers and
+ * thumbnails left alone (BBC News, Goodreads, eBay) it is 0.00-0.42, the top one a crowd under a white sky. The cut
+ * is in that gap, 0.08 above the sky photo and 0.06 below the eBay thumbnail: thin, so see adr/0016 before moving it.
+ * The same cut takes a product shot that is "bright" (mean 0.45 or more, 0.46-0.68 on Amazon, ring 0.62-0.90) from
+ * 60% to 40%, so its backdrop lands where its neighbours' do (adr/0018).
+ */
+const MIN_BACKDROP_BORDER = 0.5;
+
+/**
+ * Only an image that fills its box can have a backdrop, whether its subject is bright or dark. The ring of a
+ * cut-out is its opaque pixels at the edge of the box, whatever the object is: a bright one is judged by what it
+ * paints (adr/0017), not by that ring, and a dark one has no sheet round it to be dimmed (adr/0018, amended
+ * 2026-12-23). The same 0.3 that sets dark art on transparency apart.
+ */
+const MAX_BACKDROP_TRANSPARENT = 0.3;
+
+/**
+ * The mean linear luminance of what an image paints (opaque pixels for a photo; times the opaque share
+ * for a cut-out, whose transparent part shows the page) from which it is "bright" and dimmed to 60%.
+ * It used to be 0.45 over the opaque pixels alone. Of the three matches on nicklevesque.com
+ * (adr/0017): the pale stick scores 0.62 over its opaque pixels and 0.06 over its box, the matchbox 0.45
+ * and 0.21, the burnt one 0.38 and 0.04. The page's own text is 0.79.
+ */
+const MIN_BRIGHT_MEAN = 0.45;
+
 /** Decide what to do with an image from its pixel stats and rendered size (CSS px). */
 export function triageImage(stats: ImageStats, size: {width: number; height: number}, options: Partial<TriageOptions> = {}): Triage {
     const {minSide, minDarkArtSide, photoFormat, minExactTop64} = {...DEFAULT_OPTIONS, ...options};
@@ -368,10 +450,22 @@ export function triageImage(stats: ImageStats, size: {width: number; height: num
     if (stats.nearWhite >= 0.3) {
         return {treatment: 'glare', reason: 'mostly-white'};
     }
-    if (stats.meanY >= 0.45) {
-        return {treatment: 'dim', reason: 'bright'};
+    const whiteBackdrop = stats.borderNearWhite >= MIN_BACKDROP_BORDER;
+    if (stats.meanY >= MIN_BRIGHT_MEAN) {
+        // what an object cut out on transparency paints is its opaque share of the box (the rest is the dark
+        // page): a thin pale one is left alone
+        if (stats.meanY * stats.opaque < MIN_BRIGHT_MEAN) {
+            return {treatment: 'none', reason: 'light-cut-out'};
+        }
+        // bright inside, white all round (a pale product on a studio sheet): the backdrop is the glare, so as hard
+        // as the white shots beside it, not 60% (adr/0018). Not for a cut-out: its ring is only the opaque
+        // pixels at its edge, and a cut-out has no backdrop (adr/0017)
+        return whiteBackdrop && stats.transparent < MAX_BACKDROP_TRANSPARENT ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'dim', reason: 'bright'};
     }
-    return {treatment: 'none', reason: 'ok'};
+    // dark inside, white all round: the backdrop is the glare, as hard as any white product shot. Not for a cut-out,
+    // here either: its ring is the opaque pixels at the edge of the object, so the same shape flipped between
+    // glare and none with the sample side (the matchbox of adr/0017, 0.446-0.450 over its opaque pixels)
+    return whiteBackdrop && stats.transparent < MAX_BACKDROP_TRANSPARENT ? {treatment: 'glare', reason: 'white-backdrop'} : {treatment: 'none', reason: 'ok'};
 }
 
 // --- large light background images: a dark overlay, shown again on hover ----

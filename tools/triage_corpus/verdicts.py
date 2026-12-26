@@ -3,7 +3,7 @@
     python3 -I verdicts.py RUN.json [--timing OLD_RUN.json] [--line-art-flatness 0.35] [--exact64 0.86]
 
 Per image: the verdict at side 64 and the set of verdicts over sides 48/56/64/72/80, flagged when it breaks the
-expectation of its class: products, photos and dark cut-outs must never invert; wordmarks must (rendered >= 48 px).
+expectation of its class: products, photos and cut-outs (dark or light) must never invert; wordmarks must (rendered >= 48 px).
 
 The rule is PORTED below (`verdict`); the stats are the real module's. The two thresholds can be tried with the
 flags (the defaults are the ones in src/utils/image-triage.ts at adr/0003). With the defaults, the port is checked
@@ -15,7 +15,7 @@ import json
 import statistics
 
 SIDES = ["side48", "side56", "side64", "side72", "side80"]
-NEVER = {"product-lossy", "product-lossless", "photo", "dark-cutout"}
+NEVER = {"product-lossy", "product-lossless", "photo", "dark-cutout", "light-cutout"}
 RENDERED_SIDE = 200  # as the tests' BIG: every image treated as rendered big, so the >= 48 px rules apply
 # wordmarks that never enter the dark-art branch: a limit of its entry test (grey lettering, white parts, too little
 # transparency), known and left as it was in adr/0003. Not counted as violations.
@@ -45,7 +45,15 @@ def verdict(s, side, photo):
         return "invert/diagram"
     if s["nearWhite"] >= 0.3:
         return "glare"
-    return "dim" if s["meanY"] >= 0.45 else "none/ok"
+    if s["meanY"] >= 0.45:
+        # what a cut-out paints is its opaque share of the box, the rest is the page (adr/0017)
+        if s["meanY"] * s["opaque"] < 0.45:
+            return "none/light-cut-out"
+        # a bright subject on a white backdrop, not a cut-out (adr/0018)
+        return "glare" if s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "dim"
+    # a dark subject on a white backdrop (adr/0016); runs made before the stat existed lack it
+    # not for a cut-out: its ring is the object's own edge pixels (adr/0018, amended 2026-12-23)
+    return "glare" if s.get("borderNearWhite", 0) >= 0.5 and s["transparent"] < 0.3 else "none/ok"
 
 
 run = json.load(open(args.run))

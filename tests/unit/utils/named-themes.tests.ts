@@ -1,4 +1,4 @@
-import {DEFAULT_THEME} from '../../../src/defaults';
+import {DEFAULT_SETTINGS, DEFAULT_THEME, GOOGLE_DOCS_CONTRAST} from '../../../src/defaults';
 import type {ThemePreset} from '../../../src/definitions';
 import {
     DEFAULT_THEME_ID,
@@ -8,6 +8,7 @@ import {
     defaultThemeLabel,
     deleteNamedTheme,
     editSiteTheme,
+    hasBuiltInSiteTheme,
     hasSiteTweaks,
     nextDefaultTheme,
     nextSiteTheme,
@@ -388,6 +389,81 @@ describe('Reset: a clean slate for the site', () => {
         settings = apply(settings, editSiteTheme(settings, OTHER_URL, 'other.example', {brightness: 70}));
         settings = apply(settings, resetSite(settings, 'https://docs.google.com/'));
         expect(settings.customThemes).toHaveLength(2);
+    });
+
+    describe('a site with a built-in theme (Google Docs and Sheets: Filter+)', () => {
+        const DOCS_URL = 'https://docs.google.com/document/d/abc/edit';
+        const SHEETS_URL = 'https://docs.google.com/spreadsheets/d/abc/edit';
+        const builtIns = () => DEFAULT_SETTINGS.customThemes.map((c) => ({...c, theme: {...c.theme}}));
+
+        // Back to exactly what a fresh install gives the site: its built-in Filter+ entry, nothing to reset.
+        function expectBuiltInFilterPlus(settings: ThemeSettings, url: string) {
+            const fresh = makeSettings({customThemes: builtIns()});
+            expect(resolveSiteTheme(settings, url)).toEqual(resolveSiteTheme(fresh, url));
+            expect(resolveSiteTheme(settings, url).theme).toMatchObject({engine: ThemeEngine.cssFilter, contrast: GOOGLE_DOCS_CONTRAST});
+            expect(siteThemeLabel(settings, url)).toBe(siteThemeLabel(fresh, url));
+            expect(canResetSite(settings, url)).toBe(false);
+        }
+
+        it('starts on Filter+ and has nothing to reset', () => {
+            const settings = makeSettings({customThemes: builtIns()});
+            expectBuiltInFilterPlus(settings, DOCS_URL);
+            expectBuiltInFilterPlus(settings, SHEETS_URL);
+        });
+
+        it('Reset after tweaking brings back the built-in Filter+, not the default', () => {
+            for (const url of [DOCS_URL, SHEETS_URL]) {
+                let settings = makeSettings({customThemes: builtIns()});
+                settings = apply(settings, editSiteTheme(settings, url, 'docs.google.com', {brightness: 70}));
+                expect(resolveSiteTheme(settings, url)).toMatchObject({source: 'custom', theme: {brightness: 70}});
+                expect(canResetSite(settings, url)).toBe(true);
+                settings = apply(settings, resetSite(settings, url));
+                expectBuiltInFilterPlus(settings, url);
+                expect(settings.customThemes).toHaveLength(DEFAULT_SETTINGS.customThemes.length);
+            }
+        });
+
+        it('Reset after picking Dynamic (the default engine) brings it back too', () => {
+            let settings = makeSettings({customThemes: builtIns()});
+            settings = apply(settings, pickSiteEngine(settings, DOCS_URL, 'docs.google.com', ThemeEngine.dynamicTheme));
+            expect(siteThemeLabel(settings, DOCS_URL)).toBe('Dynamic');
+            expect(canResetSite(settings, DOCS_URL)).toBe(true);
+            settings = apply(settings, resetSite(settings, DOCS_URL));
+            expectBuiltInFilterPlus(settings, DOCS_URL);
+        });
+
+        it('Reset after a saved theme brings it back and unpins the theme', () => {
+            let settings = makeSettings({customThemes: builtIns(), presets: [night([])]});
+            settings = apply(settings, assignSiteTheme(settings, DOCS_URL, 'docs.google.com', 'night'));
+            settings = apply(settings, resetSite(settings, DOCS_URL));
+            expectBuiltInFilterPlus(settings, DOCS_URL);
+            expect(settings.presets[0].urls).toEqual([]);
+        });
+
+        it('leaves the other built-in sites and the user\'s other sites alone, and never duplicates', () => {
+            let settings = makeSettings({customThemes: builtIns()});
+            settings = apply(settings, editSiteTheme(settings, OTHER_URL, 'other.example', {brightness: 70}));
+            settings = apply(settings, editSiteTheme(settings, DOCS_URL, 'docs.google.com', {brightness: 70}));
+            settings = apply(settings, resetSite(settings, DOCS_URL));
+            settings = apply(settings, resetSite(settings, DOCS_URL));
+            expect(settings.customThemes).toHaveLength(DEFAULT_SETTINGS.customThemes.length + 1);
+            expect(resolveSiteTheme(settings, OTHER_URL).theme.brightness).toBe(70);
+            expectBuiltInFilterPlus(settings, DOCS_URL);
+        });
+
+        it('does not change the shared built-in definitions', () => {
+            const before = JSON.stringify(DEFAULT_SETTINGS.customThemes);
+            const empty = makeSettings({customThemes: []});
+            const restored = apply(empty, resetSite(empty, DOCS_URL));
+            const tweaked = apply(restored, editSiteTheme(restored, DOCS_URL, 'docs.google.com', {brightness: 10}));
+            expect(tweaked.customThemes[0].theme.brightness).toBe(10);
+            expect(JSON.stringify(DEFAULT_SETTINGS.customThemes)).toBe(before);
+        });
+
+        it('hasBuiltInSiteTheme tells the sites that ship with one', () => {
+            expect(hasBuiltInSiteTheme(DOCS_URL)).toBe(true);
+            expect(hasBuiltInSiteTheme(OTHER_URL)).toBe(false);
+        });
     });
 });
 

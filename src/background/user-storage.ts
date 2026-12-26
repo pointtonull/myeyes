@@ -1,5 +1,5 @@
 import {ThemeEngine} from '../generators/theme-engines';
-import {DEFAULT_SETTINGS, DEFAULT_THEME} from '../defaults';
+import {DEFAULT_SETTINGS, DEFAULT_THEME, GOOGLE_DOCS_CONTRAST} from '../defaults';
 import type {UserSettings} from '../definitions';
 import {debounce} from '../utils/debounce';
 import {PromiseBarrier} from '../utils/promise-barrier';
@@ -93,6 +93,21 @@ export default class UserStorage {
         });
     }
 
+    // Older installs saved the built-in Google Docs entry at full contrast.
+    // A site the user tweaked is no longer builtIn, so it is left alone.
+    private static migrateBuiltInDocsContrast(settings: UserSettings): void {
+        settings?.customThemes?.forEach((c) => {
+            if (
+                c?.builtIn &&
+                c.url?.includes('docs.google.com') &&
+                c.theme?.engine === ThemeEngine.cssFilter &&
+                c.theme.contrast === DEFAULT_THEME.contrast
+            ) {
+                c.theme.contrast = GOOGLE_DOCS_CONTRAST;
+            }
+        });
+    }
+
     private static async loadSettingsFromStorage(): Promise<UserSettings> {
         if (UserStorage.loadBarrier) {
             return await UserStorage.loadBarrier.entry();
@@ -131,6 +146,7 @@ export default class UserStorage {
         if (!local.syncSettings) {
             UserStorage.migrateAutomationSettings(local);
             UserStorage.migrateBuiltInSVGFilterToCSSFilter(local);
+            UserStorage.migrateBuiltInDocsContrast(local);
             UserStorage.fillDefaults(local);
             UserStorage.loadBarrier.resolve(local);
             return local;
@@ -151,6 +167,7 @@ export default class UserStorage {
 
         UserStorage.migrateAutomationSettings($sync);
         UserStorage.migrateBuiltInSVGFilterToCSSFilter($sync);
+        UserStorage.migrateBuiltInDocsContrast($sync);
         UserStorage.fillDefaults($sync);
 
         UserStorage.loadBarrier.resolve($sync);

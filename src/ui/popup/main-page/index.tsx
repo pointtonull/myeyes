@@ -1,7 +1,7 @@
 import {m} from 'malevic';
 import {getContext} from 'malevic/dom';
 
-import type {ViewProps} from '../../../definitions';
+import type {EnhanceResult, ViewProps} from '../../../definitions';
 import {customizeSite, hasSiteTweaks, pickSiteEngine, siteMode} from '../../../utils/named-themes';
 import {SITE_ENABLE_LABELS, getSiteEnableMode, setSiteEnableMode} from '../../../utils/site-enable';
 import type {SiteEnableMode} from '../../../utils/site-enable';
@@ -147,40 +147,70 @@ function MoreButton(props: {onclick: () => void}) {
     );
 }
 
-const ENHANCE_BUSY_MS = 3500;
+// how AI Enhance ended, on its button
+const ENHANCE_MARKS: {[status in EnhanceResult['status']]: {mark: string; label: string}} = {
+    fixed: {mark: '✓', label: 'Fixed'},
+    nothing: {mark: '', label: 'No glare'},
+    failed: {mark: '✗', label: 'Not fixed'},
+};
 
 function AiActions(props: ViewProps) {
     // AI Enhance: find the brightest thing left on this page and fix it
-    // (background/glare-fixer). Progress and result show on the page's OSD,
-    // behind the popup, so the button itself acknowledges the press for a
-    // few seconds. Clean Up is still a stub (aria-disabled, dimmed).
+    // (background/glare-fixer). Progress shows on the page's OSD, which the
+    // popup hides on a phone, so the button also says how it ended, until the
+    // next press or until the popup closes. The reason floats below it (it must
+    // add no height: the pane's height is fixed) until pressed away.
+    // Clean Up is still a stub (aria-disabled, dimmed).
     const context = getContext();
-    const store: {busy?: boolean} = context.store;
+    const store: {busy?: boolean; result?: EnhanceResult | null} = context.store;
     const hint = keyHint(props, 'enhanceSite');
     function enhance() {
         if (store.busy) {
             return;
         }
         store.busy = true;
-        props.actions.enhanceSite();
+        store.result = null;
         context.refresh();
-        setTimeout(() => {
-            store.busy = false;
-            context.refresh();
-        }, ENHANCE_BUSY_MS);
+        props.actions.enhanceSite()
+            .catch((): EnhanceResult => ({status: 'failed', note: 'MyEyes didn\'t answer: try again'}))
+            .then((result) => {
+                store.busy = false;
+                store.result = result;
+                context.refresh();
+            });
     }
+
+    function closeNote() {
+        store.result = {...store.result!, note: ''};
+        context.refresh();
+    }
+    const end = store.result ? ENHANCE_MARKS[store.result.status] : null;
     return (
         <div class="me-ai">
             <button
-                class={{'me-ai__btn': true, 'me-ai__btn--enhance': true, 'me-ai__btn--busy': Boolean(store.busy)}}
-                title={`Sets this site to Enabled, then finds the brightest thing left on the page and fixes it: community styles first, checked with a screenshot${hint}`}
+                class={{
+                    'me-ai__btn': true,
+                    'me-ai__btn--enhance': true,
+                    'me-ai__btn--busy': Boolean(store.busy),
+                    'me-ai__btn--fixed': store.result?.status === 'fixed',
+                    'me-ai__btn--failed': store.result?.status === 'failed',
+                }}
+                title={`Finds the brightest thing left on the page and fixes it: community styles first, checked with a screenshot. A site set to Disabled goes back to Auto first${hint}`}
                 onclick={enhance}
             >
-                <span class="me-ai__icon"><KitIcon name="ai-enhance" /></span>{store.busy ? 'Enhancing…' : 'AI Enhance'}
+                <span class="me-ai__icon">{end?.mark ? <span class="me-ai__mark">{end.mark}</span> : <KitIcon name="ai-enhance" />}</span>
+                {store.busy ? 'Enhancing…' : end ? end.label : 'AI Enhance'}
             </button>
             <button class="me-ai__btn me-ai__btn--clean" aria-disabled="true" title="Clean Up: coming soon (on-device)">
                 <span class="me-ai__icon"><KitIcon name="clean-up" /></span>Clean Up
             </button>
+            <div class="me-ai__note" role="status">
+                {store.result?.note ? (
+                    <button type="button" class="me-ai__result" title="Close this note" onclick={closeNote}>
+                        {store.result.note} <span aria-hidden="true">✕</span>
+                    </button>
+                ) : null}
+            </div>
         </div>
     );
 }

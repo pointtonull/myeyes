@@ -1,4 +1,4 @@
-import type {UserSettings} from '../definitions';
+import type {EnhanceResult, UserSettings} from '../definitions';
 import {ThemeEngine} from '../generators/theme-engines';
 import {measureGlare, toLuma} from '../utils/glare-metric';
 import type {Box, RGBAImage} from '../utils/glare-metric';
@@ -234,21 +234,28 @@ export default class GlareFixer {
         return rankMatches(matches, target).slice(0, 3).map(communityFix);
     }
 
-    static async enhance(tab: chrome.tabs.Tab, url: string, deps: Deps): Promise<void> {
-        if (GlareFixer.running || !tab.id || tab.windowId === undefined) {
-            return;
+    static async enhance(tab: chrome.tabs.Tab, url: string, deps: Deps): Promise<EnhanceResult> {
+        if (GlareFixer.running) {
+            return {status: 'failed', note: 'Still working on the last press: try again in a moment'};
+        }
+        if (!tab.id || tab.windowId === undefined) {
+            return {status: 'failed', note: 'No page to enhance'};
         }
         GlareFixer.running = true;
         const tabId = tab.id;
         const host = getURLHostOrProtocol(url);
         const say = (title: string, note: string) => deps.osd(tabId, {title, host, note, icon: 'custom'});
+        // the last word: on the page's OSD and back to the popup
+        const end = (status: EnhanceResult['status'], title: string, note: string): EnhanceResult => {
+            say(title, note);
+            return {status, note};
+        };
         let applied = '';
         try {
             const theme = resolveSiteTheme(deps.settings(), url).theme;
             // filter engines invert the whole page: a dark fix would come out bright
             if (deps.darkened && (theme.engine === ThemeEngine.cssFilter || theme.engine === ThemeEngine.svgFilter)) {
-                say('AI Enhance', 'Fixes don\'t work with Filter+ yet: switch to Dynamic');
-                return;
+                return end('failed', 'AI Enhance', 'Fixes don\'t work with Filter+ yet: switch to Dynamic');
             }
             say('Looking for glare', 'Finding the brightest thing left');
 
@@ -258,8 +265,7 @@ export default class GlareFixer {
             const {width: W, height: H} = before.image;
             const worst = regions.find((r) => r.width * r.height >= MIN_REGION_SHARE * W * H);
             if (!worst) {
-                say('No glare found', 'Nothing bright is left on screen');
-                return;
+                return end('nothing', 'No glare found', 'Nothing bright is left on screen');
             }
             const regionY = GlareFixer.meanLuminance(before.image, worst);
 
@@ -268,8 +274,7 @@ export default class GlareFixer {
                 .map(([fx, fy]) => [(worst.x + fx * worst.width) / W, (worst.y + fy * worst.height) / H]);
             const found = await GlareFixer.ask<Array<Offender & {index: number}>>(tabId, 'find', {points: pts});
             if (!found?.length) {
-                say('AI Enhance', 'Could not read this page');
-                return;
+                return end('failed', 'AI Enhance', 'Could not read this page');
             }
             const votes = new Map<number, number>();
             found.forEach((o) => votes.set(o.index, (votes.get(o.index) || 0) + 1));
@@ -321,18 +326,17 @@ export default class GlareFixer {
             if (!improved) {
                 deps.changeSettings(removeSiteFix(deps.settings(), host, what));
                 applied = '';
-                say(`Couldn't fix ${what}`, 'Tried, but it stayed bright, so nothing was kept');
-                return;
+                return end('failed', `Couldn't fix ${what}`, 'Tried, but it stayed bright, so nothing was kept');
             }
             applied = '';
             const by = inverted ? 'by cancelling the filter that inverts the page' : chosen.source === 'generated' ? 'with a new rule' : `using "${chosen.label}"`;
-            say(`Fixed ${what}`, `${Math.round(regionY * 100)}% → ${Math.round(afterY * 100)}% brightness, ${by}`);
+            return end('fixed', `Fixed ${what}`, `${Math.round(regionY * 100)}% → ${Math.round(afterY * 100)}% brightness, ${by}`);
         } catch (err) {
             logWarn(`AI Enhance failed: ${String(err)}`);
             if (applied) {
                 deps.changeSettings(removeSiteFix(deps.settings(), host, applied)); // unverified: don't keep it
             }
-            say('AI Enhance', 'Something went wrong; nothing was changed');
+            return end('failed', 'AI Enhance', 'Something went wrong; nothing was changed');
         } finally {
             GlareFixer.running = false;
         }
