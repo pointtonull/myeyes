@@ -77,6 +77,13 @@ What is known:
   submission went on. The contact email `point.to@gmail.com` is public and verified. The EEA trader declaration on the
   Settings page is "non-trader" (Carlos, 2026-12-19; saved through the dashboard). The store listing text is in `chrome-store/listing.md` (its `activeTab` justification
   was entered without the "NOT tested" note, which is for us, not the reviewer).
+- **0.1.8 submitted 2026-12-26** (Carlos: "signed in, go ahead and upload"; the task he wrote said to submit): zip built by
+  `just myeyes publish-chrome v0.1.8` from the tag (`releases/myeyes-0.1.8-chrome-mv3.zip`, 1,244,293 bytes, sha256
+  `4db7fd1b…205e`, permissions as in 0.1.6), the report page tried in Chrome first (adr/0013). Entered with it: **Web history**
+  and **Website content** ticked in the data-use form (the three certifications stay ticked), the `activeTab` and host
+  justifications now say a report is the one case where something leaves the browser, and the description's PRIVATE
+  paragraph is the one in `chrome-store/listing.md` (the old one said nothing is ever sent to the author). Status "Pending
+  review", publish automatically after review. The item had been public at 0.1.6.
 
 ## Revisit when
 
