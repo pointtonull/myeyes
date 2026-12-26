@@ -51,6 +51,12 @@ attached.
 - Pages in a filter mode get no style list: their computed colors are not the ones seen.
 - **With the release that ships this**: update the AMO and Chrome Web Store texts, and tick *Website content* and
   *Web history* in Chrome's data-use form.
+  - Chrome: done with the 0.1.8 submission, 2026-12-26 (adr/0009); the dashboard stays locked while it is in review.
+  - AMO, state on 2026-12-26 (public 0.1.7): the description and the privacy policy there still tell the GitHub-only
+    route. Not applied yet, because both are live at once and would describe a route 0.1.7 does not have. The privacy
+    policy goes up (`amo_submit.py privacy`) no later than the 0.1.8 submit, so that it covers the `websiteContent` the
+    version declares; the description (`amo_submit.py description`, `amo/description.md` already says three unbound
+    commands, as the manifest does) once 0.1.8 is public.
 
 ## Revisit when
 
