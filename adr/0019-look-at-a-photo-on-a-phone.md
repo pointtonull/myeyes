@@ -1,0 +1,90 @@
+# 0019. Looking at a dimmed photo on a phone: one deliberate tap, not a hold
+
+Status: accepted for the route, trigger taken by the author (2026-12-26). Carlos chose the route, "floating button
+only". He left the trigger unmarked, so the armed one-shot tap below is the author's pick and he can change it. His note
+on the form: "maybe an option not to dim photos" (see Revisit when). Nothing here was run on a phone.
+
+## Context
+
+MyEyes! dims photos (adr/0005) and shows one as it is while the pointer rests on it for 350 ms, or Tab focus lands
+on it (`inject/hover-reveal.ts`: the innermost photo only, never one that covers most of the viewport, hidden again
+at once on leaving). A phone has no pointer to rest, so the trick has no trigger there. The Firefox manifest
+already declares Firefox for Android (`gecko_android.strict_min_version` 142), and installs there come from AMO.
+
+What touch does today, read from the code and the Pointer Events rules, **not run on a phone**:
+
+- A finger going down fires `pointerover` (touch pointers do), so the 350 ms timer starts. Lifting fires `pointerout`
+  with no `relatedTarget`, which hides at once. A pan fires `pointercancel` and a `pointerout`, which hides too.
+- A tap (under 350 ms) reveals nothing, and a tap never matches `:focus-visible`.
+- So a finger held still on a dimmed photo probably reveals it until the lift, with the finger covering it, and
+  Firefox for Android's long-press menu (Save image, Open in new tab) probably comes up at about half a second.
+  Neither is known.
+
+What any touch design has to live with:
+
+- A tap on a photo inside a link opens the link, so a plain tap cannot also mean "show me".
+- A long press already belongs to the browser's image and link menu. Blocking it on dimmed photos takes away Save
+  image and Open in new tab on exactly the photos the user may want them for.
+- A double tap zooms. A pinch is how people already look closer, but zoom is not intent to see the photo.
+- Revealing on scroll, or on a photo resting in view, would flash a bright photo with no intent, which is what this
+  add-on exists to stop (adr/0005's photophobia guards).
+- Desktop hover must behave exactly as it does.
+
+Where an action can live on Firefox for Android: an add-on has no toolbar button, keyboard shortcut or context menu
+there. Its popup is in the browser menu under Add-ons, two taps away. The only one-tap place is a small button drawn
+on the page by a content script. A companion experiment (a separate, unpublished add-on of ours) drew such a button
+on real pages on a phone on 2026-12-26: it opens a panel on a tap and snaps to a side edge. Whether another add-on's
+`runtime.sendMessage(id, ...)` reaches a `runtime.onMessageExternal` listener on Android is not checked.
+
+Carlos's voice note of 2026-12-26, word for word as transcribed: "in my eyes else probably we can use the overlay and we
+are researching in the spike". The reading used here is that "the overlay" is that on-page button and "the spike" the
+companion experiment; this is an interpretation he has not confirmed. (In MyEyes! "overlay" also names the dimming
+box-shadow on background images, which is not what the note is about.)
+
+## Decision (proposed)
+
+1. **The mobile reveal is an action, "Look at a photo".** It arms a one-shot mode in the page. The next tap on a
+   dimmed photo reveals that one photo, with the same candidate rules as hover (innermost, never page-sized), and
+   that tap is swallowed so a link around it does not open. A tap on anything else disarms and passes through as
+   normal. The revealed photo is hidden again by the next tap anywhere, any scroll, or the page being hidden. Never
+   more than one photo at a time, never on a timer alone.
+2. **No hold gesture, no page-wide "show photos" switch, no reveal from scrolling or dwelling.** A hold collides with
+   the long-press menu and hides under the finger; a page-wide switch can flash a whole grid at once; the other two
+   have no intent behind them.
+3. **Route: the on-page button of the companion add-on only (Carlos's choice).** MyEyes! gets no popup entry and draws
+   no button of its own, so a page does not get a pile of buttons. The call is a message: the button's add-on sends
+   `runtime.sendMessage(myeyesId, {action: 'look-at-photo'})`; MyEyes!'s background answers only a listed sender id
+   and only known actions (any installed add-on can send), and passes it to the tab's content script.
+4. `hover-reveal.ts` stays as it is for touch pointers until the phone run says what a held finger does. If that
+   already works well enough, this ADR is revised.
+
+## Consequences
+
+- Looking at one photo takes three taps (button, action, photo) against none with a pointer. That is the price of
+  never revealing by accident.
+- **Until the companion add-on is published, a public MyEyes! user on Android has no way to look at a dimmed photo.**
+  This was named in the question Carlos answered, and he chose the route anyway. (The one switch that stops the
+  dimming is `tameImages`, see Revisit when, and it has no control.)
+- The first tap on a photo while armed is taken away from the page once; the armed state has to be visible, and where
+  it shows (on the button, or in the page) is not decided yet.
+- The receiver is new attack surface: the sender allowlist and the closed list of actions are part of the change,
+  not an extra. No new permission is expected (`onMessageExternal` needs none).
+
+## Revisit when
+
+- Carlos's note "maybe an option not to dim photos": the setting exists, `tameImages` (`defaults.ts`, true; it turns
+  image triage off, so bright photos are no longer dimmed and diagrams no longer inverted), but no popup or options
+  control exposes it. A control for it is a way to have no dimming on a phone with nothing to reveal; it was left as
+  a maybe, so it has no task. Say so and one is added.
+- The phone run shows a held finger reveals a photo cleanly, or that the long-press menu always wins. Either changes
+  decision 4, and possibly the whole shape.
+- `onMessageExternal` does not fire on Android: then the route has to change (MyEyes!'s popup, or its own button).
+- Three taps is too many in use: a per-tab "photos at full brightness" switch is the next step, with its flash risk
+  written down first.
+- Carlos wants the long-press menu kept and a hold as well: possible only if the hold is shorter than the menu delay.
+
+## Evidence
+
+Code reading only, 2026-12-26: `src/inject/hover-reveal.ts` (`onPointerOver`, `onPointerOut`, `INTENT_MS`,
+`isKeyboardFocus`), `src/utils/image-triage.ts` (the `REVEAL_ATTR` rule) and `src/manifest-firefox.json`
+(`gecko_android`). `adb devices` listed no phone during this session, so no touch event of any kind was observed.

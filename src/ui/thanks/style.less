@@ -1,0 +1,65 @@
+@import "../theme";
+@import "../shared";
+@import "../popup/main-page/glow";
+
+body {
+    margin: 0;
+}
+
+// a still page: nothing moves, so it looks finished with reduced motion on too
+.thanks {
+    align-items: center;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    isolation: isolate; // the button's glow paints behind it
+    justify-content: center;
+    margin: 0 auto;
+    max-width: 30rem;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+    text-align: center;
+
+    &__mascot {
+        // a soft violet halo behind the blob, drawn by the page, not by the picture
+        background: radial-gradient(closest-side, rgba(139, 92, 246, 0.28), transparent);
+        height: auto;
+        margin-bottom: 0.5rem;
+        max-width: 100%;
+        padding: 1.5rem;
+        width: 17rem;
+    }
+
+    h1 {
+        color: #fbfaff;
+        font-size: 2rem;
+        margin: 0 0 0.5rem;
+    }
+
+    &__lead {
+        color: #fff;
+        font-size: 1.1rem;
+        font-weight: 700;
+        margin: 0 0 0.5rem;
+    }
+
+    &__hint {
+        color: @color-input-fore-placeholder;
+        line-height: 1.5;
+        margin: 0.25rem 0 0.75rem;
+    }
+
+    &__close {
+        .me-gb();
+        .me-gb-hover();
+        .me-gb-primary();
+        border-radius: 1.1rem;
+        color: #ddd6ff;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 700;
+        margin-top: 0.75rem;
+        min-height: 2.35rem;
+        padding: 0.4rem 1.4rem;
+    }
+}

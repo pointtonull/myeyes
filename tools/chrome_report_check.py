@@ -17,7 +17,8 @@ keyboard has been idle, checks Chrome is still in front before every step, and g
 It shows a dark loopback page, presses the toolbar button (that grants `activeTab`), presses the report button in the
 popup, and reads the report page that opens: the screenshot, the details with the extension's version, the buttons.
 With --send it also writes a note and presses "Send to the author", which POSTS TO THE LIVE RECEIVER (adr/0013: it mails
-the author, 20 a day at most; the subject is "MyEyes! report: 127.0.0.1:PORT"): once per release, not in a loop.
+the author, 20 a day at most; the subject is "MyEyes! report: 127.0.0.1:PORT"): once per release, not in a loop. The
+send counts as done when the page says "Sent." or has become the thank-you page.
 Prints JSON, exit 1 when a step failed, 3 when the keyboard was in use (nothing more was sent).
 """
 import argparse
@@ -106,9 +107,11 @@ def send(pid, window, screen, rows):
     button = ui.only(rows, "send button", role="button", label="Send to the author")
     screen.check()
     ui.act("press", pid, window, button)
-    status = ui.wait_for("the status after Send", lambda: next(
-        (t for t in texts(ui.tree(pid, window, depth=40, cap=2500)) if t.startswith(("Sent.", "Not sent"))), None), 40, 1.0)
-    if not status.startswith("Sent."):
+    # a confirmed send replaces the report page with the thank-you page (ui/thanks) from 0.1.9 on; the 0.1.8 build, and the
+    # instant before the replace, say "Sent." on the report page itself
+    status = ui.wait_for("the answer after Send", lambda: next(
+        (t for t in texts(ui.tree(pid, window, depth=40, cap=2500)) if t.startswith(("Thank you", "Sent.", "Not sent"))), None), 40, 1.0)
+    if status.startswith("Not sent"):
         raise ui.Failed(f"the page said {status!r}")
     return status
 

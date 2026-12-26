@@ -30,6 +30,10 @@ attached.
   page still reads note, what would go, press. Not at the top, where one could send without having seen the picture.
 - The POST is `text/plain` (no preflight, which Apps Script cannot answer), with no cookies and no referrer, and counts
   as sent only on `{"ok":true}`.
+- **A confirmed send replaces the page with `ui/thanks`** (2026-12-26): the mascot, "Thank you!", that the report
+  reached the author and that there is no reply, and a Close button (Enter or Esc). `location.replace`, so Back does not
+  return to a form whose draft is gone; the address carries nothing of the report. A refusal or failure stays on the
+  form, with the draft, so the person can try again. The GitHub route is unchanged. The page is still: no animation.
 
 ## Alternatives
 
@@ -80,3 +84,8 @@ attached.
   list and "MyEyes! 0.1.8"; Send answered *Sent*, and the mail arrived with `screenshot.png`, the site as
   `127.0.0.1:PORT` and the "Still light" line. The extension's error list holds only the known `navigate-to` CSP
   warning (adr/0009) and a Chrome deprecation warning about `position-visibility`.
+- Thank-you page, 2026-12-26: the debug Firefox bundles of `ui/report` and `ui/thanks` served over loopback HTTP as plain
+  pages, with `chrome.*` and `fetch` mocked (nothing was posted) and driven in a FoxMCP background tab. Send: one POST,
+  the tab became `ui/thanks` with `history.length` still 1 (`replace`), the mascot loaded, the Close button had focus,
+  Esc and the button each asked `tabs.remove` for the tab. `install-firefox` then loaded the build. Not tried: a real
+  send from the `moz-extension://` page (the live receiver mails the author) and Chrome.
