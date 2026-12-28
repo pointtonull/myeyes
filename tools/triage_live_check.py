@@ -42,6 +42,9 @@ More cases (adr/0005):
                         shouldIgnoreCors starts with `return false;` (`--build-dir`): never the real build.
   --reveal              also hover the subject (after the intent delay) and Tab to it, and print the filter /
                         box-shadow at each step; exits 1 unless it is lifted on hover and focus and back after.
+  --expect-clip INSET   the white bands a site pads a photo with (adr/0021): exits 1 unless the subject's computed
+                        clip-path is this, e.g. `--image-file padded.jpeg --size 466x411 --expect none
+                        --expect-clip 'inset(0% 26.563%)'`, or `none` for a photo with no bands
   --expect dim|glare|overlay|invert|none|pending
 An SVG (--image-file logo.svg, or a cross-origin --image URL) takes the SVG path of the triage.
 A cross-origin test needs a real public https URL: the theme's fetch refuses http, IP hosts, ports and
