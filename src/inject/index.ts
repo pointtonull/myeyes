@@ -1,4 +1,5 @@
 import type {DebugMessageBGtoCS, MessageBGtoCS, MessageCStoBG, MessageCStoUI, MessageUItoCS} from '../definitions';
+import {lookAtPhotoOSD, nothingToLookAtOSD} from '../utils/look-at-photo-osd';
 import {isSystemDarkModeEnabled, runColorSchemeChangeDetector, stopColorSchemeChangeDetector, emulateColorScheme} from '../utils/media-query';
 import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTypeCStoUI, MessageTypeUItoCS} from '../utils/message';
 import {generateUID} from '../utils/uid';
@@ -7,7 +8,7 @@ import {rememberDark, wasDarkLastVisit, writeEnabledForHost} from './cache';
 import {looksDarkForNow, runDarkThemeDetector, stopDarkRecheck, stopDarkThemeDetector} from './detector';
 import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} from './dynamic-theme';
 import {collectCSS} from './dynamic-theme/css-collection';
-import {runHoverReveal, stopHoverReveal} from './hover-reveal';
+import {armLookAtPhoto, runHoverReveal, stopHoverReveal} from './hover-reveal';
 import {runImageTriage, stopImageTriage} from './image-triage';
 import {handleOffenderRequest} from './offender';
 import {collectRedactionMap} from './redaction-map';
@@ -219,6 +220,11 @@ function onMessage(
     }
     if (message.type === MessageTypeUItoCS.STYLE_LIST) {
         sendResponse!(collectStyleList());
+        return;
+    }
+    // adr/0019: sent to every frame of the tab, not to one script, so it comes before the scriptId check
+    if (message.type === MessageTypeBGtoCS.LOOK_AT_PHOTO) {
+        showOSD(armLookAtPhoto() ? lookAtPhotoOSD() : nothingToLookAtOSD());
         return;
     }
 

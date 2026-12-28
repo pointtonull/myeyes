@@ -67,6 +67,20 @@ box-shadow on background images, which is not what the note is about.)
      "photos" from "diagrams" is not done; it would be a second setting for one phone.
    - `isMobile` (`utils/platform.ts`) is the user agent's `Mobile` token. Firefox for Android on a tablet says
      `Tablet`, so a tablet keeps the desktop default (images tamed) and can turn it off in the options.
+6. **The page's side, as built (2026-12-28, the author's picks).** `inject/hover-reveal.ts` holds the mode as a third
+   reveal source next to hover and focus (`armLookAtPhoto()`), and the content script arms it on a
+   `bg-cs-look-at-photo` message (`MessageTypeBGtoCS.LOOK_AT_PHOTO`), sent to every frame of the tab, not to one script.
+   - A tap is a `click` in the capture phase, so a pan, a pinch and a long press are not taps. The tap on a photo is
+     stopped there (`preventDefault` and `stopImmediatePropagation`): no link opens, no click handler runs. The page's own
+     `pointerdown`, `pointerup` and `touchend` handlers still see it. If a lightbox opens from one of those, swallowing
+     them too is the next step.
+   - The tap that hides the photo goes on to the page as any tap does, so a tap on the photo itself, inside a link,
+     hides it and opens the link. A pinch hides nothing (no `click`, and no scroll event on the page), so looking closer
+     works. Any `scroll`, of the page or of anything in it, and the page going to the background, hide it.
+   - **Where the armed state shows: the OSD pill (top frame), "Look at a photo, tap a dimmed photo to see it as it
+     is".** It is up for a moment only, so the armed mode lapses after 30 s (`ARMED_MS`, a choice, not a measured value)
+     rather than stay armed with nothing on screen to say so. A page MyEyes! is not running on says "Nothing to look at"
+     and does not arm. A cue that stays on the photos while armed is the next step if 30 s of nothing is not enough.
 
 ## Consequences
 
@@ -76,8 +90,8 @@ box-shadow on background images, which is not what the note is about.)
   This was named in the question Carlos answered, and he chose the route anyway. Decision 5 softens it on a phone: a
   fresh install there is not dimmed in the first place, so there is nothing to look at. Someone who turns taming on
   there is in the same place until the companion add-on exists.
-- The first tap on a photo while armed is taken away from the page once; the armed state has to be visible, and where
-  it shows (on the button, or in the page) is not decided yet.
+- The first tap on a photo while armed is taken away from the page once; the armed state is shown by the OSD in the
+  page (decision 6), not on the button. The companion add-on's button could show it too, but would have to be told.
 - The receiver is new attack surface: the sender allowlist and the closed list of actions are part of the change,
   not an extra. No new permission is expected (`onMessageExternal` needs none).
 
@@ -105,3 +119,10 @@ Decision 5, 2026-12-26, in a throwaway headless Firefox with a Firefox for Andro
 no image got a verdict. The same run without `--mobile` inverted the control and added the sheet. The General tab of the
 options page, opened in a real Firefox with the debug build, shows "Tame bright images" and its description. That is
 an emulated user agent on desktop Firefox, not a phone.
+
+Decision 6, 2026-12-28: `tests/inject/hover-reveal.tests.ts`, 17 cases in a throwaway headless Firefox 162 (karma), with
+dispatched `click`, `scroll` and `visibilitychange` events: reveal and swallow on the armed tap, one photo only, hide on
+the next tap and on any scroll, disarm on another tap, the 30 s lapse, a photo the finger cannot hit, a page-sized photo
+left alone, hover and look independent. Removing `stopImmediatePropagation` made two of them fail. Dispatched events
+are not a finger: what a real tap, a pinch and a scroll fire on Firefox for Android is not run. The message arriving
+from the background is not built yet (the `onMessageExternal` task), so nothing sends `bg-cs-look-at-photo` today.

@@ -36,6 +36,7 @@ export enum MessageTypeBGtoCS {
     FETCH_RESPONSE = 'bg-cs-fetch-response',
     SHOW_OSD = 'bg-cs-show-osd', // MyEyes!: on-screen confirmation of a keyboard command
     OFFENDER_REQUEST = 'bg-cs-offender-request', // MyEyes!: AI Enhance asks the page (inject/offender)
+    LOOK_AT_PHOTO = 'bg-cs-look-at-photo', // MyEyes!: arm "look at a photo", sent to every frame of the tab (adr/0019)
     UNSUPPORTED_SENDER = 'bg-cs-unsupported-sender'
 }
 
