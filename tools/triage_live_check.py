@@ -88,7 +88,7 @@ const t0 = performance.now();
 const state = () => Object.fromEntries(ids.map((id) => {
     const el = document.getElementById(id);
     const cs = getComputedStyle(el);
-    return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter,
+    return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter, clipPath: cs.clipPath,
                  complete: el.complete, natural: [el.naturalWidth, el.naturalHeight],
                  backgroundImage: cs.backgroundImage.slice(0, 80), boxShadow: cs.boxShadow,
                  overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal'),
@@ -322,6 +322,7 @@ def main() -> int:
     ap.add_argument("--mobile", action="store_true", help="present a Firefox for Android user agent: a fresh install must start with tameImages off (adr/0019), so the theme runs but nothing is dimmed or inverted. No verdict ever comes, so the page waits out its limit: give --timeout 50")
     ap.add_argument("--console", action="store_true", help="print the extension's own console lines (DARK READER ...: why a verdict, what failed)")
     ap.add_argument("--expect", choices=["invert", "dim", "glare", "overlay", "pending", "none"], help="exit 1 unless the image gets this treatment (overlay: --background only)")
+    ap.add_argument("--expect-clip", metavar="INSET", help="exit 1 unless the subject's clip-path is this ('none' for no clip; else the computed value, e.g. 'inset(0% 15.8%)'): white bands hidden (adr/0021)")
     ap.add_argument("--build-dir", type=Path, default=REPO / "build/debug/firefox")
     ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None, help="Firefox binary (default: web-ext's own lookup)")
     ap.add_argument("--timeout", type=int, default=120, help="seconds to wait for the report")
@@ -427,6 +428,12 @@ def main() -> int:
         got_treatment = report["background_treatment"] if background else (report["images"]["subject"]["verdict"] or "none")
         if got_treatment != args.expect:
             print(f"expected {args.expect}, got {got_treatment}", file=sys.stderr)
+            return 1
+    if args.expect_clip:
+        got_clip = report["images"]["subject"]["clipPath"]
+        print(f"clip-path of the subject: {got_clip!r}")
+        if got_clip != args.expect_clip:
+            print(f"expected clip-path {args.expect_clip!r}, got {got_clip!r}", file=sys.stderr)
             return 1
     return 0
 

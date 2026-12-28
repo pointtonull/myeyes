@@ -90,6 +90,40 @@ describe('MyEyes! look at a photo', () => {
         expect(e.defaultPrevented).toBe(true);
     });
 
+    it('finds a photo under a layer of its own card: a stretched link, a caption box', () => {
+        container.innerHTML = '<div style="position: relative; width: 60px; height: 40px;">' +
+            `${photo()}<a href="#opened" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0;"></a></div>`;
+        const link = container.querySelector('a')!;
+        const img = container.querySelector('img')!;
+        armLookAtPhoto();
+        const e = tap(link, img);
+        expect(shown(img)).toBe(true);
+        expect(e.defaultPrevented).toBe(true);
+        expect(reached).toEqual([]);
+    });
+
+    it('leaves a control over a photo its tap: a wishlist button is not "look at it"', () => {
+        container.innerHTML = '<div style="position: relative; width: 60px; height: 40px;">' +
+            `${photo()}<button style="position: absolute; top: 0; left: 0; width: 20px; height: 20px;"><span>♥</span></button></div>`;
+        const heart = container.querySelector('span')!;
+        const img = container.querySelector('img')!;
+        armLookAtPhoto();
+        const e = tap(heart, heart);
+        expect(shown(img)).toBe(false);
+        expect(e.defaultPrevented).toBe(false);
+        expect(reached).toEqual([heart]);
+    });
+
+    it('does not look through a layer that is not of the photo\'s card: a dialog over the page', () => {
+        container.innerHTML = `${photo()}<div style="position: fixed; top: 0; left: 0; right: 0; bottom: 0;"><p>dialog</p></div>`;
+        const dialog = container.querySelector('p')!;
+        const img = container.querySelector('img')!;
+        armLookAtPhoto();
+        const e = tap(dialog.parentElement!, img);
+        expect(shown(img)).toBe(false);
+        expect(e.defaultPrevented).toBe(false);
+    });
+
     it('does not reveal a photo that covers most of the page', () => {
         container.innerHTML = `<a href="#opened">${photo('dim', 'display: block; width: 100vw; height: 100vh;')}</a>`;
         const img = container.querySelector('img')!;

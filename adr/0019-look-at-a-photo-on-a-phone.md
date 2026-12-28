@@ -74,9 +74,22 @@ box-shadow on background images, which is not what the note is about.)
      stopped there (`preventDefault` and `stopImmediatePropagation`): no link opens, no click handler runs. The page's own
      `pointerdown`, `pointerup` and `touchend` handlers still see it. If a lightbox opens from one of those, swallowing
      them too is the next step.
+   - Which photo a tap means: the one it hit or sits in, one the tap cannot hit (`pointer-events: none`, found by where
+     the tap is, as for hover), else one under a layer of its own card (`document.elementsFromPoint`: a stretched link, a
+     caption box, a layer against saving). "Of its own card" is a shared parent that is not the body and not page-sized,
+     so a dialog over the page does not reveal a photo far below it. A tap on a control (`button`, form control,
+     `label`, `summary`, `[role=button]`) keeps its tap whatever lies under it: a wishlist heart on a product photo is
+     not "look at it". Hover is unchanged.
    - The tap that hides the photo goes on to the page as any tap does, so a tap on the photo itself, inside a link,
-     hides it and opens the link. A pinch hides nothing (no `click`, and no scroll event on the page), so looking closer
-     works. Any `scroll`, of the page or of anything in it, and the page going to the background, hide it.
+     hides it and opens the link. Any `scroll`, of the page or of anything in it, and the page going to the background,
+     hide it. That also covers scrolls the page makes by itself (an auto-advancing carousel, scroll anchoring while ads
+     load), so on a busy page a revealed photo may drop back early. A pinch makes no `click`, so it should not hide the
+     photo and looking closer should work, but panning a zoomed page past the layout viewport scrolls the document and
+     would hide it: expected, not observed.
+   - **The message goes to every frame of the tab, so an iframe the tap did not land in stays armed** until its own
+     30 s lapse. A later tap on a photo in that frame would reveal a second photo and swallow that tap, which breaks
+     "never more than one". The sender (the `onMessageExternal` task) must send to the tab with no `scriptId` and no
+     `frameId`; a per-frame disarm is the next step if ad frames make this show.
    - **Where the armed state shows: the OSD pill (top frame), "Look at a photo, tap a dimmed photo to see it as it
      is".** It is up for a moment only, so the armed mode lapses after 30 s (`ARMED_MS`, a choice, not a measured value)
      rather than stay armed with nothing on screen to say so. A page MyEyes! is not running on says "Nothing to look at"
@@ -120,9 +133,11 @@ no image got a verdict. The same run without `--mobile` inverted the control and
 options page, opened in a real Firefox with the debug build, shows "Tame bright images" and its description. That is
 an emulated user agent on desktop Firefox, not a phone.
 
-Decision 6, 2026-12-28: `tests/inject/hover-reveal.tests.ts`, 17 cases in a throwaway headless Firefox 162 (karma), with
+Decision 6, 2026-12-28: `tests/inject/hover-reveal.tests.ts`, 20 cases in a throwaway headless Firefox 162 (karma), with
 dispatched `click`, `scroll` and `visibilitychange` events: reveal and swallow on the armed tap, one photo only, hide on
-the next tap and on any scroll, disarm on another tap, the 30 s lapse, a photo the finger cannot hit, a page-sized photo
-left alone, hover and look independent. Removing `stopImmediatePropagation` made two of them fail. Dispatched events
+the next tap and on any scroll, disarm on another tap, the 30 s lapse, a photo the finger cannot hit, a photo under a
+stretched link of its card, a button over a photo and a dialog over the page left their tap, a page-sized photo left
+alone, hover and look independent. Removing `stopImmediatePropagation` made two of them fail, and the stretched-link
+case failed until `photoUnder` was added. Dispatched events
 are not a finger: what a real tap, a pinch and a scroll fire on Firefox for Android is not run. The message arriving
 from the background is not built yet (the `onMessageExternal` task), so nothing sends `bg-cs-look-at-photo` today.

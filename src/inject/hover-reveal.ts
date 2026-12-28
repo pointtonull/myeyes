@@ -310,10 +310,38 @@ export function armLookAtPhoto(): boolean {
     return true;
 }
 
-/** The dimmed image or overlaid element a tap at (x, y) landed on, also one the tap cannot hit. */
+/** What a tap is for when it lands on one of these: it keeps it, whatever photo lies under it. */
+const CONTROLS = 'button, input, select, textarea, label, summary, [role="button"]';
+
+/** The photo under `layer` at (x, y) that belongs to the same card: they share a parent that is not the page. */
+function photoUnder(layer: Element, x: number, y: number): Element | null {
+    for (const el of document.elementsFromPoint(x, y)) {
+        if (!isRevealable(el)) {
+            continue;
+        }
+        let card: Element | null = el.parentElement;
+        while (card && !card.contains(layer)) {
+            card = card.parentElement;
+        }
+        // a dialog or a fixed bar over the page shares only the body with a photo far below it
+        const ofTheCard = card && card !== document.body && card !== document.documentElement && !isPageSized(card);
+        return ofTheCard && !isPageSized(el) ? el : null;
+    }
+    return null;
+}
+
+/**
+ * The dimmed image or overlaid element a tap at (x, y) landed on: one the tap cannot hit, one it hit or sits
+ * in, else one under a layer of its own card (a stretched link, a caption box, a layer against saving the
+ * photo), unless the tap is for a control.
+ */
 function tappedPhoto(target: EventTarget | null, x: number, y: number): Element | null {
     const cannotHit = target instanceof Element ? findUnhittable(target) : [];
-    return unhittableAt(cannotHit, x, y) || findCandidate(target);
+    const photo = unhittableAt(cannotHit, x, y) || findCandidate(target);
+    if (photo || !(target instanceof Element) || target.closest(CONTROLS)) {
+        return photo;
+    }
+    return photoUnder(target, x, y);
 }
 
 /**
