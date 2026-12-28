@@ -25,6 +25,9 @@
             "matches": [
                 "<all_urls>"
             ],
+            "exclude_matches": [
+                "*://challenges.cloudflare.com/*"
+            ],
             "js": [
                 "inject/proxy.js"
             ],
@@ -36,6 +39,9 @@
         {
             "matches": [
                 "<all_urls>"
+            ],
+            "exclude_matches": [
+                "*://challenges.cloudflare.com/*"
             ],
             "js": [
                 "inject/fallback.js",

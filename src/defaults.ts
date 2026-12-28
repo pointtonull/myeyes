@@ -94,7 +94,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
     }),
     defaultThemeId: 'default', // utils/named-themes DEFAULT_THEME_ID: the built-in `theme`
     siteTweaks: [],
-    tameImages: true,
+    // Off on mobile: a dimmed photo is shown again by a resting pointer (inject/hover-reveal) and a touch screen has none,
+    // so there the dimming would have no way back (adr/0019). Only a fresh install takes this; a saved value stays.
+    tameImages: !isMobile,
     siteFixes: [],
     enabledByDefault: true,
     enabledFor: [],

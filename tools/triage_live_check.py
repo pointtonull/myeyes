@@ -191,6 +191,23 @@ def background_treatment(subject: dict, original: str) -> str:
     return "none"
 
 
+# what Firefox for Android sends; `Mobile` is what utils/platform isMobile reads (a tablet says `Tablet` and is not mobile)
+ANDROID_UA = "Mozilla/5.0 (Android 15; Mobile; rv:150.0) Gecko/150.0 Firefox/150.0"
+
+
+def mobile_problems(report: dict) -> list[str]:
+    """What is wrong with a fresh install on a phone (--mobile): the theme must run, tameImages must be off."""
+    problems = []
+    if not report["theme"]["mode"]:
+        problems.append("the theme did not run (no data-darkreader-mode), so this says nothing about tameImages")
+    if report["theme"]["triageSheet"]:
+        problems.append("the image triage sheet is on: tameImages did not start off")
+    for name, state in report["images"].items():
+        if state["verdict"]:
+            problems.append(f"{name} got the verdict {state['verdict']!r}")
+    return problems
+
+
 def reveal_problems(reveal: dict) -> list[str]:
     """What is wrong with the hover/Tab reveal (inject/hover-reveal): hidden until the intent delay
     is over, shown while hovered or focused, hidden again once the pointer or the focus leaves."""
@@ -302,6 +319,7 @@ def main() -> int:
     ap.add_argument("--placeholder-delay", type=float, default=0, help="seconds the server waits before answering for /placeholder.svg (--lazy-swap): a slow placeholder is analysed after the photo")
     ap.add_argument("--settle", type=int, default=6, help="seconds to wait after the control's verdict before reporting (default 6)")
     ap.add_argument("--reveal", action="store_true", help="after the verdict, hover then Tab-focus the image and report what changed (inject/hover-reveal)")
+    ap.add_argument("--mobile", action="store_true", help="present a Firefox for Android user agent: a fresh install must start with tameImages off (adr/0019), so the theme runs but nothing is dimmed or inverted. No verdict ever comes, so the page waits out its limit: give --timeout 50")
     ap.add_argument("--console", action="store_true", help="print the extension's own console lines (DARK READER ...: why a verdict, what failed)")
     ap.add_argument("--expect", choices=["invert", "dim", "glare", "overlay", "pending", "none"], help="exit 1 unless the image gets this treatment (overlay: --background only)")
     ap.add_argument("--build-dir", type=Path, default=REPO / "build/debug/firefox")
@@ -348,6 +366,8 @@ def main() -> int:
            "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery", NO_RELEASE_PREF]
     if args.console:
         cmd += ["--pref=devtools.console.stdout.content=true"]
+    if args.mobile:
+        cmd += [f"--pref=general.useragent.override={ANDROID_UA}"]
     if args.firefox:
         cmd += ["--firefox", args.firefox]
     log_path = Path(tempfile.mkdtemp(prefix="triage-live-check-")) / "web-ext.log"
@@ -393,6 +413,13 @@ def main() -> int:
         if f"/subject{args.image_file.suffix}" not in painted:
             print("lazy-swap problem: the photo is not what is painted (the placeholder's replacement stayed over it: a late verdict, or a swap the theme never saw)", file=sys.stderr)
             return 1
+    if args.mobile:
+        problems = mobile_problems(report)
+        if problems:
+            print("mobile problems: " + "; ".join(problems), file=sys.stderr)
+            return 1
+        print("mobile: the theme ran and nothing was dimmed or inverted (tameImages started off)")
+        return 0
     if not report["theme"]["triageSheet"] or report["images"]["control"]["verdict"] != "invert":
         print("harness problem: the theme or triage did not run (the control should be inverted)", file=sys.stderr)
         return 1

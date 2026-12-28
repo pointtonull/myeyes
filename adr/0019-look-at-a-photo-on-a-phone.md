@@ -2,7 +2,8 @@
 
 Status: accepted for the route, trigger taken by the author (2026-12-26). Carlos chose the route, "floating button
 only". He left the trigger unmarked, so the armed one-shot tap below is the author's pick and he can change it. His note
-on the form: "maybe an option not to dim photos" (see Revisit when). Nothing here was run on a phone.
+on the form, "maybe an option not to dim photos", became decision 5 (an options-page control, off by default on a
+phone). Nothing here was run on a phone.
 
 ## Context
 
@@ -57,14 +58,24 @@ box-shadow on background images, which is not what the note is about.)
    and only known actions (any installed add-on can send), and passes it to the tab's content script.
 4. `hover-reveal.ts` stays as it is for touch pointers until the phone run says what a held finger does. If that
    already works well enough, this ADR is revised.
+5. **A fresh install on a phone does not tame images (Carlos, 2026-12-26: "options page, but let's make it the default
+   in mobile").** `tameImages` (adr/0005's photo dimming and diagram inversion, one switch) gets a control on the
+   options page's General tab, "Tame bright images", and its default is `!isMobile` (`defaults.ts`). Without a way to
+   look at a dimmed photo, a phone would otherwise have photos it can never see. A saved value is never touched, so
+   only a fresh install, or a stored value that is absent, takes the new default.
+   - The switch is both things at once: turning it off also stops the inversion of white diagrams and logos. Splitting
+     "photos" from "diagrams" is not done; it would be a second setting for one phone.
+   - `isMobile` (`utils/platform.ts`) is the user agent's `Mobile` token. Firefox for Android on a tablet says
+     `Tablet`, so a tablet keeps the desktop default (images tamed) and can turn it off in the options.
 
 ## Consequences
 
 - Looking at one photo takes three taps (button, action, photo) against none with a pointer. That is the price of
   never revealing by accident.
 - **Until the companion add-on is published, a public MyEyes! user on Android has no way to look at a dimmed photo.**
-  This was named in the question Carlos answered, and he chose the route anyway. (The one switch that stops the
-  dimming is `tameImages`, see Revisit when, and it has no control.)
+  This was named in the question Carlos answered, and he chose the route anyway. Decision 5 softens it on a phone: a
+  fresh install there is not dimmed in the first place, so there is nothing to look at. Someone who turns taming on
+  there is in the same place until the companion add-on exists.
 - The first tap on a photo while armed is taken away from the page once; the armed state has to be visible, and where
   it shows (on the button, or in the page) is not decided yet.
 - The receiver is new attack surface: the sender allowlist and the closed list of actions are part of the change,
@@ -72,10 +83,10 @@ box-shadow on background images, which is not what the note is about.)
 
 ## Revisit when
 
-- Carlos's note "maybe an option not to dim photos": the setting exists, `tameImages` (`defaults.ts`, true; it turns
-  image triage off, so bright photos are no longer dimmed and diagrams no longer inverted), but no popup or options
-  control exposes it. A control for it is a way to have no dimming on a phone with nothing to reveal; it was left as
-  a maybe, so it has no task. Say so and one is added.
+- A phone user wants dimmed photos but not the bright diagrams, or the other way round: `tameImages` is one switch for
+  both, and a second one is the next step.
+- A tablet should start untamed too: `isMobile` would need to read `Tablet` as well, which also changes the
+  Edge-mobile automation default that uses it.
 - The phone run shows a held finger reveals a photo cleanly, or that the long-press menu always wins. Either changes
   decision 4, and possibly the whole shape.
 - `onMessageExternal` does not fire on Android: then the route has to change (MyEyes!'s popup, or its own button).
@@ -88,3 +99,9 @@ box-shadow on background images, which is not what the note is about.)
 Code reading only, 2026-12-26: `src/inject/hover-reveal.ts` (`onPointerOver`, `onPointerOut`, `INTENT_MS`,
 `isKeyboardFocus`), `src/utils/image-triage.ts` (the `REVEAL_ATTR` rule) and `src/manifest-firefox.json`
 (`gecko_android`). `adb devices` listed no phone during this session, so no touch event of any kind was observed.
+
+Decision 5, 2026-12-26, in a throwaway headless Firefox with a Firefox for Android user agent
+(`tools/triage_live_check.py --mobile`, fresh profile): the theme ran (`dynamic`, dark), no triage sheet was added and
+no image got a verdict. The same run without `--mobile` inverted the control and added the sheet. The General tab of the
+options page, opened in a real Firefox with the debug build, shows "Tame bright images" and its description. That is
+an emulated user agent on desktop Firefox, not a phone.

@@ -7,11 +7,13 @@ import {ChangeBrowserTheme} from './change-browser-theme';
 import {DetectDarkTheme} from './detect-dark-theme';
 import {EnabledByDefault} from './enabled-by-default';
 import {EnableForPDF} from './enabled-for-pdf';
+import {TameImages} from './tame-images';
 
 export function GeneralTab(props: ViewProps): Malevic.Child {
     return <div class="settings-tab">
         <EnabledByDefault {...props} />
         <DetectDarkTheme {...props} />
+        <TameImages {...props} />
         {isFirefox ? null : <EnableForPDF {...props} />}
         {isFirefox ? <ChangeBrowserTheme {...props} /> : null}
     </div>;
