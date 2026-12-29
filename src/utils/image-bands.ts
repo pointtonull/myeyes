@@ -13,6 +13,7 @@
  * tells padding from a backdrop is that the photo fills the box along one axis: the bands lie on one axis, and
  * the other axis has (almost) none. A floating product has them on both and is left to adr/0016 and adr/0018.
  */
+import type {ImageTreatment} from './image-triage';
 
 /** Edge bands of an image, each as a share of its side (0..1): `left` and `right` of the width, `top` and `bottom` of the height. */
 export interface WhiteBands {
@@ -42,6 +43,34 @@ const MIN_CONTENT = 0.25;
 
 /** The least side, in sample pixels, of a sample the bands are looked for in. */
 const MIN_SAMPLE_SIDE = 16;
+
+/**
+ * How much of the edge of the photo that is left (its ring, `ImageStats.borderNearWhite`) may be light for the
+ * photo to be judged as brighter than the whole file was. A photo of its own with a light backdrop (a product on a
+ * studio sheet that has a thin pure-white margin, adr/0016, adr/0018) is dimmed for that backdrop whatever its margin
+ * is, and would jump to full brightness the moment the margin is hidden: that is the cliff those ADRs removed. Of
+ * 23 padded vivastreet photos the ring of what is left is 0.00-0.32; of the 3 corpus images the bands do not leave
+ * alone, the two a clip would brighten are 0.43 and 0.46. The cut sits between them (adr/0021): thin, move it with
+ * that evidence in front of you.
+ */
+const MAX_BRIGHTER_RING = 0.375;
+
+/** From the darkest: how much of a photo a treatment leaves. */
+const BRIGHTNESS_ORDER: ImageTreatment[] = ['glare', 'dim', 'none'];
+
+/**
+ * The treatment for the photo once its bands are hidden, or null when they are not to be: the photo would be an
+ * `invert` (its white goes dark with the rest, nothing to hide), or it would be shown brighter than the whole file
+ * was and has a light edge of its own. A photo as dark or darker than the whole file is always taken: hiding
+ * white from an image that stays as dim cannot hurt.
+ */
+export function treatmentWithoutBands(whole: ImageTreatment, content: ImageTreatment, contentRing: number): ImageTreatment | null {
+    if (content === 'invert' || whole === 'invert') {
+        return null;
+    }
+    const brighter = BRIGHTNESS_ORDER.indexOf(content) > BRIGHTNESS_ORDER.indexOf(whole);
+    return brighter && contentRing >= MAX_BRIGHTER_RING ? null : content;
+}
 
 function isPaper(data: Uint8ClampedArray | Uint8Array, p: number): boolean {
     return data[p + 3] >= 128 && data[p] >= PAPER_MIN_CHANNEL && data[p + 1] >= PAPER_MIN_CHANNEL && data[p + 2] >= PAPER_MIN_CHANNEL;
@@ -93,7 +122,13 @@ export function findWhiteBands(data: Uint8ClampedArray | Uint8Array, width: numb
     if (1 - sides < MIN_CONTENT || 1 - lines < MIN_CONTENT) {
         return null;
     }
-    return {left: left / width, top: top / height, right: right / width, bottom: bottom / height};
+    // The edge of a band is known to one cell of the sample: the last white cell and the first of the photo are
+    // two samples of a file that changes from one to the other somewhere between them, and a canvas that draws with
+    // no smoothing may pick the cell either side of Pillow's. A band is widened by one cell, so no white is left
+    // beside the clip (1.5 CSS px of it on an 895 px box, with 256 cells, was seen) at the price of one cell of the
+    // photo's own edge.
+    const widen = (cells: number, side: number) => (cells > 0 ? Math.min(cells + 1, side - 1) / side : 0);
+    return {left: widen(left, width), top: widen(top, height), right: widen(right, width), bottom: widen(bottom, height)};
 }
 
 /**

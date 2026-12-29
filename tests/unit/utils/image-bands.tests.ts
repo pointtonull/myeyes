@@ -1,4 +1,4 @@
-import {bandsClipPath, bandsFillBox, contentSize, cropSample, findWhiteBands} from '../../../src/utils/image-bands';
+import {bandsClipPath, bandsFillBox, contentSize, cropSample, findWhiteBands, treatmentWithoutBands} from '../../../src/utils/image-bands';
 import {imageStats, triageImage} from '../../../src/utils/image-triage';
 
 type Px = [number, number, number, number];
@@ -37,22 +37,22 @@ describe('findWhiteBands', () => {
     it('finds the white columns a site pads a portrait with, at both sides', () => {
         const bands = findWhiteBands(padded(64, 56, {l: 10, r: 10}), 64)!;
         expect(bands).not.toBeNull();
-        expect(bands.left).toBeCloseTo(10 / 64);
-        expect(bands.right).toBeCloseTo(10 / 64);
+        expect(bands.left).toBeCloseTo(11 / 64);
+        expect(bands.right).toBeCloseTo(11 / 64);
         expect(bands.top).toBe(0);
         expect(bands.bottom).toBe(0);
     });
 
     it('finds white rows above and below a wide photo', () => {
         const bands = findWhiteBands(padded(64, 64, {t: 9, b: 9}), 64)!;
-        expect(bands.top).toBeCloseTo(9 / 64);
-        expect(bands.bottom).toBeCloseTo(9 / 64);
+        expect(bands.top).toBeCloseTo(10 / 64);
+        expect(bands.bottom).toBeCloseTo(10 / 64);
         expect(bands.left).toBe(0);
     });
 
     it('finds a band at one side only (a photo set against one edge of a white canvas)', () => {
         const bands = findWhiteBands(padded(64, 64, {l: 35}, midPx), 64)!;
-        expect(bands.left).toBeCloseTo(35 / 64);
+        expect(bands.left).toBeCloseTo(36 / 64);
         expect(bands.right).toBe(0);
     });
 
@@ -63,12 +63,12 @@ describe('findWhiteBands', () => {
     it('leaves a photo with a light edge column alone: the run stops at the first column that is not white', () => {
         // a grey line between the padding and the photo: the run from the edge still counts
         const data = sample(64, 64, (x) => (x < 8 || x >= 56 ? jpegWhite() : x === 8 ? [200, 200, 200, 255] : darkPx()));
-        expect(findWhiteBands(data, 64)!.left).toBeCloseTo(8 / 64);
+        expect(findWhiteBands(data, 64)!.left).toBeCloseTo(9 / 64);
     });
 
     it('takes a column with a stray non-white pixel as white (under 1% of it)', () => {
         const data = sample(128, 128, (x, y) => (x < 20 || x >= 108 ? (x === 3 && y === 50 ? [10, 10, 10, 255] : jpegWhite()) : darkPx()));
-        expect(findWhiteBands(data, 128)!.left).toBeCloseTo(20 / 128);
+        expect(findWhiteBands(data, 128)!.left).toBeCloseTo(21 / 128);
     });
 
     it('reports nothing for a photo with no white edge', () => {
@@ -89,9 +89,9 @@ describe('findWhiteBands', () => {
     it('tolerates the margins a photo has of its own on the other axis (a few per cent)', () => {
         const bands = findWhiteBands(padded(100, 100, {l: 19, r: 19, t: 3, b: 3}), 100)!;
         expect(bands).not.toBeNull();
-        expect(bands.left).toBeCloseTo(0.19);
+        expect(bands.left).toBeCloseTo(0.2);
         // the thin rows are found too, and hidden with the rest
-        expect(bands.top).toBeCloseTo(0.03);
+        expect(bands.top).toBeCloseTo(0.04);
     });
 
     it('reports nothing for a white or almost white image: nothing would be left', () => {
@@ -117,6 +117,48 @@ describe('findWhiteBands', () => {
     it('ignores a sample too small to say anything about', () => {
         expect(findWhiteBands(padded(8, 8, {l: 2, r: 2}), 8)).toBeNull();
         expect(findWhiteBands(new Uint8ClampedArray(0), 0)).toBeNull();
+    });
+
+    it('widens each band by one cell, so a sample that missed the true edge by less than a cell leaves no white beside the clip', () => {
+        // the file's padding ends between cell 19 and 20 of 128; the white cells are 0..19, and the clip must reach cell 20
+        const bands = findWhiteBands(padded(128, 128, {l: 20, r: 20}), 128)!;
+        expect(bands.left).toBe(21 / 128);
+        expect(bands.right).toBe(21 / 128);
+        expect(bands.top).toBe(0);
+    });
+
+    it('leaves a side with no band at 0, and never widens a band past the last cell', () => {
+        const bands = findWhiteBands(padded(64, 64, {l: 35}, midPx), 64)!;
+        expect(bands.right).toBe(0);
+        expect(bands.left).toBeLessThan(1);
+    });
+});
+
+describe('treatmentWithoutBands', () => {
+    it('takes the photo\'s own treatment when it is as dark as the whole file\'s or darker: hiding white cannot hurt', () => {
+        expect(treatmentWithoutBands('glare', 'glare', 1)).toBe('glare');
+        expect(treatmentWithoutBands('dim', 'glare', 1)).toBe('glare');
+        expect(treatmentWithoutBands('none', 'none', 0.9)).toBe('none');
+    });
+
+    it('takes a brighter treatment when what is left has no light edge: the padding was what dimmed it (vivastreet)', () => {
+        expect(treatmentWithoutBands('glare', 'none', 0.0)).toBe('none');
+        expect(treatmentWithoutBands('glare', 'none', 0.32)).toBe('none');
+        expect(treatmentWithoutBands('glare', 'dim', 0.18)).toBe('dim');
+        expect(treatmentWithoutBands('dim', 'none', 0.3)).toBe('none');
+    });
+
+    it('refuses a brighter treatment when what is left still has a light edge: a product on a studio sheet with a thin pure-white margin', () => {
+        // the Thelio shot and the shoe detail of the corpus: 0.43 and 0.46
+        expect(treatmentWithoutBands('glare', 'none', 0.43)).toBeNull();
+        expect(treatmentWithoutBands('glare', 'none', 0.46)).toBeNull();
+        expect(treatmentWithoutBands('glare', 'dim', 0.43)).toBeNull();
+        expect(treatmentWithoutBands('dim', 'none', 0.9)).toBeNull();
+    });
+
+    it('leaves an inverted image alone, whichever side of the comparison it is on', () => {
+        expect(treatmentWithoutBands('invert', 'glare', 0)).toBeNull();
+        expect(treatmentWithoutBands('glare', 'invert', 0)).toBeNull();
     });
 });
 

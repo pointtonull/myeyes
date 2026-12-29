@@ -1,4 +1,4 @@
-import {bandsClipPath, bandsFillBox, contentSize, cropSample, findWhiteBands} from '../utils/image-bands';
+import {bandsClipPath, bandsFillBox, contentSize, cropSample, findWhiteBands, treatmentWithoutBands} from '../utils/image-bands';
 import type {WhiteBands} from '../utils/image-bands';
 import {IMAGE_ATTR, imageStats, isPhotoFormat, isSVG, shouldDimWhilePending, sizeSVG, triageCSS, triageImage} from '../utils/image-triage';
 import type {ImageTreatment} from '../utils/image-triage';
@@ -83,7 +83,8 @@ function mark(img: HTMLImageElement, value: ImageTreatment | 'pending') {
     }
 }
 
-function setClip(img: HTMLImageElement, clip: string) {
+/** Hides (or, with '', shows again) what this put on the element's `clip-path`; false when `clip` could not be put there. */
+function setClip(img: HTMLImageElement, clip: string): boolean {
     const ours = clips.get(img);
     if (!clip) {
         if (ours !== undefined) {
@@ -92,17 +93,18 @@ function setClip(img: HTMLImageElement, clip: string) {
             }
             clips.delete(img);
         }
-        return;
+        return true;
     }
     if (ours === clip) {
-        return;
+        return true;
     }
     // a clip the page put on the photo is its own design (a shape, a mask): leave it
     if (ours === undefined && getComputedStyle(img).clipPath !== 'none') {
-        return;
+        return false;
     }
     img.style.setProperty('clip-path', clip, 'important');
     clips.set(img, clip);
+    return true;
 }
 
 /** The pixels a CSS length (`12.5px`) is; 0 for anything else. */
@@ -136,9 +138,13 @@ function watchShape(img: HTMLImageElement, on: boolean) {
 /** Puts the verdict on an element: its treatment, and, when the white bands can be hidden on it, theirs. */
 function apply(img: HTMLImageElement, verdict: Verdict) {
     const {bands} = verdict;
-    const hidden = Boolean(bands) && bandsFit(img);
+    // the photo's own treatment goes with the clip: with bands that stay visible (the page clips the photo itself)
+    // the white is still on show, so the whole file's treatment stands
+    const hidden = Boolean(bands) && bandsFit(img) && setClip(img, bandsClipPath(bands!.insets));
     mark(img, hidden ? bands!.treatment : verdict.treatment);
-    setClip(img, hidden ? bandsClipPath(bands!.insets) : '');
+    if (!hidden) {
+        setClip(img, '');
+    }
     // a box that is not stretched to the image can change shape (a responsive grid): look again then
     watchShape(img, Boolean(bands) && getComputedStyle(img).objectFit !== 'fill');
 }
@@ -282,8 +288,9 @@ function judge(source: Source, url: string, size: {width: number; height: number
         return {treatment};
     }
     const content = cropSample(big.data, big.width, insets, SAMPLE_SIDE);
-    const inner = triageImage(imageStats(content.data, content.width), contentSize(size, insets), options).treatment;
-    return inner === 'invert' ? {treatment} : {treatment, bands: {insets, treatment: inner}};
+    const stats = imageStats(content.data, content.width);
+    const inner = treatmentWithoutBands(treatment, triageImage(stats, contentSize(size, insets), options).treatment, stats.borderNearWhite);
+    return inner ? {treatment, bands: {insets, treatment: inner}} : {treatment};
 }
 
 async function analyse(url: string) {
