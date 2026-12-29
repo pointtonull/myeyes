@@ -48,6 +48,10 @@ The verdict before `load` can be wrong the other way, so there is a re-check aft
   flip     dark when the extension looks, light 2 s later, `load` held back 3 s -> themed again
            at the end. The report prints how long the page was bright (the cost of not waiting
            for `load` before the first verdict)
+  spaflip  a single-page app whose dark view (a class on <html>, as anki-tab's Settings view on ankiweb.net)
+           is judged dark, and which 2.5 s after `load` (well after the re-check above) navigates
+           in the same document (history.pushState) to a light view -> themed again at the end,
+           with no new document and so no new verdict. The report prints how long the page was bright
 
 What a page declares, and how its styles change, must not fool the look without the theme:
   declared   declares dark in every way (meta, property, `dark` class, data-theme), paints white -> themed
@@ -368,6 +372,18 @@ for (let i = 0; i < 32; i++) {
 <img src="/slow.png" width=240 height=160 alt="">
 <script>const CASE = 'flip'; %(script)s
 setTimeout(() => { window.flipAt = Math.round(performance.now() - T0); document.body.classList.add('light'); }, 2000);</script>""",
+    "spaflip": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>spaflip</title>
+<style>%(css)s body{background:#fff;color:#222}
+html.dark-view{background:#111 !important;color-scheme:dark} html.dark-view body{background:#111 !important;color:#ccc !important}</style>
+<script>document.documentElement.classList.add('dark-view')</script>
+<body><h1>A single-page app: dark view, then (same document) a light one</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'spaflip'; %(script)s
+addEventListener('load', () => setTimeout(() => {
+    window.flipAt = Math.round(performance.now() - T0);
+    history.pushState({}, '', '/decks');
+    document.documentElement.classList.remove('dark-view');
+}, 2500));</script>""",
     "slow": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>slow</title>
 <style>%(css)s body{background:#131314;color:#e3e3e3}</style>
 <body><h1>Natively dark, still loading a big picture</h1><img src="/slow.png" width=240 height=160 alt="">
@@ -455,7 +471,7 @@ PAGES["wake"] = """<!doctype html><meta charset=utf-8><script>%(head)s</script><
 # cases that only make sense in Chromium (a service worker that can be stopped): not in a Firefox run
 CHROMIUM_ONLY = {"wake"}
 
-EXPECT_THEMED = {"wake": True, "light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True,
+EXPECT_THEMED = {"wake": True, "light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True, "spaflip": True,
                  "stylus": False, "stylusdark": True, "stylusdecl": True,
                  "revisit": False, "revisitlight": True, "revisitturned": True, "revisitstream": False,
                  "revisitshellturned": True, "revisitdeclared": True,

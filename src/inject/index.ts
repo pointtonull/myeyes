@@ -10,6 +10,7 @@ import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} 
 import {collectCSS} from './dynamic-theme/css-collection';
 import {armLookAtPhoto, runHoverReveal, stopHoverReveal} from './hover-reveal';
 import {runImageTriage, stopImageTriage} from './image-triage';
+import {runExtensionUi, stopExtensionUi} from './extension-ui';
 import {handleOffenderRequest} from './offender';
 import {collectRedactionMap} from './redaction-map';
 import {removeSiteFixes, updateSiteFixes} from './site-fixes';
@@ -49,6 +50,7 @@ function cleanup() {
     cleanDynamicThemeCache();
     stopImageTriage();
     stopHoverReveal();
+    stopExtensionUi();
     removeSiteFixes();
     stopDarkThemeDetector();
     stopDarkRecheck();
@@ -111,6 +113,7 @@ function showTheme(apply: () => void, remove: () => void, detect: boolean, hints
         remove();
         stopImageTriage();
         stopHoverReveal();
+        stopExtensionUi();
         if (remembered) {
             rememberDark(true);
         }
@@ -245,6 +248,11 @@ function onMessage(
             showTheme(() => {
                 removeDynamicTheme();
                 createOrUpdateStyle(css, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'static' : 'filter');
+                if (message.type === MessageTypeBGtoCS.ADD_CSS_FILTER) {
+                    runExtensionUi();
+                } else {
+                    stopExtensionUi();
+                }
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'dynamic' : 'filter');
                 updateSiteFixes(message.data.siteFixes);
@@ -257,6 +265,7 @@ function onMessage(
                 removeDynamicTheme();
                 createOrUpdateSVGFilter(svgMatrix, svgReverseMatrix);
                 createOrUpdateStyle(css, 'filter');
+                stopExtensionUi();
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, 'filter');
                 updateSiteFixes(message.data.siteFixes);
@@ -270,6 +279,7 @@ function onMessage(
             const {theme, fixes, isIFrame, detectDarkTheme, detectorHints, tameImages} = message.data;
             showTheme(() => {
                 removeStyle();
+                stopExtensionUi();
                 createOrUpdateDynamicTheme(theme, fixes, isIFrame);
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, 'dynamic');
@@ -306,6 +316,7 @@ function onMessage(
             removeDynamicTheme();
             stopImageTriage();
             stopHoverReveal();
+            stopExtensionUi();
             // MyEyes!: a page left alone because it is already dark still gets its AI Enhance fixes
             updateSiteFixes(message.data?.siteFixes);
             stopDarkThemeDetector();

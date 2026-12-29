@@ -43,10 +43,12 @@ export function hasFirefoxNewRootBehavior(): boolean {
     );
 }
 
+/** What undoes the page's invert on an element that must keep its own colours (pictures, `INVERT` fixes). */
+export const REVERSE_FILTER = 'invert(100%) hue-rotate(180deg)';
+
 export default function createCSSFilterStyleSheet(config: Theme, url: string, isTopFrame: boolean, fixes: string, index: SiteFixesIndex): string {
     const filterValue = getCSSFilterValue(config)!;
-    const reverseFilterValue = 'invert(100%) hue-rotate(180deg)';
-    return cssFilterStyleSheetTemplate('html', filterValue, reverseFilterValue, config, url, isTopFrame, fixes, index);
+    return cssFilterStyleSheetTemplate('html', filterValue, REVERSE_FILTER, config, url, isTopFrame, fixes, index);
 }
 
 export function cssFilterStyleSheetTemplate(filterRoot: string, filterValue: string, reverseFilterValue: string, config: Theme, url: string, isTopFrame: boolean, fixes: string, index: SiteFixesIndex): string {
