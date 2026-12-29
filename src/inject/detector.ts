@@ -160,7 +160,7 @@ function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () 
     const early = document.readyState !== 'complete';
     callback(darkThemeDetected);
     if (!darkThemeDetected) {
-        scheduleRecheck(callback);
+        scheduleRecheck(callback, onTurnedLight);
     } else if (onTurnedLight) {
         scheduleDarkRecheck(onTurnedLight, early);
     }
@@ -203,15 +203,19 @@ let recheckLoadListener: (() => void) | null = null;
 /**
  * The first check runs as soon as the page has some style, which can be a loading shell that is
  * not what the page ends up as (Calendar's dark theme lands after its scripts run). One more look
- * a moment after the page has loaded; once is enough, a page is not watched for later changes.
+ * a moment after the page has loaded; once is enough, a page judged light is not watched for later
+ * changes. One that turns out dark then is watched like any dark page (watchDarkPage).
  */
-function scheduleRecheck(callback: (hasDarkTheme: boolean) => void) {
+function scheduleRecheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () => void) {
     stopRecheck();
     const later = () => {
         recheckTimer = window.setTimeout(() => {
             recheckTimer = 0;
             if (isAlreadyDark()) {
                 callback(true);
+                if (onTurnedLight) {
+                    watchDarkPage(onTurnedLight);
+                }
             }
         }, RECHECK_DELAY_MS);
     };
@@ -239,7 +243,7 @@ function stopRecheck() {
 
 let darkRecheckTimer = 0;
 let darkRecheckLoadListener: (() => void) | null = null;
-let darkWatchObserver: MutationObserver | null = null;
+let darkWatchObservers: MutationObserver[] = [];
 let darkWatchTimer = 0;
 let darkWatchEvents: (() => void) | null = null;
 
@@ -284,41 +288,59 @@ function scheduleDarkRecheck(onTurnedLight: () => void, early: boolean) {
 }
 
 /**
- * Looks again at a page judged dark whenever it changes: any change of the document (a class on
- * the root, a view swapped in, a style sheet) or of its address (back/forward, a #hash) sets one
- * look going RECHECK_DELAY_MS later, so the new view has been built, and no more than one look per
- * RECHECK_DELAY_MS however busy the page is. A page that is quiet costs nothing: no timer runs
- * until something changes. The first light look calls `onTurnedLight` and ends the watch (the
- * background sends the theme back with the detector switched off, so a page is judged light at most
- * once more). Same look as the one after `load`: pictures count as black.
+ * Looks again at a page judged dark when its look can have changed: an attribute of the root or the
+ * body changed (a class or `data-theme` that switches the page's colours), or the address did (back,
+ * forward, a #hash, or a single-page app's history.pushState, which fires no event but is seen as soon
+ * as the new view changes the document). Either sets one look going RECHECK_DELAY_MS later, so the new
+ * view has been built, and no more than one look per RECHECK_DELAY_MS. A page that only changes its
+ * content (a feed, a clock, a chat) never makes it look, and a quiet page costs no timer. The look
+ * does not trigger itself: it appends and removes a style element on the root (withoutTheme), which
+ * is neither an attribute nor an address change. The first light look calls `onTurnedLight` and ends
+ * the watch (the background sends the theme back with the detector switched off, so a page is judged
+ * light at most once more). Same look as the one after `load`: pictures count as black.
  */
 function watchDarkPage(onTurnedLight: () => void) {
     stopDarkWatch();
+    let lastHref = location.href;
     const lookSoon = () => {
         if (darkWatchTimer) {
             return;
         }
         darkWatchTimer = window.setTimeout(() => {
             darkWatchTimer = 0;
+            lastHref = location.href;
             if (!isAlreadyDark(BLACK)) {
                 stopDarkWatch();
                 onTurnedLight();
             }
         }, RECHECK_DELAY_MS);
     };
-    darkWatchObserver = new MutationObserver(lookSoon);
-    darkWatchObserver.observe(document.documentElement, {attributes: true, childList: true, subtree: true});
+    // not the extension's own marks on the root (the verdict's clean-up removes them)
+    const ours = (name: string | null) => name !== null && /^data-(darkreader|myeyes)/.test(name);
+    const attributes = new MutationObserver((records) => {
+        if (records.some((r) => !ours(r.attributeName))) {
+            lookSoon();
+        }
+    });
+    attributes.observe(document.documentElement, {attributes: true});
+    if (document.body) {
+        attributes.observe(document.body, {attributes: true});
+    }
+    const content = new MutationObserver(() => {
+        if (location.href !== lastHref) {
+            lookSoon();
+        }
+    });
+    content.observe(document.documentElement, {childList: true, subtree: true});
+    darkWatchObservers = [attributes, content];
     darkWatchEvents = lookSoon;
-    // history.pushState fires no event; the mutations above are what a single-page app's navigation shows
     addEventListener('popstate', lookSoon, {passive: true});
     addEventListener('hashchange', lookSoon, {passive: true});
 }
 
 function stopDarkWatch() {
-    if (darkWatchObserver) {
-        darkWatchObserver.disconnect();
-        darkWatchObserver = null;
-    }
+    darkWatchObservers.forEach((observer) => observer.disconnect());
+    darkWatchObservers = [];
     if (darkWatchTimer) {
         clearTimeout(darkWatchTimer);
         darkWatchTimer = 0;

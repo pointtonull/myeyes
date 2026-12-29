@@ -52,6 +52,13 @@ The verdict before `load` can be wrong the other way, so there is a re-check aft
            is judged dark, and which 2.5 s after `load` (well after the re-check above) navigates
            in the same document (history.pushState) to a light view -> themed again at the end,
            with no new document and so no new verdict. The report prints how long the page was bright
+  spaslow  the same, `load` held back 3 s by a picture: judged dark before `load`, so the re-check 1 s after
+           `load` hands over to the watch
+  spalate  the same, for a page judged dark only by the re-check 1 s after `load` (white at the first
+           look, its dark view 0.7 s after `load`) -> themed again at the end
+  darkpoke a dark page whose content changes every 50 ms and whose root class changes once -> left
+           alone, and there are at most two looks in all (the verdict's and the one for the class):
+           content alone must not set the watch looking, nor may its own look
 
 What a page declares, and how its styles change, must not fool the look without the theme:
   declared   declares dark in every way (meta, property, `dark` class, data-theme), paints white -> themed
@@ -384,6 +391,42 @@ addEventListener('load', () => setTimeout(() => {
     history.pushState({}, '', '/decks');
     document.documentElement.classList.remove('dark-view');
 }, 2500));</script>""",
+    "spalate": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>spalate</title>
+<style>%(css)s body{background:#fff;color:#222}
+html.dark-view{background:#111 !important;color-scheme:dark} html.dark-view body{background:#111 !important;color:#ccc !important}</style>
+<body><h1>White, a dark view 0.7 s after `load` (judged dark by the re-check), then a light one</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'spalate'; %(script)s
+addEventListener('load', () => {
+    setTimeout(() => document.documentElement.classList.add('dark-view'), 700);
+    setTimeout(() => {
+        window.flipAt = Math.round(performance.now() - T0);
+        history.pushState({}, '', '/decks');
+        document.documentElement.classList.remove('dark-view');
+    }, 2500);
+});</script>""",
+    "spaslow": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>spaslow</title>
+<style>%(css)s body{background:#fff;color:#222}
+html.dark-view{background:#111 !important;color-scheme:dark} html.dark-view body{background:#111 !important;color:#ccc !important}</style>
+<script>document.documentElement.classList.add('dark-view')</script>
+<body><h1>A single-page app, dark view, `load` held back by a picture, then (same document) a light view</h1>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<img src="/slow.png" width=240 height=160 alt="">
+<script>const CASE = 'spaslow'; %(script)s
+addEventListener('load', () => setTimeout(() => {
+    window.flipAt = Math.round(performance.now() - T0);
+    history.pushState({}, '', '/decks');
+    document.documentElement.classList.remove('dark-view');
+}, 2500));</script>""",
+    "darkpoke": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>darkpoke</title>
+<style>%(css)s body{background:#fff;color:#222}
+html.dark-view{background:#111 !important;color-scheme:dark} html.dark-view body{background:#111 !important;color:#ccc !important}</style>
+<script>document.documentElement.classList.add('dark-view')</script>
+<body><h1>A dark page whose content changes all the time and whose root class changes once</h1><div id=ticker></div>
+<div class=cols><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+<script>const CASE = 'darkpoke'; %(script)s
+setInterval(() => { const t = document.getElementById('ticker'); t.textContent = ''; t.append(document.createElement('span')); }, 50);
+addEventListener('load', () => setTimeout(() => document.documentElement.classList.add('poked'), 2500));</script>""",
     "slow": """<!doctype html><meta charset=utf-8><script>%(head)s</script><title>slow</title>
 <style>%(css)s body{background:#131314;color:#e3e3e3}</style>
 <body><h1>Natively dark, still loading a big picture</h1><img src="/slow.png" width=240 height=160 alt="">
@@ -471,7 +514,7 @@ PAGES["wake"] = """<!doctype html><meta charset=utf-8><script>%(head)s</script><
 # cases that only make sense in Chromium (a service worker that can be stopped): not in a Firefox run
 CHROMIUM_ONLY = {"wake"}
 
-EXPECT_THEMED = {"wake": True, "light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True, "spaflip": True,
+EXPECT_THEMED = {"wake": True, "light": True, "header": True, "chips": False, "dark": False, "warm": False, "slow": False, "stream": False, "late": False, "lazy": False, "icons": False, "flip": True, "spaflip": True, "spalate": True, "spaslow": True, "darkpoke": False,
                  "stylus": False, "stylusdark": True, "stylusdecl": True,
                  "revisit": False, "revisitlight": True, "revisitturned": True, "revisitstream": False,
                  "revisitshellturned": True, "revisitdeclared": True,
@@ -488,6 +531,10 @@ DARK_SCHEME_PREF = "--pref=layout.css.prefers-color-scheme.content-override=0"
 VIEWPORT_CASES = {"slow", "lazy"}
 
 THEME_NODE = "style.darkreader.darkreader--user-agent"
+# the style element every look without the theme puts on the root for a moment (inject/detector.ts withoutTheme)
+STILL_NODE = "style.darkreader.darkreader--still"
+# the cases about the dark watch (a page judged dark is looked at again): they print how many looks there were
+WATCH_CASES = {"spaflip", "spalate", "spaslow", "darkpoke"}
 FALLBACK_NODE = "style.darkreader.darkreader--fallback"
 
 
@@ -698,9 +745,14 @@ def main() -> int:
         wake_problem = ""
         if case == "wake" and not report.get("first", {}).get("themed"):
             wake_problem = "the first visit was not themed: the extension never ran, so the second visit proves nothing"
+        # darkpoke: every look at the page without the theme appends a `still` style element to the root
+        # (withoutTheme), so the number of them is the number of looks. Content that changes all the time
+        # must not set the watch looking, and a look must not set the next one going
+        looks = sum(1 for c in changes if c["what"] == "add" and c["text"] == STILL_NODE)
+        watch_problem = f"the dark watch looked {looks} times, at most 2 expected (the verdict's, and the one for the class change)" if case == "darkpoke" and looks > 2 else ""
         # a case that expects an untouched page would pass just as well with no build there at all
         absent_problem = "the debug build never ran on this page, so the case proves nothing" if marks and not report.get("debugBuild") else ""
-        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem and not revisit_problem and not fade_problem and not wake_problem and not absent_problem else "WRONG"
+        verdict = "ok" if report["finalThemed"] == want and not leftover and not flip_problem and not revisit_problem and not fade_problem and not wake_problem and not watch_problem and not absent_problem else "WRONG"
         failures += verdict == "WRONG"
         print(f"[{case}] {verdict}: expected {'themed' if want else 'left alone'}; {json.dumps(report)}")
         if leftover:
@@ -713,8 +765,12 @@ def main() -> int:
             print(f"[{case}]   {fade_problem}")
         if wake_problem:
             print(f"[{case}]   {wake_problem}")
+        if watch_problem:
+            print(f"[{case}]   {watch_problem}")
         if absent_problem:
             print(f"[{case}]   {absent_problem}")
+        if case in WATCH_CASES:
+            print(f"[{case}]   looks at the page without the theme: {looks}")
         if case in DARK_SCHEME_CASES:
             # the timeline of the second visit, in ms from the page's first script. For a page that is
             # white from its first byte (revisitturned) the time before the first cover is the time it

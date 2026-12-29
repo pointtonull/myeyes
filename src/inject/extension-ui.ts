@@ -1,4 +1,5 @@
 import {REVERSE_FILTER} from '../generators/css-filter';
+import {ThemeEngine} from '../generators/theme-engines';
 
 import {shadowRootOf} from './redaction-map';
 
@@ -17,26 +18,30 @@ import {shadowRootOf} from './redaction-map';
  * popover, the autofill menu and the notifications. The hosts are made when a field is focused or a
  * popover opens, so they are watched for.
  *
- * The popover is in the top layer, and what reaches it depends on where the engine puts its filter
- * (checked in Firefox 162): a filter on `html` reaches the top layer, one on `body` does not. Filter+
- * (CSS filter) is on `html`, so everything is re-inverted. The older SVG filter is on `body` in Firefox:
- * the button is inverted there, a popover is not, so a re-invert would turn it white; a leaf inside a
- * host that is `:popover-open` is left as it is.
+ * The popover is in the top layer, and whether the page's filter reaches it depends on where the engine
+ * puts that filter (checked in Firefox 162): one on `html` reaches the top layer, one on `body` does
+ * not. Filter+ (CSS filter) is on `html`, so everything is re-inverted. The older SVG filter is on `body`
+ * in Firefox (which sends it as a CSS filter too, `ADD_CSS_FILTER`): the button is inverted there, a
+ * popover is not, so a re-invert would turn it white. Where it is not known to reach the top layer
+ * (that one, and Chrome, which was not measured) a leaf inside a host that is `:popover-open` is left
+ * as it is: no worse than before the fix, never white.
  *
  * Only the filter engines run this; Dynamic changes colours on the page's own elements and leaves
  * these alone. Only 1Password's hosts are known: another add-on's would need its own entry in `HOSTS`.
  */
 
-/** The element the engine puts its filter on. */
-export type FilterRoot = 'html' | 'body';
+/** Whether the page's filter is known to reach the top layer: only the CSS filter, in Firefox (on `html`). */
+export function filterReachesTopLayer(engine: ThemeEngine | undefined, firefox: boolean): boolean {
+    return firefox && engine === ThemeEngine.cssFilter;
+}
 
 const HOSTS = ['button', 'menu', 'notification', 'modal', 'uso'].map((part) => `com-1password-${part}`);
 const HOST_SELECTOR = HOSTS.join(', ');
 const STYLE_CLASS = 'darkreader darkreader--myeyes-extension-ui';
 const REVERSE = `filter: ${REVERSE_FILTER} !important;`;
 
-export function extensionUiCSS(filterRoot: FilterRoot): string {
-    if (filterRoot === 'html') {
+export function extensionUiCSS(reachesTopLayer: boolean): string {
+    if (reachesTopLayer) {
         return `#op-button, iframe { ${REVERSE} }`;
     }
     // two rules, not one list: a browser that does not know `:popover-open` drops only the second
@@ -49,6 +54,7 @@ interface Styled {
 }
 
 let watcher: MutationObserver | null = null;
+let running: boolean | null = null; // the argument of the run in force; null when stopped
 const styled = new Map<ShadowRoot, Styled>();
 
 function place(root: ShadowRoot, style: HTMLStyleElement) {
@@ -64,7 +70,7 @@ function restyle(host: Element) {
     }
     const style = document.createElement('style');
     style.className = STYLE_CLASS;
-    style.textContent = EXTENSION_UI_CSS;
+    style.textContent = extensionUiCSS(running!);
     place(root, style);
     // the add-on may clear its root and rebuild it: the rule has to survive that
     const guard = new MutationObserver(() => place(root, style));
@@ -82,10 +88,12 @@ function scan(node: Node) {
     node.querySelectorAll(HOST_SELECTOR).forEach(restyle);
 }
 
-export function runExtensionUi(): void {
-    if (watcher) {
+export function runExtensionUi(reachesTopLayer: boolean): void {
+    if (running === reachesTopLayer) {
         return;
     }
+    stopExtensionUi(); // another engine's rule is in the roots
+    running = reachesTopLayer;
     scan(document.documentElement);
     watcher = new MutationObserver((records) => {
         for (const record of records) {
@@ -98,6 +106,7 @@ export function runExtensionUi(): void {
 export function stopExtensionUi(): void {
     watcher?.disconnect();
     watcher = null;
+    running = null;
     styled.forEach(({style, guard}) => {
         guard.disconnect();
         style.remove();

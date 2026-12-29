@@ -130,14 +130,14 @@ export function styleList(samples: Sample[]): string | null {
     const faint = new Map<string, Entry>();
     for (const {selector, hasText, width, height, themed, page} of samples) {
         if (width >= LIGHT_SIDE && height >= LIGHT_SIDE && (isLight(themed.background) || hasLightGradient(themed.image))) {
-            add(light, `${selector}: background ${hex(themed.background)}, page had ${hex(page.background)}${imageNote(themed.image)}`, width * height);
+            add(light, `${selector}: background ${hex(themed.background)}, without MyEyes! ${hex(page.background)}${imageNote(themed.image)}`, width * height);
         }
         const now = hasText ? textContrast(themed) : null;
         if (now !== null && now < READABLE) {
             const before = textContrast(page);
             // faint in the page's own colors too: not ours to fix
             if (before === null || before >= READABLE) {
-                add(faint, `${selector}: contrast ${now.toFixed(1)}${before === null ? '' : ` (page ${before.toFixed(1)})`}, text ${hex(themed.text)} on ${hex(themed.backdrop)}, page had ${hex(page.text)} on ${hex(page.backdrop)}${imageNote(themed.image)}`, -now);
+                add(faint, `${selector}: contrast ${now.toFixed(1)}${before === null ? '' : ` (without MyEyes! ${before.toFixed(1)})`}, text ${hex(themed.text)} on ${hex(themed.backdrop)}, without MyEyes! ${hex(page.text)} on ${hex(page.backdrop)}${imageNote(themed.image)}`, -now);
             }
         }
     }

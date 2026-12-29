@@ -1,4 +1,5 @@
-import {runExtensionUi, stopExtensionUi} from '../../src/inject/extension-ui';
+import {ThemeEngine} from '../../src/generators/theme-engines';
+import {filterReachesTopLayer, runExtensionUi, stopExtensionUi} from '../../src/inject/extension-ui';
 
 // Filter+: 1Password's own controls keep their colours (src/inject/extension-ui.ts). The page here
 // cannot reach a closed root as a content script does, so the hosts get an open one; the code under
@@ -36,12 +37,12 @@ describe('MyEyes! extension UI under Filter+', () => {
     it('re-inverts the field button of a host that is already there', () => {
         const root = host();
         add(root, '<button id="op-button">1</button>');
-        runExtensionUi();
+        runExtensionUi(true);
         expect(filterOf(root.querySelector('#op-button')!)).toBe(REVERSED);
     });
 
     it('re-inverts what a host gets later: the host, then its button and popover iframe', async () => {
-        runExtensionUi();
+        runExtensionUi(true);
         const root = host('com-1password-uso');
         await next();
         add(root, '<iframe id="op-universal-sign-on"></iframe>');
@@ -53,7 +54,7 @@ describe('MyEyes! extension UI under Filter+', () => {
     });
 
     it('finds a host inside something added later', async () => {
-        runExtensionUi();
+        runExtensionUi(true);
         const wrapper = document.createElement('dialog');
         const root = host('com-1password-menu', wrapper);
         document.body.append(wrapper);
@@ -63,7 +64,7 @@ describe('MyEyes! extension UI under Filter+', () => {
     });
 
     it('puts the rule back when the add-on clears its root', async () => {
-        runExtensionUi();
+        runExtensionUi(true);
         const root = host();
         await next();
         root.replaceChildren();
@@ -73,7 +74,7 @@ describe('MyEyes! extension UI under Filter+', () => {
     });
 
     it('styles a root once, however often its host is added', async () => {
-        runExtensionUi();
+        runExtensionUi(true);
         const root = host();
         await next();
         const el = root.host;
@@ -84,7 +85,7 @@ describe('MyEyes! extension UI under Filter+', () => {
     });
 
     it('leaves other elements, and other add-ons, alone', async () => {
-        runExtensionUi();
+        runExtensionUi(true);
         const other = host('com-other-button');
         add(other, '<iframe></iframe>');
         const page = document.createElement('iframe');
@@ -95,7 +96,7 @@ describe('MyEyes! extension UI under Filter+', () => {
     });
 
     it('takes the rule away when Filter+ stops', async () => {
-        runExtensionUi();
+        runExtensionUi(true);
         const root = host();
         add(root, '<button id="op-button">1</button>');
         await next();
@@ -106,5 +107,62 @@ describe('MyEyes! extension UI under Filter+', () => {
         const later = host('com-1password-modal');
         await next();
         expect(later.querySelector('style')).toBeNull();
+    });
+});
+
+describe('MyEyes! extension UI: does the page filter reach the top layer', () => {
+    it('is known only for the CSS filter in Firefox', () => {
+        expect(filterReachesTopLayer(ThemeEngine.cssFilter, true)).toBe(true);
+        // Firefox sends the SVG filter as a CSS filter on body, which does not reach it
+        expect(filterReachesTopLayer(ThemeEngine.svgFilter, true)).toBe(false);
+        // not measured in Chrome
+        expect(filterReachesTopLayer(ThemeEngine.cssFilter, false)).toBe(false);
+        expect(filterReachesTopLayer(ThemeEngine.svgFilter, false)).toBe(false);
+        expect(filterReachesTopLayer(undefined, true)).toBe(false);
+    });
+});
+
+// a filter on `body` (the SVG filter in Firefox), or one not known to reach the top layer
+describe('MyEyes! extension UI with a filter that may not reach the top layer', () => {
+    it('re-inverts the button and an iframe in the page, and leaves a popover alone', async () => {
+        runExtensionUi(false);
+        const button = host();
+        add(button, '<button id="op-button">1</button>');
+        const menu = host('com-1password-menu');
+        add(menu, '<iframe id="op-menu"></iframe>');
+        const popover = host('com-1password-uso');
+        popover.host.setAttribute('popover', 'manual');
+        (popover.host as HTMLElement).showPopover();
+        add(popover, '<iframe id="op-universal-sign-on"></iframe>');
+        await next();
+        expect(popover.host.matches(':popover-open')).toBe(true);
+        expect(filterOf(button.querySelector('#op-button')!)).toBe(REVERSED);
+        expect(filterOf(menu.querySelector('iframe')!)).toBe(REVERSED);
+        expect(filterOf(popover.querySelector('iframe')!)).toBe('none');
+    });
+
+    it('follows a popover that is closed again', async () => {
+        runExtensionUi(false);
+        const popover = host('com-1password-uso');
+        popover.host.setAttribute('popover', 'manual');
+        add(popover, '<iframe id="op-universal-sign-on"></iframe>');
+        await next();
+        (popover.host as HTMLElement).showPopover();
+        expect(filterOf(popover.querySelector('iframe')!)).toBe('none');
+        (popover.host as HTMLElement).hidePopover();
+        expect(filterOf(popover.querySelector('iframe')!)).toBe(REVERSED);
+    });
+
+    it('changes the rules when the engine changes', async () => {
+        runExtensionUi(false);
+        const popover = host('com-1password-uso');
+        popover.host.setAttribute('popover', 'manual');
+        (popover.host as HTMLElement).showPopover();
+        add(popover, '<iframe></iframe>');
+        await next();
+        expect(filterOf(popover.querySelector('iframe')!)).toBe('none');
+        runExtensionUi(true);
+        expect(popover.querySelectorAll('style').length).toBe(1);
+        expect(filterOf(popover.querySelector('iframe')!)).toBe(REVERSED);
     });
 });

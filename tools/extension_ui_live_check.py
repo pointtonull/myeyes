@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Check that Filter+ gives 1Password's own controls their colours back, in a real Firefox (adr/0022).
+"""Check that the filter engines give 1Password's own controls their colours back, in a real Firefox (adr/0022).
 
 Launches a THROWAWAY headless Firefox (web-ext's temp profile, never your own) with a copy of the debug build whose
 default engine is set to the one asked for, and loads one local test page. Once the theme is on, the page does what
-1Password does: it makes `com-1password-button` and `com-1password-uso` (a popover) hosts with CLOSED shadow roots,
-attaches them, and only then puts a fixed `#op-button` and an `<iframe>` inside. It reads back, from inside the
-browser, what the engine did, and posts it.
+1Password does: it makes `com-1password-button`, `com-1password-menu` and `com-1password-uso` (a popover) hosts with
+CLOSED shadow roots, attaches them, and only then puts a fixed `#op-button` and `<iframe>`s inside. It reads back, from
+inside the browser, what the engine did, and posts it.
 
     python3 tools/extension_ui_live_check.py --build-dir /tmp/scratch/build/debug/firefox            # Filter+
+    python3 tools/extension_ui_live_check.py --build-dir ... --engine svgFilter                     # the older SVG filter
     python3 tools/extension_ui_live_check.py --build-dir ... --engine dynamicTheme                  # must not touch them
 
-Filter+: the page is themed with `data-darkreader-mode="filter"`, and both leaves carry the re-invert and stay where
-they were put (a filter on a host would move the fixed button). Dynamic: nothing is added inside the roots.
+Filter+ (filter on `html`): the page is themed with `data-darkreader-mode="filter"`, and the button and both iframes
+carry the re-invert and stay where they were put (a filter on a host would move the fixed button). SVG filter (on
+`body` in Firefox): the same, except the popover's iframe, which the body's filter does not reach, is left alone.
+Dynamic: nothing is added inside the roots.
 
 Needs the debug build (`node tasks/cli.js build --debug --firefox`), the devDependency web-ext and Firefox.
 Python standard library only. Exit 1 when any expectation fails.
@@ -50,6 +53,14 @@ addEventListener('load', () => setTimeout(() => {
     btn.id = 'op-button';
     btn.style.cssText = 'all: initial; display: block; position: fixed; top: 60px; left: 340px; width: 31px; height: 18px; background: #141414';
     b.root.append(btn);
+    // the autofill menu: a host in the page holding an iframe
+    const m = host('com-1password-menu');
+    document.body.append(m.el);
+    const menuFrame = document.createElement('iframe');
+    menuFrame.id = 'op-menu';
+    menuFrame.src = 'data:text/html,' + encodeURIComponent('<body style="margin:0;background:#141414">');
+    menuFrame.style.cssText = 'position: fixed; top: 200px; left: 100px; width: 200px; height: 60px; border: 0';
+    m.root.append(menuFrame);
     // the sign-in popover: a top-layer host holding an iframe
     const u = host('com-1password-uso');
     u.el.setAttribute('popover', 'manual');
@@ -63,11 +74,12 @@ addEventListener('load', () => setTimeout(() => {
     setTimeout(() => {
         const out = {
             mode: document.documentElement.getAttribute('data-darkreader-mode'),
-            htmlFilter: filterOf(document.documentElement),
-            buttonFilter: filterOf(btn), frameFilter: filterOf(frame),
-            hostFilters: [filterOf(b.el), filterOf(u.el)],
+            htmlFilter: filterOf(document.documentElement), bodyFilter: filterOf(document.body),
+            buttonFilter: filterOf(btn), menuFrameFilter: filterOf(menuFrame), popoverFrameFilter: filterOf(frame),
+            hostFilters: [filterOf(b.el), filterOf(m.el), filterOf(u.el)],
             buttonRect: rect(btn), popoverOpen: u.el.matches(':popover-open'),
-            styles: [b.root.querySelectorAll('style').length, u.root.querySelectorAll('style').length],
+            styles: [b, m, u].map((h) => h.root.querySelectorAll('style').length),
+            rules: [b, m, u].map((h) => [...h.root.querySelectorAll('style')].map((st) => st.textContent)),
         };
         fetch('/report', {method: 'POST', body: JSON.stringify(out)});
     }, 1200);
@@ -91,25 +103,31 @@ def scratch_build(build_dir: Path, engine: str) -> Path:
 def judge(report: dict, engine: str) -> list[str]:
     """What is wrong with the report, one line each."""
     problems = []
-    if engine == "cssFilter":
-        if report["mode"] != "filter":
-            problems.append(f"the page was not in Filter+ (mode {report['mode']!r})")
-        if "invert" not in report["htmlFilter"]:
-            problems.append(f"html has no invert ({report['htmlFilter']!r}): Filter+ is not what ran")
-        for name in ("buttonFilter", "frameFilter"):
-            if report[name] != REVERSED:
-                problems.append(f"{name} is {report[name]!r}, want {REVERSED!r}")
-        if report["styles"] != [1, 1]:
-            problems.append(f"rules inside the roots: {report['styles']}, want one each")
-    else:
+    if engine == "dynamicTheme":
         if report["mode"] != "dynamic":
             problems.append(f"the page was not in Dynamic (mode {report['mode']!r})")
-        for name in ("buttonFilter", "frameFilter"):
+        for name in ("buttonFilter", "menuFrameFilter", "popoverFrameFilter"):
             if report[name] != "none":
                 problems.append(f"{name} is {report[name]!r}, want 'none': Dynamic must leave them alone")
-        if report["styles"] != [0, 0]:
+        if report["styles"] != [0, 0, 0]:
             problems.append(f"rules inside the roots: {report['styles']}, want none")
-    if report["hostFilters"] != ["none", "none"]:
+    else:
+        if report["mode"] != "filter":
+            problems.append(f"the page was not in a filter engine (mode {report['mode']!r})")
+        # Filter+ filters html and reaches the top layer; the SVG filter is on body, which does not
+        on_html = engine == "cssFilter"
+        filtered, bare = ("htmlFilter", "bodyFilter") if on_html else ("bodyFilter", "htmlFilter")
+        if report[filtered] in ("", "none"):
+            problems.append(f"{filtered} is {report[filtered]!r}: the {engine} engine is not what ran")
+        if report[bare] != "none":
+            problems.append(f"{bare} is {report[bare]!r}: the filter is not where {engine} puts it")
+        want = {"buttonFilter": REVERSED, "menuFrameFilter": REVERSED, "popoverFrameFilter": REVERSED if on_html else "none"}
+        for name, value in want.items():
+            if report[name] != value:
+                problems.append(f"{name} is {report[name]!r}, want {value!r}")
+        if report["styles"] != [1, 1, 1]:
+            problems.append(f"rules inside the roots: {report['styles']}, want one each")
+    if report["hostFilters"] != ["none"] * 3:
         problems.append(f"a host got a filter: {report['hostFilters']}")
     if report["buttonRect"] != BUTTON_AT:
         problems.append(f"the fixed button moved: {report['buttonRect']}, want {BUTTON_AT}")
@@ -121,7 +139,7 @@ def judge(report: dict, engine: str) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build-dir", type=Path, default=REPO / "build/debug/firefox")
-    ap.add_argument("--engine", choices=["cssFilter", "dynamicTheme"], default="cssFilter")
+    ap.add_argument("--engine", choices=["cssFilter", "svgFilter", "dynamicTheme"], default="cssFilter")
     ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None)
     ap.add_argument("--timeout", type=int, default=90)
     args = ap.parse_args()

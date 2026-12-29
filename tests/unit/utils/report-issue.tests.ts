@@ -3,6 +3,7 @@ import {join} from 'path';
 
 import {DEFAULT_SETTINGS} from '../../../src/defaults';
 import type {UserSettings} from '../../../src/definitions';
+import {ThemeEngine} from '../../../src/generators/theme-engines';
 import {PAGE_DATA, REPORT_DATA, canReport, consentFrom, dataToSend, draftReport, reportIssueURL, reportPayload, reportedAddress} from '../../../src/utils/report-issue';
 import type {IssueContent, ReportDraft, ReportedPage} from '../../../src/utils/report-issue';
 
@@ -72,6 +73,23 @@ describe('the draft', () => {
         expect(details).toContain('Darkened: no (site set to Disabled)');
         expect(details).toContain('AI Enhance fix: yes');
         expect(details).toContain('Judged already dark: yes');
+    });
+
+    test('the Look line tells the SVG filter from Filter+', () => {
+        const look = (engine: ThemeEngine) => makeDraft(makeSettings({theme: {...DEFAULT_SETTINGS.theme, engine}})).details[1];
+        expect(look(ThemeEngine.cssFilter)).toMatch(/^Look: Filter\+, /);
+        expect(look(ThemeEngine.svgFilter)).toMatch(/^Look: SVG filter, /);
+        expect(look(ThemeEngine.dynamicTheme)).toMatch(/^Look: Dynamic, /);
+    });
+
+    test('a site with its own tweaks names the SVG filter too', () => {
+        const settings = makeSettings({
+            customThemes: [{
+                url: ['broken.example'],
+                theme: {...DEFAULT_SETTINGS.theme, engine: ThemeEngine.svgFilter, brightness: 80},
+            }],
+        });
+        expect(makeDraft(settings).details[1]).toBe('Look: Custom on SVG filter, brightness 80, contrast 100, saturation 100, sepia 0');
     });
 
     test('marks the extension being off and a dev build', () => {

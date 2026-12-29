@@ -15,13 +15,13 @@ describe('the style list', () => {
 
     test('lists a surface still light, with both colors', () => {
         const list = styleList([sample({background: 'rgb(255, 255, 255)', backdrop: 'rgb(255, 255, 255)', text: 'rgb(0, 0, 0)'})]);
-        expect(list).toBe('Still light:\n  div.menu: background #ffffff, page had #ffffff');
+        expect(list).toBe('Still light:\n  div.menu: background #ffffff, without MyEyes! #ffffff');
     });
 
     test('lists a light gradient, never the address of a picture', () => {
         const image = 'linear-gradient(rgb(250, 250, 250), rgb(10, 10, 10)), url("https://private.example/jane.png")';
         const list = styleList([sample({image})])!;
-        expect(list).toContain('div.menu: background #181a1b, page had #ffffff, has a background image');
+        expect(list).toContain('div.menu: background #181a1b, without MyEyes! #ffffff, has a background image');
         expect(list).not.toContain('private.example');
     });
 
@@ -35,7 +35,7 @@ describe('the style list', () => {
 
     test('lists text the theme made hard to read', () => {
         const list = styleList([sample({text: 'rgb(60, 60, 60)'}, {selector: 'p'})])!;
-        expect(list).toMatch(/^Hard to read:\n {2}p: contrast 1\.\d \(page 15\.9\), text #3c3c3c on #181a1b, page had #222222 on #ffffff$/);
+        expect(list).toMatch(/^Hard to read:\n {2}p: contrast 1\.\d \(without MyEyes! 15\.9\), text #3c3c3c on #181a1b, without MyEyes! #222222 on #ffffff$/);
     });
 
     test('leaves out text the page itself made faint, and elements with none', () => {
@@ -52,7 +52,7 @@ describe('the style list', () => {
         const many = Array.from({length: 30}, (_, i) => sample(white, {selector: `li.row-${i}`, width: 100 + i, hasText: false}));
         const list = styleList([...many, sample(white, {selector: 'li.row-29', hasText: false})])!.split('\n');
         expect(list).toHaveLength(22);
-        expect(list[1]).toBe('  li.row-29: background #ffffff, page had #ffffff (×2)');
+        expect(list[1]).toBe('  li.row-29: background #ffffff, without MyEyes! #ffffff (×2)');
         expect(list[21]).toBe('  and 10 more');
     });
 

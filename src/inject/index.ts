@@ -2,6 +2,7 @@ import type {DebugMessageBGtoCS, MessageBGtoCS, MessageCStoBG, MessageCStoUI, Me
 import {lookAtPhotoOSD, nothingToLookAtOSD} from '../utils/look-at-photo-osd';
 import {isSystemDarkModeEnabled, runColorSchemeChangeDetector, stopColorSchemeChangeDetector, emulateColorScheme} from '../utils/media-query';
 import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTypeCStoUI, MessageTypeUItoCS} from '../utils/message';
+import {isFirefox} from '../utils/platform';
 import {generateUID} from '../utils/uid';
 
 import {rememberDark, wasDarkLastVisit, writeEnabledForHost} from './cache';
@@ -10,7 +11,7 @@ import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} 
 import {collectCSS} from './dynamic-theme/css-collection';
 import {armLookAtPhoto, runHoverReveal, stopHoverReveal} from './hover-reveal';
 import {runImageTriage, stopImageTriage} from './image-triage';
-import {runExtensionUi, stopExtensionUi} from './extension-ui';
+import {filterReachesTopLayer, runExtensionUi, stopExtensionUi} from './extension-ui';
 import {handleOffenderRequest} from './offender';
 import {collectRedactionMap} from './redaction-map';
 import {removeSiteFixes, updateSiteFixes} from './site-fixes';
@@ -249,7 +250,7 @@ function onMessage(
                 removeDynamicTheme();
                 createOrUpdateStyle(css, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'static' : 'filter');
                 if (message.type === MessageTypeBGtoCS.ADD_CSS_FILTER) {
-                    runExtensionUi();
+                    runExtensionUi(filterReachesTopLayer(message.data.theme?.engine, isFirefox));
                 } else {
                     stopExtensionUi();
                 }
@@ -265,7 +266,7 @@ function onMessage(
                 removeDynamicTheme();
                 createOrUpdateSVGFilter(svgMatrix, svgReverseMatrix);
                 createOrUpdateStyle(css, 'filter');
-                stopExtensionUi();
+                runExtensionUi(false); // Chrome only (Firefox gets the SVG filter as ADD_CSS_FILTER): top layer not measured
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, 'filter');
                 updateSiteFixes(message.data.siteFixes);
