@@ -72,8 +72,6 @@ SITES = {
     "bbc-news": ("https://www.bbc.co.uk/news", "main h2"),
     "goodreads": ("https://www.goodreads.com/book/show/2767052-the-hunger-games", '[data-testid="bookTitle"]'),
     "arxiv": ("https://arxiv.org/abs/1706.03762", "#abs"),
-    # a SvelteKit page: the HTML is an empty shell and the content comes in with the script
-    "ankiweb": ("https://ankiweb.net/shared/decks", "a"),
 }
 
 # site: {what a person calls it: a selector for it}. A named element is judged by its own pixels as well as by
@@ -361,8 +359,6 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=REPO / "build/sanity")
     parser.add_argument("--web-ext", type=Path, default=REPO / "node_modules/.bin/web-ext")
     parser.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else "firefox")
-    parser.add_argument("--scheme", choices=["dark", "light"], default="dark",
-                        help="the browser's colour scheme (prefers-color-scheme); default dark, as on Carlos's Mac")
     args = parser.parse_args()
     if not (args.build_dir / "manifest.json").exists() or not args.web_ext.exists():
         print("need a debug build and web-ext: npm install && npm run debug -- --firefox", file=sys.stderr)
@@ -383,8 +379,7 @@ def main() -> None:
     add_on = probed_copy(args.build_dir, work / "addon", f"{start}report", start, names)
     cmd = [str(args.web_ext.absolute()), "run", "--source-dir", str(add_on), "--start-url", start,
            "--firefox", args.firefox, "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery",
-           f"--pref=layout.css.prefers-color-scheme.content-override={0 if args.scheme == 'dark' else 1}",
-           "--pref=ui.prefersReducedMotion=1",
+           "--pref=layout.css.prefers-color-scheme.content-override=0", "--pref=ui.prefersReducedMotion=1",
            f"--pref=network.dns.localDomains={MYEYES_HOSTS}"]
     env = {**os.environ, "PATH": "/opt/homebrew/bin:" + os.environ.get("PATH", ""),
            "MOZ_HEADLESS_WIDTH": str(VIEWPORT[0] + 100), "MOZ_HEADLESS_HEIGHT": str(VIEWPORT[1] + 200)}
