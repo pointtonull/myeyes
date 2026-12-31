@@ -47,7 +47,13 @@ function stopWatchingForDocumentVisibility(): void {
 }
 
 export function setDocumentVisibilityListener(callback: () => void): void {
-    const alreadyWatching = Boolean(documentVisibilityListener);
+    // MyEyes!: a second call used to replace the stored closure and keep the first one registered
+    // (`alreadyWatching`). `remove` can only take off the stored closure, so the first one stayed on
+    // the document and the window for good, and re-ran its callback (the theme) on every later focus.
+    // The registered listener and the stored one must be the same function: take the old one off first.
+    if (documentVisibilityListener) {
+        stopWatchingForDocumentVisibility();
+    }
     documentVisibilityListener = () => {
         if (!document.hidden) {
             removeDocumentVisibilityListener();
@@ -55,9 +61,7 @@ export function setDocumentVisibilityListener(callback: () => void): void {
             documentIsVisible_ = true;
         }
     };
-    if (!alreadyWatching) {
-        watchForDocumentVisibility();
-    }
+    watchForDocumentVisibility();
 }
 
 export function removeDocumentVisibilityListener(): void {

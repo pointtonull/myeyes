@@ -62,6 +62,72 @@ describe('document visibility', () => {
         expect(visibility.documentIsVisible()).toBe(true);
     });
 
+    it('runs only the latest callback, once, when the listener is set twice while hidden', async () => {
+        const {doc, win} = fakeDocument(true);
+        const visibility = await loadModule();
+        const first = jest.fn();
+        const second = jest.fn();
+        visibility.setDocumentVisibilityListener(first);
+        visibility.setDocumentVisibilityListener(second);
+
+        doc.hidden = false;
+        doc.dispatchEvent(new Event('visibilitychange'));
+        // later focus events must not run the theme again: the listener is gone once the tab is shown
+        win.dispatchEvent(new Event('focus'));
+        win.dispatchEvent(new Event('pageshow'));
+
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs the same callback once when it is set twice while hidden', async () => {
+        const {doc, win} = fakeDocument(true);
+        const visibility = await loadModule();
+        const callback = jest.fn();
+        visibility.setDocumentVisibilityListener(callback);
+        visibility.setDocumentVisibilityListener(callback);
+
+        doc.hidden = false;
+        doc.dispatchEvent(new Event('visibilitychange'));
+        win.dispatchEvent(new Event('focus'));
+
+        expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes every listener, even one set twice', async () => {
+        const {doc, win} = fakeDocument(true);
+        const visibility = await loadModule();
+        const first = jest.fn();
+        const second = jest.fn();
+        visibility.setDocumentVisibilityListener(first);
+        visibility.setDocumentVisibilityListener(second);
+
+        visibility.removeDocumentVisibilityListener();
+        doc.hidden = false;
+        doc.dispatchEvent(new Event('visibilitychange'));
+        win.dispatchEvent(new Event('focus'));
+        win.dispatchEvent(new Event('pageshow'));
+
+        expect(first).not.toHaveBeenCalled();
+        expect(second).not.toHaveBeenCalled();
+    });
+
+    it('can be set again after it ran or was removed', async () => {
+        const {doc} = fakeDocument(true);
+        const visibility = await loadModule();
+        const first = jest.fn();
+        visibility.setDocumentVisibilityListener(first);
+        visibility.removeDocumentVisibilityListener();
+
+        const second = jest.fn();
+        visibility.setDocumentVisibilityListener(second);
+        doc.hidden = false;
+        doc.dispatchEvent(new Event('visibilitychange'));
+
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledTimes(1);
+    });
+
     it('stays hidden while the tab is hidden, whatever events arrive', async () => {
         const {win} = fakeDocument(true);
         const visibility = await loadModule();
