@@ -242,6 +242,18 @@ export function isMediaRule(rule: CSSRule | null): rule is CSSMediaRule {
     return false;
 }
 
+/**
+ * `rule instanceof CSSLayerBlockRule` is false for a rule that belongs to the page's own realm. In Firefox
+ * the adopted sheets of a shadow root are read through `wrappedJSObject` (adopted-style-manger.ts), so their
+ * rules are the page's objects, not ones of the content script's global. A custom element built with Lit,
+ * as Material Web's text fields are, keeps all its styles in `@layer`s there: none was themed and the
+ * text of skills.google's Day and Year fields stayed #1f1f1f on a dark page.
+ * The interface name in `Symbol.toStringTag` is the same in every realm.
+ */
+function isRuleOfInterface(rule: CSSRule, name: string): boolean {
+    return Object.prototype.toString.call(rule) === `[object ${name}]`;
+}
+
 export function isSupportsRule(rule: CSSRule | null): rule is CSSSupportsRule {
     if (!rule) {
         return false;
@@ -252,7 +264,7 @@ export function isSupportsRule(rule: CSSRule | null): rule is CSSSupportsRule {
     if (supportsRules.has(rule)) {
         return true;
     }
-    if (rule instanceof CSSSupportsRule) {
+    if (isRuleOfInterface(rule, 'CSSSupportsRule')) {
         supportsRules.add(rule);
         return true;
     }
@@ -269,7 +281,7 @@ export function isLayerRule(rule: CSSRule | null): rule is CSSLayerBlockRule {
     if (layerRules.has(rule)) {
         return true;
     }
-    if (isLayerRuleSupported && rule instanceof CSSLayerBlockRule) {
+    if (isLayerRuleSupported && isRuleOfInterface(rule, 'CSSLayerBlockRule')) {
         layerRules.add(rule);
         return true;
     }
@@ -286,7 +298,7 @@ export function isContainerRule(rule: CSSRule | null): rule is CSSContainerRule 
     if (containerRules.has(rule)) {
         return true;
     }
-    if (isContainerRuleSupported && rule instanceof CSSContainerRule) {
+    if (isContainerRuleSupported && isRuleOfInterface(rule, 'CSSContainerRule')) {
         containerRules.add(rule);
         return true;
     }

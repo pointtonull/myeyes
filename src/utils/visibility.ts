@@ -66,5 +66,13 @@ export function removeDocumentVisibilityListener(): void {
 }
 
 export function documentIsVisible(): boolean {
+    // MyEyes!: the flag above is read when the script loads and moved only by the listener, which exists
+    // only once a theme message has come. A page that loads in a hidden tab and is shown before that
+    // (a restored discarded tab, whose theme message comes late) was never told, so the engine would wait
+    // for a "shown" event that had already gone by and the page stayed half drawn until a reload.
+    // Asking the document now cannot report hidden while the tab is shown, which is this file's contract.
+    if (!documentIsVisible_ && !document.hidden) {
+        documentIsVisible_ = true;
+    }
     return documentIsVisible_;
 }

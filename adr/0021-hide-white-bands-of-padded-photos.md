@@ -138,5 +138,9 @@ All with the repo's own code on nearest-neighbour samples (the shell draws with 
   frame read from the corner.
 - Background images and `<picture>` art direction: not looked at.
 - `data-darkreader-mode=filter` was the engine of the vivastreet tabs read on 2026-12-28 in his Firefox, while the
-  report says Dynamic. Both engines work with this change; why the Filter engine ran there is not known and
-  is its own question (a task).
+  report says Dynamic. Both engines work with this change. Answered on 2026-12-29: a report only says the site's
+  engine at that moment, and the engine is a per-site pick he flips with the default `Alt+Shift+T` (or a popup card):
+  with no saved themes the cycle is Dynamic ↔ Filter+, and the second press deletes the pick, so none is left in
+  his settings (read 2026-12-29: default Dynamic, no vivastreet entry). The two 2026-12-27 reports, one minute
+  apart, already said Dynamic then Filter+. No code path moves a Dynamic site to Filter+ by itself; the key press
+  itself was not logged, so that part is inferred.
