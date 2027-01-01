@@ -6,6 +6,7 @@
  * (PRIVACY.md lists it), and only what Firefox's data consent allows (adr/0010).
  */
 import type {TabInfo, UserSettings} from '../definitions';
+import {ThemeEngine} from '../generators/theme-engines';
 
 import {REPO_URL} from './links';
 import {engineName, resolveSiteTheme, siteMode} from './named-themes';
@@ -121,7 +122,8 @@ function yesNo(value: boolean | null): string {
 function detailLines(settings: UserSettings, page: ReportedPage, context: ReportContext): string[] {
     const {url} = page;
     const mode = siteMode(settings, url);
-    const engine = engineName(mode.engine);
+    // engineName files the legacy SVG filter under Filter+, as the cards do; triage needs to tell them apart
+    const engine = mode.engine === ThemeEngine.svgFilter ? 'SVG filter' : engineName(mode.engine);
     const look = {engine, custom: `Custom on ${engine}`, theme: `saved theme on ${engine}`}[mode.card];
     const {brightness, contrast, grayscale, sepia} = resolveSiteTheme(settings, url).theme;
     const enable = SITE_ENABLE_LABELS[getSiteEnableMode(settings, url)];

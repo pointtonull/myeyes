@@ -1,3 +1,5 @@
+import {CHALLENGE_FRAME_PATTERNS} from '../utils/challenge-frames';
+
 import {logWarn} from './utils/log';
 
 declare const __CHROMIUM_MV3__: boolean;
@@ -57,6 +59,7 @@ export default class ContentScriptManager {
                                 matches: [
                                     '<all_urls>',
                                 ],
+                                excludeMatches: [...CHALLENGE_FRAME_PATTERNS], // MyEyes!: adr/0020
                                 allFrames: true,
                                 world: 'MAIN',
                             },
@@ -71,6 +74,7 @@ export default class ContentScriptManager {
                                 matches: [
                                     '<all_urls>',
                                 ],
+                                excludeMatches: [...CHALLENGE_FRAME_PATTERNS], // MyEyes!: adr/0020
                                 allFrames: true,
                                 world: 'ISOLATED',
                             },

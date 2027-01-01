@@ -1,14 +1,17 @@
 import type {DebugMessageBGtoCS, MessageBGtoCS, MessageCStoBG, MessageCStoUI, MessageUItoCS} from '../definitions';
+import {lookAtPhotoOSD, nothingToLookAtOSD} from '../utils/look-at-photo-osd';
 import {isSystemDarkModeEnabled, runColorSchemeChangeDetector, stopColorSchemeChangeDetector, emulateColorScheme} from '../utils/media-query';
 import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTypeCStoUI, MessageTypeUItoCS} from '../utils/message';
+import {isFirefox} from '../utils/platform';
 import {generateUID} from '../utils/uid';
 
 import {rememberDark, wasDarkLastVisit, writeEnabledForHost} from './cache';
 import {looksDarkForNow, runDarkThemeDetector, stopDarkRecheck, stopDarkThemeDetector} from './detector';
 import {createOrUpdateDynamicTheme, removeDynamicTheme, cleanDynamicThemeCache} from './dynamic-theme';
 import {collectCSS} from './dynamic-theme/css-collection';
-import {runHoverReveal, stopHoverReveal} from './hover-reveal';
+import {armLookAtPhoto, runHoverReveal, stopHoverReveal} from './hover-reveal';
 import {runImageTriage, stopImageTriage} from './image-triage';
+import {filterReachesTopLayer, runExtensionUi, stopExtensionUi} from './extension-ui';
 import {handleOffenderRequest} from './offender';
 import {collectRedactionMap} from './redaction-map';
 import {removeSiteFixes, updateSiteFixes} from './site-fixes';
@@ -48,6 +51,7 @@ function cleanup() {
     cleanDynamicThemeCache();
     stopImageTriage();
     stopHoverReveal();
+    stopExtensionUi();
     removeSiteFixes();
     stopDarkThemeDetector();
     stopDarkRecheck();
@@ -110,6 +114,7 @@ function showTheme(apply: () => void, remove: () => void, detect: boolean, hints
         remove();
         stopImageTriage();
         stopHoverReveal();
+        stopExtensionUi();
         if (remembered) {
             rememberDark(true);
         }
@@ -221,6 +226,11 @@ function onMessage(
         sendResponse!(collectStyleList());
         return;
     }
+    // adr/0019: sent to every frame of the tab, not to one script, so it comes before the scriptId check
+    if (message.type === MessageTypeBGtoCS.LOOK_AT_PHOTO) {
+        showOSD(armLookAtPhoto() ? lookAtPhotoOSD() : nothingToLookAtOSD());
+        return;
+    }
 
     if ((message as MessageBGtoCS).scriptId !== scriptId && message.type !== MessageTypeUItoCS.EXPORT_CSS) {
         return;
@@ -239,6 +249,11 @@ function onMessage(
             showTheme(() => {
                 removeDynamicTheme();
                 createOrUpdateStyle(css, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'static' : 'filter');
+                if (message.type === MessageTypeBGtoCS.ADD_CSS_FILTER) {
+                    runExtensionUi(filterReachesTopLayer(message.data.theme?.engine, isFirefox));
+                } else {
+                    stopExtensionUi();
+                }
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, message.type === MessageTypeBGtoCS.ADD_STATIC_THEME ? 'dynamic' : 'filter');
                 updateSiteFixes(message.data.siteFixes);
@@ -251,6 +266,7 @@ function onMessage(
                 removeDynamicTheme();
                 createOrUpdateSVGFilter(svgMatrix, svgReverseMatrix);
                 createOrUpdateStyle(css, 'filter');
+                runExtensionUi(false); // Chrome only (Firefox gets the SVG filter as ADD_CSS_FILTER): top layer not measured
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, 'filter');
                 updateSiteFixes(message.data.siteFixes);
@@ -264,6 +280,7 @@ function onMessage(
             const {theme, fixes, isIFrame, detectDarkTheme, detectorHints, tameImages} = message.data;
             showTheme(() => {
                 removeStyle();
+                stopExtensionUi();
                 createOrUpdateDynamicTheme(theme, fixes, isIFrame);
                 writeEnabledForHost(true);
                 updateImageTriage(tameImages, 'dynamic');
@@ -300,6 +317,7 @@ function onMessage(
             removeDynamicTheme();
             stopImageTriage();
             stopHoverReveal();
+            stopExtensionUi();
             // MyEyes!: a page left alone because it is already dark still gets its AI Enhance fixes
             updateSiteFixes(message.data?.siteFixes);
             stopDarkThemeDetector();

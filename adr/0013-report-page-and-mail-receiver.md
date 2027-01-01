@@ -30,6 +30,10 @@ attached.
   page still reads note, what would go, press. Not at the top, where one could send without having seen the picture.
 - The POST is `text/plain` (no preflight, which Apps Script cannot answer), with no cookies and no referrer, and counts
   as sent only on `{"ok":true}`.
+- **A confirmed send replaces the page with `ui/thanks`** (2026-12-26): the mascot, "Thank you!", that the report
+  reached the author and that there is no reply, and a Close button (Enter or Esc). `location.replace`, so Back does not
+  return to a form whose draft is gone; the address carries nothing of the report. A refusal or failure stays on the
+  form, with the draft, so the person can try again. The GitHub route is unchanged. The page is still: no animation.
 
 ## Alternatives
 
@@ -51,6 +55,12 @@ attached.
 - Pages in a filter mode get no style list: their computed colors are not the ones seen.
 - **With the release that ships this**: update the AMO and Chrome Web Store texts, and tick *Website content* and
   *Web history* in Chrome's data-use form.
+  - Chrome: done with the 0.1.8 submission, 2026-12-26 (adr/0009); the dashboard stays locked while it is in review.
+  - AMO: description and privacy policy applied 2026-12-26 (`amo_submit.py description`, `privacy`), at Carlos's go
+    just before the 0.1.8 deploy; AMO still served 0.1.7 then, so until 0.1.8 is public the listing describes the
+    report page that 0.1.7 does not have. Read back from AMO's public API (a cache-busted fetch; the plain URL stays
+    cached about 6 minutes): the description has the report paragraph and "Three more commands", the policy has
+    "Send to the author".
 
 ## Revisit when
 
@@ -69,4 +79,13 @@ attached.
 - Deployed receiver, 2026-12-20 (Apps Script project *MyEyes! reports*, version 1, asking only to send mail and read the
   address): a POST with a bad site answered `{"ok":false,"error":"bad site"}` and a good one `{"ok":true}`; then Send on
   the report page (Firefox 162, debug build) showed *Sent*, and the mail arrived with `screenshot.png`.
-- **Not tried**: Chrome.
+- Chrome 159, 2026-12-26 (`tools/chrome_report_check.py`, the 0.1.8 zip from the `v0.1.8` tag loaded unpacked in a
+  throwaway Chrome through `chrome.ui_check`): the popup button opened the report page with the screenshot, the style
+  list and "MyEyes! 0.1.8"; Send answered *Sent*, and the mail arrived with `screenshot.png`, the site as
+  `127.0.0.1:PORT` and the "Still light" line. The extension's error list holds only the known `navigate-to` CSP
+  warning (adr/0009) and a Chrome deprecation warning about `position-visibility`.
+- Thank-you page, 2026-12-26: the debug Firefox bundles of `ui/report` and `ui/thanks` served over loopback HTTP as plain
+  pages, with `chrome.*` and `fetch` mocked (nothing was posted) and driven in a FoxMCP background tab. Send: one POST,
+  the tab became `ui/thanks` with `history.length` still 1 (`replace`), the mascot loaded, the Close button had focus,
+  Esc and the button each asked `tabs.remove` for the tab. `install-firefox` then loaded the build. Not tried: a real
+  send from the `moz-extension://` page (the live receiver mails the author) and Chrome.

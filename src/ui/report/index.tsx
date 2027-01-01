@@ -21,7 +21,7 @@ const STATUS_TEXT: Record<Status, string> = {
     editing: '',
     asking: 'Waiting for your answer to Firefox’s question…',
     sending: 'Sending…',
-    sent: 'Sent. Thank you! 💜 You can close this tab.',
+    sent: 'Sent. Thank you! 💜',
     refused: 'Not sent: Firefox did not allow it. Untick what you would rather keep and press again.',
     failed: 'Not sent: the receiver did not take it. Try again, or open a GitHub issue instead.',
 };
@@ -92,6 +92,18 @@ function setStatus(next: Status) {
     render();
 }
 
+/**
+ * The receiver has the report: the page is replaced by the thank-you page. `replace`,
+ * so Back does not return to a form whose draft is gone; nothing of the report goes
+ * to the next page either.
+ */
+function finish(outcome: Status) {
+    setStatus(outcome);
+    if (outcome === 'sent') {
+        location.replace('../thanks/index.html');
+    }
+}
+
 /** A second press while one is under way would send it twice. */
 function isUnderWay(): boolean {
     return status === 'asking' || status === 'sending' || status === 'sent';
@@ -106,7 +118,7 @@ function send() {
     const allowed = ask(dataToSend(chosen));
     setStatus('asking');
     submitReport(allowed, REPORT_ENDPOINT, reportPayload(draft!, chosen, words), () => setStatus('sending'))
-        .then(setStatus);
+        .then(finish);
 }
 
 /** The public route. The form opens whatever Firefox is told, without what it may not carry. */

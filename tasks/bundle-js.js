@@ -68,6 +68,11 @@ const jsEntries = [
         reloadType: reload.UI,
     },
     {
+        src: 'src/ui/thanks/index.tsx',
+        dest: 'ui/thanks/index.js',
+        reloadType: reload.UI,
+    },
+    {
         src: 'src/ui/stylesheet-editor/index.tsx',
         dest: 'ui/stylesheet-editor/index.js',
         reloadType: reload.UI,

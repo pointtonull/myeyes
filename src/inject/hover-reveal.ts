@@ -19,8 +19,15 @@ import {mediaFilterSelectors} from './dynamic-theme/selectors';
  * held down through a product grid, reveals nothing), only the innermost such
  * element under the pointer, and never anything covering most of the viewport
  * (a page background must not flip bright while the mouse moves). Leaving it,
- * moving focus away, or leaving the window hides it at once. Hover and focus
- * reveal independently: ending one doesn't hide what the other still shows.
+ * moving focus away, or leaving the window hides it at once. Hover, focus and
+ * look-at-a-photo reveal independently: ending one doesn't hide what another
+ * still shows.
+ *
+ * Look at a photo (adr/0019): a phone has no pointer to rest, so the user arms a one-shot mode (a
+ * message from the background) and the next tap on a dimmed photo reveals that one photo. That tap
+ * is swallowed, so a link around the photo does not open; a tap on anything else disarms and goes
+ * on as normal. The next tap, any scroll, or the page being hidden shows it dimmed again. Nothing
+ * reveals on a timer or on a hold (adr/0005's photophobia guards).
  */
 
 const INTENT_MS = 350;
@@ -29,6 +36,12 @@ const MAX_VIEWPORT_SHARE = 0.75;
 const MAX_FOCUS_REVEALS = 6;
 /** Elements the pointer cannot hit that are looked at inside the one it hit (a card, not a whole grid). */
 const MAX_UNHITTABLE = 20;
+/**
+ * How long an armed look-at-a-photo mode waits for its tap. The hint that arms it is on screen for a
+ * moment only, so an armed mode must not outlive it for long: a link that silently stops opening
+ * is worse than redoing the arming. A choice, not a measured value.
+ */
+export const ARMED_MS = 30000;
 // a pending image is revealed too: some never get a verdict (adr/0005)
 const DIMMED_IMG = `img[${IMAGE_ATTR}="dim"], img[${IMAGE_ATTR}="glare"], img[${IMAGE_ATTR}="pending"]`;
 
@@ -43,6 +56,10 @@ let unhittable: Element[] = []; // `pointer-events: none` candidates inside the 
 let focusTargets: Element[] = [];
 let focusRevealed: Element[] = [];
 let focusTimer: ReturnType<typeof setTimeout> | null = null;
+// look-at-a-photo state (adr/0019)
+let lookArmed = false;
+let lookRevealed: Element | null = null; // never more than one
+let lookTimer: ReturnType<typeof setTimeout> | null = null;
 // what carries REVEAL_ATTR now
 let applied = new Set<Element>();
 
@@ -111,11 +128,11 @@ function findUnhittable(host: Element): Element[] {
     return found;
 }
 
-/** The smallest of `unhittable` (not page-sized) with the point inside it: the innermost one under the pointer. */
-function unhittableAt(x: number, y: number): Element | null {
+/** The smallest of `list` (not page-sized) with the point inside it: the innermost one under the pointer. */
+function unhittableAt(list: Element[], x: number, y: number): Element | null {
     let best: Element | null = null;
     let bestArea = Infinity;
-    for (const el of unhittable) {
+    for (const el of list) {
         if (!el.isConnected || !isRevealable(el)) {
             continue;
         }
@@ -129,11 +146,14 @@ function unhittableAt(x: number, y: number): Element | null {
     return best;
 }
 
-/** Make REVEAL_ATTR match what hover and focus want shown. */
+/** Make REVEAL_ATTR match what hover, focus and look-at-a-photo want shown. */
 function sync() {
     const wanted = new Set<Element>(focusRevealed);
     if (hoverRevealed) {
         wanted.add(hoverRevealed);
+    }
+    if (lookRevealed) {
+        wanted.add(lookRevealed);
     }
     applied.forEach((el) => wanted.has(el) || el.removeAttribute(REVEAL_ATTR));
     wanted.forEach((el) => applied.has(el) || el.setAttribute(REVEAL_ATTR, ''));
@@ -171,7 +191,7 @@ function setHovered(next: Element | null) {
 
 /** What is under the pointer: an element it cannot hit (inside the one it hit), else what the hit element sits in. */
 function underPointer(target: EventTarget | null, x: number, y: number): Element | null {
-    return unhittableAt(x, y) || findCandidate(target);
+    return unhittableAt(unhittable, x, y) || findCandidate(target);
 }
 
 function onPointerOver(e: PointerEvent) {
@@ -254,10 +274,117 @@ function onFocusOut() {
     hideFocus();
 }
 
+// --- look at a photo (touch, adr/0019) --------------------------------------
+
+function clearLookTimer() {
+    if (lookTimer) {
+        clearTimeout(lookTimer);
+        lookTimer = null;
+    }
+}
+
+function hideLook() {
+    if (lookRevealed) {
+        lookRevealed = null;
+        sync();
+    }
+}
+
+function disarmLook() {
+    clearLookTimer();
+    lookArmed = false;
+}
+
+/**
+ * Arm the one-shot mode: the next tap on a dimmed photo reveals it (and goes no further), any other
+ * tap disarms. False when MyEyes! is not running on this page, so there is nothing to look at.
+ */
+export function armLookAtPhoto(): boolean {
+    if (!active) {
+        return false;
+    }
+    hideLook();
+    clearLookTimer();
+    lookArmed = true;
+    lookTimer = setTimeout(disarmLook, ARMED_MS);
+    return true;
+}
+
+/** What a tap is for when it lands on one of these: it keeps it, whatever photo lies under it. */
+const CONTROLS = 'button, input, select, textarea, label, summary, [role="button"]';
+
+/** The photo under `layer` at (x, y) that belongs to the same card: they share a parent that is not the page. */
+function photoUnder(layer: Element, x: number, y: number): Element | null {
+    for (const el of document.elementsFromPoint(x, y)) {
+        if (!isRevealable(el)) {
+            continue;
+        }
+        let card: Element | null = el.parentElement;
+        while (card && !card.contains(layer)) {
+            card = card.parentElement;
+        }
+        // a dialog or a fixed bar over the page shares only the body with a photo far below it
+        const ofTheCard = card && card !== document.body && card !== document.documentElement && !isPageSized(card);
+        return ofTheCard && !isPageSized(el) ? el : null;
+    }
+    return null;
+}
+
+/**
+ * The dimmed image or overlaid element a tap at (x, y) landed on: one the tap cannot hit, one it hit or sits
+ * in, else one under a layer of its own card (a stretched link, a caption box, a layer against saving the
+ * photo), unless the tap is for a control.
+ */
+function tappedPhoto(target: EventTarget | null, x: number, y: number): Element | null {
+    const cannotHit = target instanceof Element ? findUnhittable(target) : [];
+    const photo = unhittableAt(cannotHit, x, y) || findCandidate(target);
+    if (photo || !(target instanceof Element) || target.closest(CONTROLS)) {
+        return photo;
+    }
+    return photoUnder(target, x, y);
+}
+
+/**
+ * A tap is a `click` (a pan, a pinch and a long press make none). The one that lands on a dimmed photo
+ * while armed is stopped here, before the page or a link around the photo sees it; every other tap
+ * shows the photo dimmed again, disarms, and goes on.
+ */
+function onLookClick(e: MouseEvent) {
+    if (!lookArmed && !lookRevealed) {
+        return;
+    }
+    const wasArmed = lookArmed;
+    disarmLook();
+    hideLook();
+    const photo = wasArmed ? tappedPhoto(e.target, e.clientX, e.clientY) : null;
+    if (!photo) {
+        return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    lookRevealed = photo;
+    sync();
+}
+
+/** A scroll of the page or of anything in it hides the photo again (an armed mode stays armed). */
+function onLookScroll() {
+    hideLook();
+}
+
+/** The page went to the background: nothing stays shown or armed. */
+function onLookHidden() {
+    if (document.visibilityState === 'hidden') {
+        disarmLook();
+        hideLook();
+    }
+}
+
 function hideAll() {
     unhittable = [];
     hideHover();
     hideFocus();
+    disarmLook();
+    hideLook();
 }
 
 export function runHoverReveal(): void {
@@ -271,6 +398,10 @@ export function runHoverReveal(): void {
     document.addEventListener('focusin', onFocusIn, {passive: true, capture: true});
     document.addEventListener('focusout', onFocusOut, {passive: true, capture: true});
     window.addEventListener('blur', hideAll);
+    // not passive: the tap that reveals a photo is stopped before a link around it opens
+    window.addEventListener('click', onLookClick, {capture: true});
+    document.addEventListener('scroll', onLookScroll, {passive: true, capture: true});
+    document.addEventListener('visibilitychange', onLookHidden);
 }
 
 export function stopHoverReveal(): void {
@@ -282,4 +413,7 @@ export function stopHoverReveal(): void {
     document.removeEventListener('focusin', onFocusIn, {capture: true});
     document.removeEventListener('focusout', onFocusOut, {capture: true});
     window.removeEventListener('blur', hideAll);
+    window.removeEventListener('click', onLookClick, {capture: true});
+    document.removeEventListener('scroll', onLookScroll, {capture: true});
+    document.removeEventListener('visibilitychange', onLookHidden);
 }

@@ -42,6 +42,9 @@ More cases (adr/0005):
                         shouldIgnoreCors starts with `return false;` (`--build-dir`): never the real build.
   --reveal              also hover the subject (after the intent delay) and Tab to it, and print the filter /
                         box-shadow at each step; exits 1 unless it is lifted on hover and focus and back after.
+  --expect-clip INSET   the white bands a site pads a photo with (adr/0021): exits 1 unless the subject's computed
+                        clip-path is this, e.g. `--image-file padded.jpeg --size 466x411 --expect none
+                        --expect-clip 'inset(0% 26.563%)'`, or `none` for a photo with no bands
   --expect dim|glare|overlay|invert|none|pending
 An SVG (--image-file logo.svg, or a cross-origin --image URL) takes the SVG path of the triage.
 A cross-origin test needs a real public https URL: the theme's fetch refuses http, IP hosts, ports and
@@ -88,7 +91,7 @@ const t0 = performance.now();
 const state = () => Object.fromEntries(ids.map((id) => {
     const el = document.getElementById(id);
     const cs = getComputedStyle(el);
-    return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter,
+    return [id, {verdict: el.getAttribute('data-myeyes-image'), filter: cs.filter, clipPath: cs.clipPath,
                  complete: el.complete, natural: [el.naturalWidth, el.naturalHeight],
                  backgroundImage: cs.backgroundImage.slice(0, 80), boxShadow: cs.boxShadow,
                  overlayMark: el.hasAttribute('data-myeyes-overlay'), revealed: el.hasAttribute('data-myeyes-reveal'),
@@ -189,6 +192,23 @@ def background_treatment(subject: dict, original: str) -> str:
     if original not in subject["backgroundImage"]:
         return "invert"
     return "none"
+
+
+# what Firefox for Android sends; `Mobile` is what utils/platform isMobile reads (a tablet says `Tablet` and is not mobile)
+ANDROID_UA = "Mozilla/5.0 (Android 15; Mobile; rv:150.0) Gecko/150.0 Firefox/150.0"
+
+
+def mobile_problems(report: dict) -> list[str]:
+    """What is wrong with a fresh install on a phone (--mobile): the theme must run, tameImages must be off."""
+    problems = []
+    if not report["theme"]["mode"]:
+        problems.append("the theme did not run (no data-darkreader-mode), so this says nothing about tameImages")
+    if report["theme"]["triageSheet"]:
+        problems.append("the image triage sheet is on: tameImages did not start off")
+    for name, state in report["images"].items():
+        if state["verdict"]:
+            problems.append(f"{name} got the verdict {state['verdict']!r}")
+    return problems
 
 
 def reveal_problems(reveal: dict) -> list[str]:
@@ -302,8 +322,10 @@ def main() -> int:
     ap.add_argument("--placeholder-delay", type=float, default=0, help="seconds the server waits before answering for /placeholder.svg (--lazy-swap): a slow placeholder is analysed after the photo")
     ap.add_argument("--settle", type=int, default=6, help="seconds to wait after the control's verdict before reporting (default 6)")
     ap.add_argument("--reveal", action="store_true", help="after the verdict, hover then Tab-focus the image and report what changed (inject/hover-reveal)")
+    ap.add_argument("--mobile", action="store_true", help="present a Firefox for Android user agent: a fresh install must start with tameImages off (adr/0019), so the theme runs but nothing is dimmed or inverted. No verdict ever comes, so the page waits out its limit: give --timeout 50")
     ap.add_argument("--console", action="store_true", help="print the extension's own console lines (DARK READER ...: why a verdict, what failed)")
     ap.add_argument("--expect", choices=["invert", "dim", "glare", "overlay", "pending", "none"], help="exit 1 unless the image gets this treatment (overlay: --background only)")
+    ap.add_argument("--expect-clip", metavar="INSET", help="exit 1 unless the subject's clip-path is this ('none' for no clip; else the computed value, e.g. 'inset(0% 15.8%)'): white bands hidden (adr/0021)")
     ap.add_argument("--build-dir", type=Path, default=REPO / "build/debug/firefox")
     ap.add_argument("--firefox", default=FIREFOX_MAC if Path(FIREFOX_MAC).exists() else None, help="Firefox binary (default: web-ext's own lookup)")
     ap.add_argument("--timeout", type=int, default=120, help="seconds to wait for the report")
@@ -348,6 +370,8 @@ def main() -> int:
            "--arg=--headless", "--no-reload", "--no-input", "--no-config-discovery", NO_RELEASE_PREF]
     if args.console:
         cmd += ["--pref=devtools.console.stdout.content=true"]
+    if args.mobile:
+        cmd += [f"--pref=general.useragent.override={ANDROID_UA}"]
     if args.firefox:
         cmd += ["--firefox", args.firefox]
     log_path = Path(tempfile.mkdtemp(prefix="triage-live-check-")) / "web-ext.log"
@@ -393,6 +417,13 @@ def main() -> int:
         if f"/subject{args.image_file.suffix}" not in painted:
             print("lazy-swap problem: the photo is not what is painted (the placeholder's replacement stayed over it: a late verdict, or a swap the theme never saw)", file=sys.stderr)
             return 1
+    if args.mobile:
+        problems = mobile_problems(report)
+        if problems:
+            print("mobile problems: " + "; ".join(problems), file=sys.stderr)
+            return 1
+        print("mobile: the theme ran and nothing was dimmed or inverted (tameImages started off)")
+        return 0
     if not report["theme"]["triageSheet"] or report["images"]["control"]["verdict"] != "invert":
         print("harness problem: the theme or triage did not run (the control should be inverted)", file=sys.stderr)
         return 1
@@ -400,6 +431,12 @@ def main() -> int:
         got_treatment = report["background_treatment"] if background else (report["images"]["subject"]["verdict"] or "none")
         if got_treatment != args.expect:
             print(f"expected {args.expect}, got {got_treatment}", file=sys.stderr)
+            return 1
+    if args.expect_clip:
+        got_clip = report["images"]["subject"]["clipPath"]
+        print(f"clip-path of the subject: {got_clip!r}")
+        if got_clip != args.expect_clip:
+            print(f"expected clip-path {args.expect_clip!r}, got {got_clip!r}", file=sys.stderr)
             return 1
     return 0
 

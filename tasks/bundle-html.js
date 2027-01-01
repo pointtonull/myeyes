@@ -85,6 +85,14 @@ const htmlEntries = [
         reloadType: reload.UI,
     },
     {
+        title: 'MyEyes!thank you',
+        path: 'ui/thanks/index.html',
+        hasLoader: false,
+        hasStyleSheet: true,
+        hasCompatibilityCheck: false,
+        reloadType: reload.UI,
+    },
+    {
         title: 'MyEyes!CSS editor',
         path: 'ui/stylesheet-editor/index.html',
         hasLoader: false,

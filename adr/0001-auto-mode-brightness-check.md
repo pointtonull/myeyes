@@ -95,17 +95,38 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
   `#app`, not as a new child of the root). Waiting for `load` left an already-dark page
   themed for the whole load.
 - **One re-check** 1 s after `load`, for pages whose dark theme lands after their scripts
-  run. A page is not watched for later changes. Switching a site to Enabled stops a pending
+  run. A page judged light is not watched for later changes (a dark one is, below). Switching a site to Enabled stops a pending
   re-check (`src/inject/index.ts`), so it cannot undo the user's choice.
 - **The same re-check the other way round** (2026-12-10). A page judged dark *before* `load`
   (a dark splash in front of a light app) is looked at once more 1 s after `load`; if it is
   light then, the content script sends `DARK_THEME_NOT_DETECTED` and the background undoes
   the verdict: every frame is "not dark" again and gets its message rebuilt from the current
-  settings, with the detector off, so there is no third look. A verdict taken after `load`,
-  or from a `light` `color-scheme` meta or a detector hint, is final. The re-check has its own timer apart from `stopDarkThemeDetector`, because the
+  settings, with the detector off, so there is no third look. A verdict from a `light`
+  `color-scheme` meta or a detector hint is final. The re-check has its own timer apart from `stopDarkThemeDetector`, because the
   background answers every dark verdict with a CLEAN_UP that stops the detector. In this look
   pictures, video, canvas and frames count as black, not white: pictures that arrive after the
   first look are content, and a page that really turned light shows it in its backgrounds.
+- **A page judged dark is watched for the rest of its life** (amended 2026-12-29, ankiweb.net).
+  A single-page app can show a dark view and navigate, in the same document, to a light one:
+  anki-tab's dark Settings view on ankiweb.net is judged dark, and the deck list that SvelteKit
+  shows when Settings is left is white (`#eee`, `#fff`, `#efefef` rows) with the theme off, because
+  that is no new document and so no new verdict. Now every dark verdict starts a watch: after
+  the look at `load` + 1 s, at once for a verdict taken after `load`, and after the re-check that
+  turns a light verdict dark. The watch looks again, 1 s after the trigger and at most once a
+  second, when an attribute of `<html>` or `<body>` changes (a class or `data-theme` that switches
+  the colours; not the extension's own `data-darkreader*` / `data-myeyes*` marks), when the address
+  changed by the time the document changes (what a `history.pushState` navigation shows, as it fires
+  no event), or on `popstate` / `hashchange`. The look is the same black-media look; a light result
+  sends `DARK_THEME_NOT_DETECTED` as above and ends the watch. No new permission (`webNavigation`
+  is not needed). Content that changes without the root, body or address changing (a feed, a clock,
+  a chat) never sets it looking, and a quiet page costs no timer. The first version watched every
+  attribute and child-list change of the document: the look itself appends and removes a style
+  element on the root (`withoutTheme`), so it set the next look going, one a second for as long as
+  the page lived; `darkpoke` of `tools/auto_live_check.py` counts the looks (5 then, 2 now). Checked
+  by the `spaflip` (verdict after `load`), `spaslow` (before `load`) and `spalate` (by the re-check)
+  cases, each of which stayed white before the change. They run a synthetic page, not
+  ankiweb.net itself: its dark Settings view comes from anki-tab, and a hidden FoxMCP tab never
+  runs the theme.
 
 ## Consequences
 
@@ -189,6 +210,14 @@ decide (`src/utils/brightness-effect.ts`, `src/inject/brightness-probe.ts`):
 - A dark page is still themed for a visible time, or a light page stays bright after an early
   dark verdict (the `flip` window): the early check could wait for more than one content
   child, or the re-check could run at `load` and again 1 s later. Not done: no such page seen.
+- A dark page is themed again for no reason after a white overlay, modal or flash (a class on the
+  body that opens a modal triggers a look, and one light look is enough): ask for two light looks
+  in a row, at the price of a second more of white page when it really did turn light. Not done:
+  no such page seen.
+- A page turns light with no change to the root, the body or the address (a view swapped inside
+  the page, same address): trigger on child-list changes too, throttled; the first version did, and
+  the cost was a look a second on every page. A page whose root or body attributes change all the
+  time (a `style` set on every scroll) gets at most one look a second; not measured.
 - The `fallback.js` flattening (about 130 ms warm, 450 ms cold, dark system only) bothers: a
   per-site "dark" verdict kept across visits would skip it, at the risk of a white flash on a
   site that turns light. Done in adr/0007 (the verdict is kept in the origin's localStorage; the

@@ -156,13 +156,13 @@ function runCheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () 
 
     const darkThemeDetected = isAlreadyDark();
     // decided before the page has finished loading: its look may still change, look once more
-    // after `load` (a light declaration above, or a verdict taken after `load`, is final)
+    // after `load` (a light declaration above is final). A dark page is watched all its life either way
     const early = document.readyState !== 'complete';
     callback(darkThemeDetected);
     if (!darkThemeDetected) {
-        scheduleRecheck(callback);
-    } else if (early && onTurnedLight) {
-        scheduleDarkRecheck(onTurnedLight);
+        scheduleRecheck(callback, onTurnedLight);
+    } else if (onTurnedLight) {
+        scheduleDarkRecheck(onTurnedLight, early);
     }
 }
 
@@ -203,15 +203,19 @@ let recheckLoadListener: (() => void) | null = null;
 /**
  * The first check runs as soon as the page has some style, which can be a loading shell that is
  * not what the page ends up as (Calendar's dark theme lands after its scripts run). One more look
- * a moment after the page has loaded; once is enough, a page is not watched for later changes.
+ * a moment after the page has loaded; once is enough, a page judged light is not watched for later
+ * changes. One that turns out dark then is watched like any dark page (watchDarkPage).
  */
-function scheduleRecheck(callback: (hasDarkTheme: boolean) => void) {
+function scheduleRecheck(callback: (hasDarkTheme: boolean) => void, onTurnedLight?: () => void) {
     stopRecheck();
     const later = () => {
         recheckTimer = window.setTimeout(() => {
             recheckTimer = 0;
             if (isAlreadyDark()) {
                 callback(true);
+                if (onTurnedLight) {
+                    watchDarkPage(onTurnedLight);
+                }
             }
         }, RECHECK_DELAY_MS);
     };
@@ -239,6 +243,9 @@ function stopRecheck() {
 
 let darkRecheckTimer = 0;
 let darkRecheckLoadListener: (() => void) | null = null;
+let darkWatchObservers: MutationObserver[] = [];
+let darkWatchTimer = 0;
+let darkWatchEvents: (() => void) | null = null;
 
 /**
  * The same look the other way round: a page judged dark before it finished loading (a dark splash
@@ -246,19 +253,30 @@ let darkRecheckLoadListener: (() => void) | null = null;
  * out light `onTurnedLight` asks for the theme back. A page that is light for the seconds between
  * the flip and this look is the price of not holding the verdict back until `load`.
  *
- * It has its own timer and load listener, apart from stopDarkThemeDetector: the verdict itself
- * makes the background answer with a CLEAN_UP, which stops the detector. It runs once and never
- * arms itself again. What the page should look like then is the background's call, which knows
- * the current settings (Disabled, Enabled, switched off), so a stale look is harmless.
+ * A page judged dark is then watched for the rest of its life (watchDarkPage), `early` or not: a
+ * single-page app can show a dark view and navigate, in the same document, to a light one, and
+ * that is no new document, so no new verdict (ankiweb.net with anki-tab's dark Settings view).
+ *
+ * It has its own timer, listeners and observer, apart from stopDarkThemeDetector: the verdict
+ * itself makes the background answer with a CLEAN_UP, which stops the detector. What the page
+ * should look like then is the background's call, which knows the current settings (Disabled,
+ * Enabled, switched off), so a stale look is harmless.
  */
-function scheduleDarkRecheck(onTurnedLight: () => void) {
+function scheduleDarkRecheck(onTurnedLight: () => void, early: boolean) {
     stopDarkRecheck();
+    if (!early) {
+        // the verdict came after `load`: no loading shell to look at again, only the later life
+        watchDarkPage(onTurnedLight);
+        return;
+    }
     const later = () => {
         darkRecheckTimer = window.setTimeout(() => {
             darkRecheckTimer = 0;
             // pictures that arrived since (avatars, thumbnails) are not a page that turned light
             if (!isAlreadyDark(BLACK)) {
                 onTurnedLight();
+            } else {
+                watchDarkPage(onTurnedLight);
             }
         }, RECHECK_DELAY_MS);
     };
@@ -267,6 +285,71 @@ function scheduleDarkRecheck(onTurnedLight: () => void) {
         later();
     };
     addEventListener('load', darkRecheckLoadListener, {once: true, passive: true});
+}
+
+/**
+ * Looks again at a page judged dark when its look can have changed: an attribute of the root or the
+ * body changed (a class or `data-theme` that switches the page's colours), or the address did (back,
+ * forward, a #hash, or a single-page app's history.pushState, which fires no event but is seen as soon
+ * as the new view changes the document). Either sets one look going RECHECK_DELAY_MS later, so the new
+ * view has been built, and no more than one look per RECHECK_DELAY_MS. A page that only changes its
+ * content (a feed, a clock, a chat) never makes it look, and a quiet page costs no timer. The look
+ * does not trigger itself: it appends and removes a style element on the root (withoutTheme), which
+ * is neither an attribute nor an address change. The first light look calls `onTurnedLight` and ends
+ * the watch (the background sends the theme back with the detector switched off, so a page is judged
+ * light at most once more). Same look as the one after `load`: pictures count as black.
+ */
+function watchDarkPage(onTurnedLight: () => void) {
+    stopDarkWatch();
+    let lastHref = location.href;
+    const lookSoon = () => {
+        if (darkWatchTimer) {
+            return;
+        }
+        darkWatchTimer = window.setTimeout(() => {
+            darkWatchTimer = 0;
+            lastHref = location.href;
+            if (!isAlreadyDark(BLACK)) {
+                stopDarkWatch();
+                onTurnedLight();
+            }
+        }, RECHECK_DELAY_MS);
+    };
+    // not the extension's own marks on the root (the verdict's clean-up removes them)
+    const ours = (name: string | null) => name !== null && /^data-(darkreader|myeyes)/.test(name);
+    const attributes = new MutationObserver((records) => {
+        if (records.some((r) => !ours(r.attributeName))) {
+            lookSoon();
+        }
+    });
+    attributes.observe(document.documentElement, {attributes: true});
+    if (document.body) {
+        attributes.observe(document.body, {attributes: true});
+    }
+    const content = new MutationObserver(() => {
+        if (location.href !== lastHref) {
+            lookSoon();
+        }
+    });
+    content.observe(document.documentElement, {childList: true, subtree: true});
+    darkWatchObservers = [attributes, content];
+    darkWatchEvents = lookSoon;
+    addEventListener('popstate', lookSoon, {passive: true});
+    addEventListener('hashchange', lookSoon, {passive: true});
+}
+
+function stopDarkWatch() {
+    darkWatchObservers.forEach((observer) => observer.disconnect());
+    darkWatchObservers = [];
+    if (darkWatchTimer) {
+        clearTimeout(darkWatchTimer);
+        darkWatchTimer = 0;
+    }
+    if (darkWatchEvents) {
+        removeEventListener('popstate', darkWatchEvents);
+        removeEventListener('hashchange', darkWatchEvents);
+        darkWatchEvents = null;
+    }
 }
 
 export function stopDarkRecheck(): void {
@@ -278,6 +361,7 @@ export function stopDarkRecheck(): void {
         removeEventListener('load', darkRecheckLoadListener);
         darkRecheckLoadListener = null;
     }
+    stopDarkWatch();
 }
 
 function hasSomeStyle() {
@@ -317,7 +401,8 @@ function canCheckForStyle() {
 
 /**
  * Calls `callback(true)` when the page is dark without the theme. `onTurnedLight` is called, at
- * most once, when a page judged dark before it finished loading turns out light after `load`.
+ * most once, when a page judged dark turns out light later: after `load` for a verdict taken before
+ * it, or when a single-page app navigates to a light view (watchDarkPage).
  */
 export function runDarkThemeDetector(callback: (hasDarkTheme: boolean) => void, hints: DetectorHint[], onTurnedLight?: () => void): void {
     stopDarkThemeDetector();

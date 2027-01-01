@@ -31,6 +31,10 @@ const cssEntries = [
         dest: 'ui/report/style.css',
     },
     {
+        src: 'src/ui/thanks/style.less',
+        dest: 'ui/thanks/style.css',
+    },
+    {
         src: 'src/ui/stylesheet-editor/style.less',
         dest: 'ui/stylesheet-editor/style.css',
     },

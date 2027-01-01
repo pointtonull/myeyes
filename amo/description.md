@@ -14,7 +14,7 @@
 
 **Keyboard first**
 - `Alt+Shift+A` toggles darkening for the current site, `Alt+Shift+T` switches to its next theme, `Alt+Shift+E` runs AI Enhance (`Alt` is `Option` on a Mac).
-- Two more commands, turning MyEyes! on or off everywhere and switching the default theme, can be bound in Firefox's Manage Extension Shortcuts.
+- Three more commands, turning MyEyes! on or off everywhere, switching the default theme and switching the engine, can be bound in Firefox's Manage Extension Shortcuts.
 - Every shortcut answers with a small on-screen confirmation that stays dark even on pages that invert their colors, never takes focus, and honors "reduce motion".
 
 **Private**
